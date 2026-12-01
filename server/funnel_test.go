@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aaaicu/withalbum/internal/proxyproto"
 	"github.com/aaaicu/withalbum/internal/tlsid"
 )
 
@@ -589,5 +591,69 @@ func TestTLSInfoCommandWithFunnel(t *testing.T) {
 	// With a LAN listener the direct URL stays the LAN one.
 	if got := pairingURLs("192.168.0.10:8787", funnelPub, nil); len(got) != 1 || got[0] != "https://192.168.0.10:8787" {
 		t.Fatalf("lan pairing urls %v", got)
+	}
+}
+
+// One client address cannot hold every funnel slot (M41).
+func TestFunnelConnsPerClient(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	l := &limitListener{Listener: &proxyproto.Listener{Listener: ln, Unknown: funnelUnknown}, sem: make(chan struct{}, 8),
+		clients: &clientCount{max: 2, n: map[string]int{}}}
+	// open connects as client and returns what the server's first read got.
+	open := func(client string) (net.Conn, error) {
+		t.Helper()
+		d, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { d.Close() })
+		if client != "" {
+			fmt.Fprintf(d, "PROXY %s 1234 443\r\n", client)
+		}
+		fmt.Fprint(d, "x")
+		c, err := l.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.Read(make([]byte, 1))
+		if err != nil {
+			c.Close()
+		}
+		return c, err
+	}
+	const a, b = "TCP4 203.0.113.7 127.0.0.1", "TCP4 203.0.113.8 127.0.0.1"
+	first, err := open(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := open(a); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := open(a); !errors.Is(err, errTooManyConns) {
+		t.Fatalf("third connection of one client: %v", err)
+	}
+	if _, err := open(b); err != nil {
+		t.Fatalf("another client: %v", err)
+	}
+	first.Close()
+	first.Close() // counted once
+	if _, err := open(a); err != nil {
+		t.Fatalf("after one closed: %v", err)
+	}
+	if _, err := open(a); !errors.Is(err, errTooManyConns) {
+		t.Fatalf("again above the limit: %v", err)
+	}
+	// IPv6 clients are counted per /64; unknown clients are not.
+	for i, c := range []string{"TCP6 2001:db8::1 ::1", "TCP6 2001:db8::2 ::1"} {
+		if _, err := open(c); err != nil {
+			t.Fatalf("ipv6 %d: %v", i, err)
+		}
+	}
+	if len(l.clients.n) != 3 || l.clients.n["2001:db8::"] != 2 {
+		t.Fatalf("counted %v", l.clients.n)
 	}
 }

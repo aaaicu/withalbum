@@ -140,3 +140,16 @@ display name from the app, the token's name or the address. Audited as
   signing certificate SHA-1) and one of type Web (its ID is what the Android
   app asks tokens for). Client IDs are not secrets; client secrets are not
   needed and must not be added to this repository.
+
+## Accounts without a password, and deleting an account (M66, M67)
+
+An account made by signing up has no password (`has_password: false` in
+`GET /me`). Its last linked identity cannot be unlinked by the account
+itself (`409 last_sign_in`). An administrator can set a password for it
+(`admin reset-password`), or remove a taken-over identity.
+
+Every account can delete itself: `POST /api/v1/me/delete`, proven with the
+password or with a fresh ID token of a linked identity. What goes and what
+stays is described in `docs/API_v2.yaml`. Photos moved to an album's trash
+leave the album after 30 days as usual; the original files in the storage
+pool and backups are the server operator's to remove.

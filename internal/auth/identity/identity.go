@@ -16,6 +16,9 @@ import (
 )
 
 var (
+	// ErrLastSignIn: the account has no password and this is its only
+	// identity; without it nobody could sign in.
+	ErrLastSignIn = errors.New("the only way to sign in")
 	// ErrInUse: the identity is linked to another account.
 	ErrInUse = errors.New("identity linked to another account")
 	// ErrProviderLinked: the account already linked another identity of
@@ -169,6 +172,19 @@ func (s *Store) Remove(ctx context.Context, actorID, userID, provider string, d 
 		return err
 	}
 	defer tx.Rollback()
+	if actorID == userID {
+		// An administrator may still remove it (a taken-over account).
+		var last bool
+		if err := tx.QueryRowContext(ctx, `SELECT u.has_password = 0
+			AND EXISTS(SELECT 1 FROM user_identities WHERE user_id = ?1 AND provider = ?2)
+			AND NOT EXISTS(SELECT 1 FROM user_identities WHERE user_id = ?1 AND provider <> ?2)
+			FROM users u WHERE u.user_id = ?1`, userID, provider).Scan(&last); err != nil {
+			return err
+		}
+		if last {
+			return ErrLastSignIn
+		}
+	}
 	res, err := tx.ExecContext(ctx, "DELETE FROM user_identities WHERE user_id = ? AND provider = ?", userID, provider)
 	if err != nil {
 		return err
