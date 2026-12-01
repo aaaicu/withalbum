@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] — 2026-12-01 (prerelease)
+
+Google 계정을 기본 계정으로, 앱 안 계정 삭제, 보안 보완. 자세한 내용은 `docs/releases/v0.1.0-alpha.6.md`.
+
 ### Added (Google accounts and account deletion, M66·M67)
 - `GET /api/v1/me` `has_password`: false for accounts made by signing up with Google or Apple. Such an account cannot unlink its only identity (`409 last_sign_in`); an administrator still can.
 - `GET|POST /api/v1/me/delete` (`server_features` `account_deletion`): delete the own account, with the password or a fresh ID token of a linked identity. Names, identities, sessions, memberships, likes and comments go; owned albums only with `delete_albums`, uploads to other albums go to their trash with `delete_uploads`. The last administrator cannot be deleted.
