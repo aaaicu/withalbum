@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.8] — 2026-12-02 (prerelease)
+
+즐겨찾기, 답글과 댓글 좋아요. 자세한 내용은 `docs/releases/v0.1.0-alpha.8.md`.
+
 ### Added (favorites, M73)
 - `PUT|DELETE /api/v1/folders/{id}/assets/{asset_id}/favorite`, `GET /api/v1/me/favorites`: a person's own collection of photos. Nobody else sees it (no event, activity or audit row). `server_features` `favorites`, migration 0023.
 
