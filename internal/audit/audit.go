@@ -84,3 +84,37 @@ func Record(ctx context.Context, tx *sql.Tx, e Entry) error {
 		time.Now().UTC().Format(time.RFC3339Nano), details)
 	return err
 }
+
+const (
+	// DeniedRetention is how long rows of refused requests are kept.
+	DeniedRetention = 180 * 24 * time.Hour
+	// MaxDenied bounds them whatever their age: failed logins can be
+	// produced by anybody who reaches the server.
+	MaxDenied = 100_000
+)
+
+// PruneDenied deletes the rows of refused requests older than
+// DeniedRetention, and the oldest ones above limit. Rows of changes that
+// were made ("allowed") are kept.
+func PruneDenied(ctx context.Context, db *sql.DB, now time.Time, limit int) (int64, error) {
+	var total int64
+	for _, q := range []struct {
+		sql string
+		arg any
+	}{
+		{"DELETE FROM audit_log WHERE result = 'denied' AND occurred_at < ?", now.Add(-DeniedRetention).UTC().Format(time.RFC3339Nano)},
+		{`DELETE FROM audit_log WHERE event_id IN (SELECT event_id FROM audit_log WHERE result = 'denied'
+			ORDER BY occurred_at DESC LIMIT -1 OFFSET ?)`, limit},
+	} {
+		res, err := db.ExecContext(ctx, q.sql, q.arg)
+		if err != nil {
+			return total, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return total, err
+		}
+		total += n
+	}
+	return total, nil
+}

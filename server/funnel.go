@@ -161,7 +161,8 @@ func listenFunnel(addr string, container bool) (net.Listener, error) {
 		ln.Close()
 		return nil, err
 	}
-	return &limitListener{Listener: &proxyproto.Listener{Listener: ln, Unknown: funnelUnknown}, sem: make(chan struct{}, funnelMaxConns)}, nil
+	return &limitListener{Listener: &proxyproto.Listener{Listener: ln, Unknown: funnelUnknown}, sem: make(chan struct{}, funnelMaxConns),
+		clients: &clientCount{max: funnelMaxConnsPerClient, n: map[string]int{}}}, nil
 }
 
 // funnelMaxConns bounds the connections served at once on the funnel
@@ -169,10 +170,63 @@ func listenFunnel(addr string, container bool) (net.Listener, error) {
 // wait in the kernel's backlog until one closes.
 const funnelMaxConns = 128
 
-// limitListener accepts at most cap(sem) connections at a time.
+// funnelMaxConnsPerClient bounds one client address (IPv6: /64), so that a
+// single address cannot hold every slot (M41). Several phones behind one
+// address share it. Connections without a PROXY header have no client
+// address and are bounded by funnelMaxConns only.
+const funnelMaxConnsPerClient = 48
+
+// errTooManyConns ends a connection above funnelMaxConnsPerClient.
+var errTooManyConns = errors.New("too many connections from this client")
+
+// limitListener accepts at most cap(sem) connections at a time, and
+// serves at most clients.max of one client.
 type limitListener struct {
 	net.Listener
-	sem chan struct{}
+	sem     chan struct{}
+	clients *clientCount
+}
+
+// clientCount counts open connections per client key.
+type clientCount struct {
+	max int
+	mu  sync.Mutex
+	n   map[string]int
+}
+
+func (c *clientCount) add(key string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.n[key] >= c.max {
+		return false
+	}
+	c.n[key]++
+	return true
+}
+
+func (c *clientCount) done(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.n[key]--; c.n[key] <= 0 {
+		delete(c.n, key)
+	}
+}
+
+// clientKey is the address a connection is counted under; "" is not
+// counted.
+func clientKey(a net.Addr) string {
+	host, _, err := net.SplitHostPort(a.String())
+	if err != nil {
+		return ""
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || ip.IsLoopback() {
+		return ""
+	}
+	if ip.To4() == nil {
+		return ip.Mask(net.CIDRMask(64, 128)).String()
+	}
+	return ip.String()
 }
 
 func (l *limitListener) Accept() (net.Conn, error) {
@@ -182,16 +236,62 @@ func (l *limitListener) Accept() (net.Conn, error) {
 		<-l.sem
 		return nil, err
 	}
-	return &limitConn{Conn: c, release: sync.OnceFunc(func() { <-l.sem })}, nil
+	lc := &limitConn{Conn: c, clients: l.clients}
+	lc.release = sync.OnceFunc(func() { <-l.sem })
+	return lc, nil
 }
 
 type limitConn struct {
 	net.Conn
 	release func()
+	clients *clientCount
+	mu      sync.Mutex
+	checked bool
+	closed  bool
+	key     string // counted under, "" when not
+	err     error
+}
+
+// check counts the connection under its client on the first read: the
+// address comes from the PROXY header, which must not be read in Accept.
+func (c *limitConn) check() error {
+	if c.clients == nil {
+		return nil
+	}
+	addr := c.RemoteAddr() // may wait for the header
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.checked || c.closed {
+		return c.err
+	}
+	c.checked = true
+	if k := clientKey(addr); k != "" {
+		if c.clients.add(k) {
+			c.key = k
+		} else {
+			c.err = errTooManyConns
+		}
+	}
+	return c.err
+}
+
+func (c *limitConn) Read(p []byte) (int, error) {
+	if err := c.check(); err != nil {
+		return 0, err
+	}
+	return c.Conn.Read(p)
 }
 
 func (c *limitConn) Close() error {
 	err := c.Conn.Close()
+	c.mu.Lock()
+	if !c.closed {
+		c.closed = true
+		if c.key != "" {
+			c.clients.done(c.key)
+		}
+	}
+	c.mu.Unlock()
 	c.release()
 	return err
 }

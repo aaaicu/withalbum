@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/aaaicu/withalbum/internal/db"
 )
@@ -52,5 +53,37 @@ func TestRecord(t *testing.T) {
 	}
 	if actor.Valid || action != "account.create" || target != "u1" || result != Allowed || details != `{"login":"bob","via":"console"}` {
 		t.Fatalf("row = %v %s %s %s %s", actor, action, target, result, details)
+	}
+}
+
+func TestPruneDenied(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, err := db.Open(filepath.Join(t.TempDir(), "withalbum.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	if err := db.Migrate(ctx, sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	add := func(id, result string, age time.Duration) {
+		t.Helper()
+		if _, err := sqlDB.Exec("INSERT INTO audit_log (event_id, action, target_type, result, occurred_at) VALUES (?, 'auth.login', 'user', ?, ?)",
+			id, result, now.Add(-age).Format(time.RFC3339Nano)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("old-denied", "denied", DeniedRetention+time.Hour)
+	add("old-allowed", "allowed", DeniedRetention+time.Hour)
+	add("d1", "denied", 3*time.Hour)
+	add("d2", "denied", 2*time.Hour)
+	add("d3", "denied", time.Hour)
+	if n, err := PruneDenied(ctx, sqlDB, now, 2); err != nil || n != 2 {
+		t.Fatalf("pruned %d, %v", n, err)
+	}
+	var left string
+	if err := sqlDB.QueryRow("SELECT group_concat(event_id, ' ') FROM (SELECT event_id FROM audit_log ORDER BY event_id)").Scan(&left); err != nil || left != "d2 d3 old-allowed" {
+		t.Fatalf("left %q, %v", left, err)
 	}
 }

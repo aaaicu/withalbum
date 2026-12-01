@@ -117,3 +117,9 @@ func truncateID(id string) string {
 	}
 	return id
 }
+
+// PruneDenied bounds the audit rows of refused requests (failed logins,
+// denied accesses), which anybody who reaches the server can produce.
+func (a *Auth) PruneDenied(ctx context.Context, now time.Time) (int64, error) {
+	return audit.PruneDenied(ctx, a.db, now, audit.MaxDenied)
+}

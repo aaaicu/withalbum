@@ -73,6 +73,8 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/me", AccessSession, ""},
 	{"PATCH /api/v1/me/settings", AccessSession, ""},
 	{"POST /api/v1/me/password", AccessSession, ""},
+	{"GET /api/v1/me/delete", AccessSession, ""},
+	{"POST /api/v1/me/delete", AccessSession, ""},
 	{"GET /api/v1/me/devices", AccessSession, ""},
 	{"DELETE /api/v1/me/devices/{deviceID}", AccessSession, ""},
 	{"POST /api/v1/me/devices/revoke-others", AccessSession, ""},

@@ -123,6 +123,7 @@ type Server struct {
 	social           meta.Social
 	albums           meta.AlbumManagement
 	invites          meta.InviteLinks
+	accounts         meta.Accounts
 	linkLimit        *ratelimit.Limiter // invite link token lookups
 	socialLimit      *socialLimiter
 	tls              *TLSInfo
@@ -160,6 +161,7 @@ func New(cfg Config) *Server {
 	if s.invites == nil {
 		s.invites, _ = cfg.Meta.(meta.InviteLinks)
 	}
+	s.accounts, _ = cfg.Meta.(meta.Accounts)
 	if s.freeBytes == nil {
 		s.freeBytes = cfg.Volume.FreeBytes
 	}

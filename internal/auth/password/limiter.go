@@ -21,6 +21,7 @@ var ErrBusy = errors.New("password hashing is busy")
 // login attempt costs the same time whether or not the account exists.
 type Limiter struct {
 	slots  chan struct{}
+	remote chan struct{} // what remote callers may hold of slots
 	wait   time.Duration
 	params Params
 	dummy  string
@@ -44,31 +45,59 @@ func NewLimiter(n int, wait time.Duration, p Params) (*Limiter, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Limiter{slots: make(chan struct{}, n), wait: wait, params: p, dummy: dummy}, nil
+	return &Limiter{slots: make(chan struct{}, n), remote: make(chan struct{}, max(n-1, 1)), wait: wait, params: p, dummy: dummy}, nil
 }
 
 // Params returns the parameters new hashes are made with.
 func (l *Limiter) Params() Params { return l.params }
 
-func (l *Limiter) acquire(ctx context.Context) error {
-	select {
-	case l.slots <- struct{}{}:
-		return nil
-	default:
-	}
-	t := time.NewTimer(l.wait)
-	defer t.Stop()
-	select {
-	case l.slots <- struct{}{}:
-		return nil
-	case <-t.C:
-		return ErrBusy
-	case <-ctx.Done():
-		return ErrBusy
-	}
+type remoteKey struct{}
+
+// Remote marks ctx as a request from outside the home network. Such
+// requests share all slots but one (with more than one slot), so that
+// login attempts from the internet cannot keep logins at home waiting.
+func Remote(ctx context.Context) context.Context {
+	return context.WithValue(ctx, remoteKey{}, true)
 }
 
-func (l *Limiter) release() { <-l.slots }
+// acquire takes a slot and returns the function that gives it back.
+func (l *Limiter) acquire(ctx context.Context) (func(), error) {
+	t := time.NewTimer(l.wait)
+	defer t.Stop()
+	take := func(sem chan struct{}) error {
+		select {
+		case sem <- struct{}{}:
+			return nil
+		default:
+		}
+		select {
+		case sem <- struct{}{}:
+			return nil
+		case <-t.C:
+			return ErrBusy
+		case <-ctx.Done():
+			return ErrBusy
+		}
+	}
+	remote := ctx.Value(remoteKey{}) != nil
+	if remote {
+		if err := take(l.remote); err != nil {
+			return nil, err
+		}
+	}
+	if err := take(l.slots); err != nil {
+		if remote {
+			<-l.remote
+		}
+		return nil, err
+	}
+	return func() {
+		<-l.slots
+		if remote {
+			<-l.remote
+		}
+	}, nil
+}
 
 // Hash is Hash(pw, l.Params()) inside a slot. Policy errors return before
 // waiting for a slot.
@@ -76,10 +105,11 @@ func (l *Limiter) Hash(ctx context.Context, pw string) (string, error) {
 	if err := CheckPolicy(pw); err != nil {
 		return "", err
 	}
-	if err := l.acquire(ctx); err != nil {
+	release, err := l.acquire(ctx)
+	if err != nil {
 		return "", err
 	}
-	defer l.release()
+	defer release()
 	return Hash(pw, l.params)
 }
 
@@ -91,10 +121,11 @@ func (l *Limiter) Rehash(ctx context.Context, pw string) (string, error) {
 	if len(pw) > MaxBytes {
 		return "", errors.New("password: too long")
 	}
-	if err := l.acquire(ctx); err != nil {
+	release, err := l.acquire(ctx)
+	if err != nil {
 		return "", err
 	}
-	defer l.release()
+	defer release()
 	return Hash(pw, l.params)
 }
 
@@ -104,10 +135,11 @@ func (l *Limiter) Rehash(ctx context.Context, pw string) (string, error) {
 // false, so the time spent does not reveal which case applied. The only
 // error is ErrBusy.
 func (l *Limiter) Verify(ctx context.Context, pw, encoded string) (bool, error) {
-	if err := l.acquire(ctx); err != nil {
+	release, err := l.acquire(ctx)
+	if err != nil {
 		return false, err
 	}
-	defer l.release()
+	defer release()
 	usable := Valid(encoded)
 	if !usable {
 		encoded = l.dummy

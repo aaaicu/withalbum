@@ -82,6 +82,7 @@ const (
 	ReasonAccountDisable = "account_disabled"
 	ReasonRestore        = "restore"
 	ReasonAdminRevoke    = "admin_revoked"
+	ReasonAccountDeleted = "account_deleted"
 )
 
 var (

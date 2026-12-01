@@ -40,6 +40,11 @@ func (a *app) prune(ctx context.Context, now time.Time) error {
 		log.Printf("maintenance: pruned %d old session(s), %d used refresh token(s), %d upload receipt(s), %d expired upload session(s)",
 			r.Sessions, r.UsedRefresh, n, u)
 	}
+	if d, err := a.auth.PruneDenied(ctx, now); err != nil {
+		return fmt.Errorf("prune audit log: %w", err)
+	} else if d > 0 {
+		log.Printf("maintenance: pruned %d old audit row(s) of refused requests", d)
+	}
 	p, err := a.api.PurgeExpired(ctx, now)
 	if p.TrashPurged+p.FoldersPurged > 0 {
 		log.Printf("maintenance: purged %d removal(s) from album trashes, %d deleted album(s), %d original(s) no album holds",
