@@ -151,6 +151,13 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/folders/{folderID}/reports", AccessAlbum, authz.ReviewReports},
 	{"POST /api/v1/folders/{folderID}/reports/{reportID}/resolve", AccessAlbum, authz.ReviewReports},
 	{"POST /api/v1/folders/{folderID}/leave", AccessAlbum, authz.LeaveAlbum},
+	{"GET /api/v1/folders/{folderID}/assets/{assetID}/comments/{commentID}/likes", AccessAlbum, authz.ListAlbumAssets},
+	{"PUT /api/v1/folders/{folderID}/assets/{assetID}/comments/{commentID}/likes/me", AccessAlbum, authz.ReactToAsset},
+	{"DELETE /api/v1/folders/{folderID}/assets/{assetID}/comments/{commentID}/likes/me", AccessAlbum, authz.ReactToAsset},
+	// The caller's own favorites: reading the album is enough.
+	{"PUT /api/v1/folders/{folderID}/assets/{assetID}/favorite", AccessAlbum, authz.ListAlbumAssets},
+	{"DELETE /api/v1/folders/{folderID}/assets/{assetID}/favorite", AccessAlbum, authz.ListAlbumAssets},
+	{"GET /api/v1/me/favorites", AccessSession, ""},
 	{"GET /api/v1/folders/{folderID}/mentionable", AccessAlbum, authz.ListAlbumAssets},
 	// Only the caller's own activity, in folders it can read now.
 	{"GET /api/v1/me/activity", AccessSession, ""},

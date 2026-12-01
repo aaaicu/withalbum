@@ -122,6 +122,9 @@ func (s *Server) socialRoutes(rt *router) {
 	rt.handleAlbum("POST "+asset+"/comments", s.createComment)
 	rt.handleAlbum("PATCH "+asset+"/comments/{commentID}", s.editComment)
 	rt.handleAlbum("DELETE "+asset+"/comments/{commentID}", s.deleteComment)
+	rt.handleAlbum("GET "+asset+"/comments/{commentID}/likes", s.listCommentLikes)
+	rt.handleAlbum("PUT "+asset+"/comments/{commentID}/likes/me", s.setCommentLike(true))
+	rt.handleAlbum("DELETE "+asset+"/comments/{commentID}/likes/me", s.setCommentLike(false))
 	rt.handleAlbum("GET /api/v1/folders/{folderID}/mentionable", s.mentionable)
 	rt.handle("GET /api/v1/me/activity", s.activity)
 }
@@ -158,6 +161,12 @@ type commentJSON struct {
 	IsMine    bool          `json:"is_mine"`
 	CanEdit   bool          `json:"can_edit"`
 	CanDelete bool          `json:"can_delete"`
+	// ParentID is the top-level comment this one replies to.
+	ParentID *string `json:"parent_id"`
+	// Deleted: only the place of a deleted comment with replies.
+	Deleted   bool `json:"deleted"`
+	LikeCount int  `json:"like_count"`
+	LikedByMe bool `json:"liked_by_me"`
 }
 
 // renderComment returns the editable source and the segments of a comment.
@@ -201,7 +210,12 @@ func renderComment(cm meta.Comment) (string, []segmentJSON) {
 func commentView(cm meta.Comment, me string, owner bool) commentJSON {
 	body, segs := renderComment(cm)
 	v := commentJSON{ID: cm.ID, FolderID: cm.FolderID, AssetID: cm.AssetID, Body: body, Segments: segs, CreatedAt: cm.CreatedAt,
-		EditedAt: nonEmpty(cm.EditedAt), IsMine: cm.AuthorID == me}
+		EditedAt: nonEmpty(cm.EditedAt), ParentID: nonEmpty(cm.ParentID), Deleted: cm.Deleted}
+	if cm.Deleted {
+		return v
+	}
+	v.IsMine = cm.AuthorID == me
+	v.LikeCount, v.LikedByMe = len(cm.Likers), slices.Contains(cm.Likers, me)
 	if cm.AuthorName != "" {
 		v.Author = &personJSON{UserID: cm.AuthorID, DisplayName: cm.AuthorName}
 	}
@@ -214,6 +228,8 @@ func commentView(cm meta.Comment, me string, owner bool) commentJSON {
 type commentInput struct {
 	Body     *string  `json:"body"`
 	Mentions []string `json:"mentions"`
+	// ParentID is the comment replied to (create only).
+	ParentID string `json:"parent_id"`
 }
 
 // parseComment normalizes and checks a comment body and its mentions. It
@@ -367,6 +383,10 @@ func parseSocialCursor(v string) (meta.SocialCursor, bool) {
 // socialPage parses the cursor and limit of a social list. On error it
 // replies and returns false.
 func socialPage(w http.ResponseWriter, r *http.Request) (meta.SocialCursor, int, bool) {
+	return socialPageUpTo(w, r, maxSocialLimit)
+}
+
+func socialPageUpTo(w http.ResponseWriter, r *http.Request, most int) (meta.SocialCursor, int, bool) {
 	cur, ok := parseSocialCursor(r.URL.Query().Get("cursor"))
 	if !ok {
 		errorReply(w, 400, "invalid_cursor")
@@ -375,7 +395,7 @@ func socialPage(w http.ResponseWriter, r *http.Request) (meta.SocialCursor, int,
 	limit := defaultSocialLimit
 	if v := r.URL.Query().Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > maxSocialLimit || strings.TrimLeft(v, "0123456789") != "" {
+		if err != nil || n < 1 || n > most || strings.TrimLeft(v, "0123456789") != "" {
 			errorReply(w, 400, "invalid_limit")
 			return meta.SocialCursor{}, 0, false
 		}
@@ -408,6 +428,8 @@ func socialReadError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, meta.ErrAssetNotFound):
 		errorReply(w, 404, "asset_not_found")
+	case errors.Is(err, meta.ErrCommentNotFound):
+		errorReply(w, 404, "comment_not_found")
 	case errors.Is(err, meta.ErrFolderNotFound):
 		errorReply(w, 404, "folder_not_found")
 	default:
@@ -433,7 +455,45 @@ func (s *Server) setLike(liked bool) albumHandler {
 	}
 }
 
-// listComments: GET .../comments?cursor=&limit=, oldest first.
+// setCommentLike: PUT or DELETE .../comments/{id}/likes/me, idempotent.
+func (s *Server) setCommentLike(liked bool) albumHandler {
+	return func(w http.ResponseWriter, r *http.Request, a albumRequest) {
+		if !s.rateOK(w, a.P.UserID, likeLimit) || !s.storageReady(w) {
+			return
+		}
+		c := meta.CommentChange{AlbumChange: s.change(a, authz.ReactToAsset, r.PathValue("assetID")), CommentID: r.PathValue("commentID")}
+		cm, changed, err := s.social.SetCommentLike(r.Context(), c, liked)
+		if err != nil {
+			socialError(w, "set comment like", err)
+			return
+		}
+		v := commentView(cm, a.P.UserID, a.isOwner())
+		jsonReply(w, 200, map[string]any{"folder_id": v.FolderID, "asset_id": v.AssetID, "comment_id": v.ID,
+			"like_count": v.LikeCount, "liked_by_me": v.LikedByMe, "changed": changed})
+	}
+}
+
+// listCommentLikes: GET .../comments/{id}/likes, the current readers who
+// like the comment.
+func (s *Server) listCommentLikes(w http.ResponseWriter, r *http.Request, a albumRequest) {
+	assetID, commentID := r.PathValue("assetID"), r.PathValue("commentID")
+	likes, err := s.social.ListCommentLikes(r.Context(), a.Folder.Folder.ID, assetID, commentID, a.view())
+	if err != nil {
+		socialReadError(w, err)
+		return
+	}
+	list := make([]map[string]string, 0, len(likes))
+	mine := false
+	for _, l := range likes {
+		mine = mine || l.UserID == a.P.UserID
+		list = append(list, map[string]string{"user_id": l.UserID, "display_name": l.DisplayName, "liked_at": l.LikedAt})
+	}
+	jsonReply(w, 200, map[string]any{"folder_id": a.Folder.Folder.ID, "asset_id": assetID, "comment_id": commentID,
+		"like_count": len(list), "liked_by_me": mine, "likes": list})
+}
+
+// listComments: GET .../comments?cursor=&limit=, threads oldest first, each
+// with its replies.
 func (s *Server) listComments(w http.ResponseWriter, r *http.Request, a albumRequest) {
 	cur, limit, ok := socialPage(w, r)
 	if !ok {
@@ -506,7 +566,7 @@ func (s *Server) createComment(w http.ResponseWriter, r *http.Request, a albumRe
 		return
 	}
 	c := s.commentChange(a, r.PathValue("assetID"), false)
-	c.Body, c.Mentions, c.CheckMentions = body, mentions, checkShownLength(body)
+	c.Body, c.Mentions, c.CheckMentions, c.ParentID = body, mentions, checkShownLength(body), in.ParentID
 	if hasKey {
 		c.Key = key[0]
 	}
@@ -602,7 +662,7 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0, len(page.Items))
 	for _, it := range page.Items {
 		item := map[string]any{"id": it.ID, "type": it.Kind, "folder_id": it.FolderID, "folder_name": it.FolderName, "asset_id": it.AssetID,
-			"actor": nil, "created_at": it.At, "comment": nil}
+			"actor": nil, "created_at": it.At, "comment": nil, "reply_to_me": it.ReplyToMe}
 		if it.ActorName != "" {
 			item["actor"] = personJSON{UserID: it.ActorID, DisplayName: it.ActorName}
 		}

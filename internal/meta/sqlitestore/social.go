@@ -81,7 +81,7 @@ func appendSocialEvent(ctx context.Context, tx *sql.Tx, folderID, kind, assetID,
 const summaryQuery = `SELECT
 	(SELECT count(*) FROM asset_likes l WHERE l.folder_id = ?1 AND l.asset_id = ?2 AND ` + "%[1]s" + `),
 	EXISTS(SELECT 1 FROM asset_likes l WHERE l.folder_id = ?1 AND l.asset_id = ?2 AND l.user_id = ?3),
-	(SELECT count(*) FROM asset_comments c WHERE c.folder_id = ?1 AND c.asset_id = ?2)`
+	(SELECT count(*) FROM asset_comments c WHERE c.folder_id = ?1 AND c.asset_id = ?2 AND c.deleted_at IS NULL)`
 
 func summary(ctx context.Context, q queryer, folderID, assetID, userID string) (meta.SocialSummary, error) {
 	var s meta.SocialSummary
@@ -181,7 +181,7 @@ func (s *Store) SocialSummaries(ctx context.Context, folderID, userID string, as
 				SELECT l.asset_id, `+readerCond("l.folder_id", "l.user_id")+` AS likes, l.user_id = ?2 AS mine, 0 AS comments
 					FROM asset_likes l WHERE l.folder_id = ?1 AND l.asset_id IN (`+in+`)
 				UNION ALL
-				SELECT c.asset_id, 0, 0, 1 FROM asset_comments c WHERE c.folder_id = ?1 AND c.asset_id IN (`+in+`))
+				SELECT c.asset_id, 0, 0, 1 FROM asset_comments c WHERE c.folder_id = ?1 AND c.deleted_at IS NULL AND c.asset_id IN (`+in+`))
 			GROUP BY asset_id`, args...)
 		if err != nil {
 			return nil, err
@@ -204,27 +204,46 @@ func (s *Store) SocialSummaries(ctx context.Context, folderID, userID string, as
 	return out, nil
 }
 
-// commentQuery selects a comment (scanComment) of asset_comments c; it is
-// completed by a WHERE clause.
+// commentQuery selects a comment (scanComment) of asset_comments c, with
+// the top-level comment p of its thread when it is a reply; it is completed
+// by a WHERE clause.
 var commentQuery = `SELECT c.comment_id, c.folder_id, c.asset_id, c.author_user_id, COALESCE(` + readerName("c.folder_id", "c.author_user_id") + `, ''),
 		c.body, c.created_at, COALESCE(c.edited_at, ''),
 		(SELECT json_group_array(json_array(m.user_id, m.display_name, COALESCE(` + readerName("c.folder_id", "m.user_id") + `, ''),
-			` + readerCond("c.folder_id", "m.user_id") + `)) FROM comment_mentions m WHERE m.comment_id = c.comment_id)
-	FROM asset_comments c WHERE `
+			` + readerCond("c.folder_id", "m.user_id") + `)) FROM comment_mentions m WHERE m.comment_id = c.comment_id),
+		COALESCE(c.parent_id, ''), c.deleted_at IS NOT NULL,
+		(SELECT json_group_array(k.user_id) FROM comment_likes k WHERE k.comment_id = c.comment_id AND ` + readerCond("c.folder_id", "k.user_id") + `),
+		COALESCE(p.created_at, c.created_at)
+	FROM asset_comments c LEFT JOIN asset_comments p ON p.comment_id = c.parent_id WHERE `
 
 func scanComment(row scanner) (meta.Comment, error) {
+	cm, _, err := scanThreadComment(row)
+	return cm, err
+}
+
+// scanThreadComment also returns when the thread's top-level comment was
+// written.
+func scanThreadComment(row scanner) (meta.Comment, string, error) {
 	var cm meta.Comment
-	var mentions string
-	if err := row.Scan(&cm.ID, &cm.FolderID, &cm.AssetID, &cm.AuthorID, &cm.AuthorName, &cm.Body, &cm.CreatedAt, &cm.EditedAt, &mentions); err != nil {
-		return meta.Comment{}, err
+	var mentions, likers, rootAt string
+	if err := row.Scan(&cm.ID, &cm.FolderID, &cm.AssetID, &cm.AuthorID, &cm.AuthorName, &cm.Body, &cm.CreatedAt, &cm.EditedAt, &mentions,
+		&cm.ParentID, &cm.Deleted, &likers, &rootAt); err != nil {
+		return meta.Comment{}, "", err
+	}
+	if cm.Deleted {
+		cm.AuthorName, cm.Body, cm.EditedAt = "", "", ""
+		return cm, rootAt, nil
+	}
+	if err := json.Unmarshal([]byte(likers), &cm.Likers); err != nil {
+		return meta.Comment{}, "", fmt.Errorf("comment %s likes: %w", cm.ID, err)
 	}
 	var raw [][]any
 	if err := json.Unmarshal([]byte(mentions), &raw); err != nil {
-		return meta.Comment{}, fmt.Errorf("comment %s mentions: %w", cm.ID, err)
+		return meta.Comment{}, "", fmt.Errorf("comment %s mentions: %w", cm.ID, err)
 	}
 	for _, r := range raw {
 		if len(r) != 4 {
-			return meta.Comment{}, fmt.Errorf("comment %s: malformed mention", cm.ID)
+			return meta.Comment{}, "", fmt.Errorf("comment %s: malformed mention", cm.ID)
 		}
 		m := meta.Mention{}
 		m.UserID, _ = r[0].(string)
@@ -235,11 +254,11 @@ func scanComment(row scanner) (meta.Comment, error) {
 		cm.Mentions = append(cm.Mentions, m)
 	}
 	slices.SortFunc(cm.Mentions, func(a, b meta.Mention) int { return strings.Compare(a.UserID, b.UserID) })
-	return cm, nil
+	return cm, rootAt, nil
 }
 
 func getComment(ctx context.Context, q queryer, folderID, assetID, commentID string) (meta.Comment, error) {
-	cm, err := scanComment(q.QueryRowContext(ctx, commentQuery+"c.comment_id = ? AND c.folder_id = ? AND c.asset_id = ?", commentID, folderID, assetID))
+	cm, err := scanComment(q.QueryRowContext(ctx, commentQuery+"c.comment_id = ? AND c.folder_id = ? AND c.asset_id = ? AND c.deleted_at IS NULL", commentID, folderID, assetID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return meta.Comment{}, meta.ErrCommentNotFound
 	}
@@ -334,13 +353,25 @@ func (s *Store) CreateComment(ctx context.Context, c meta.CommentChange) (meta.C
 		if err != nil {
 			return err
 		}
+		// A reply to a reply joins the same thread.
+		parent := ""
+		if c.ParentID != "" {
+			to, err := getComment(ctx, tx, c.FolderID, c.TargetID, c.ParentID)
+			if err != nil {
+				return err
+			}
+			parent = to.ID
+			if to.ParentID != "" {
+				parent = to.ParentID
+			}
+		}
 		id, err := newID()
 		if err != nil {
 			return err
 		}
 		ts := now()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO asset_comments (comment_id, folder_id, asset_id, author_user_id, body, client_key, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, id, c.FolderID, c.TargetID, c.ActorID, c.Body, nullable(c.Key), ts); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO asset_comments (comment_id, folder_id, asset_id, author_user_id, body, client_key, created_at, parent_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, c.FolderID, c.TargetID, c.ActorID, c.Body, nullable(c.Key), ts, nullable(parent)); err != nil {
 			return err
 		}
 		if err := writeMentions(ctx, tx, id, names); err != nil {
@@ -351,7 +382,7 @@ func (s *Store) CreateComment(ctx context.Context, c meta.CommentChange) (meta.C
 			return err
 		}
 		if err := recordAlbum(ctx, tx, c.ActorID, "comment.create", "comment", id,
-			map[string]any{"folder_id": c.FolderID, "asset_id": c.TargetID, "mentions": len(names), "seq": seq}); err != nil {
+			map[string]any{"folder_id": c.FolderID, "asset_id": c.TargetID, "mentions": len(names), "reply": parent != "", "seq": seq}); err != nil {
 			return err
 		}
 		cm, err = getComment(ctx, tx, c.FolderID, c.TargetID, id)
@@ -436,16 +467,135 @@ func (s *Store) DeleteComment(ctx context.Context, c meta.CommentChange) error {
 		if err := c.AuthorizeComment(old.AuthorID); err != nil {
 			return fmt.Errorf("authorize: %w", err)
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM asset_comments WHERE comment_id = ?", c.CommentID); err != nil {
+		ts := now()
+		if err := removeComment(ctx, tx, c.CommentID, ts); err != nil {
 			return err
 		}
-		seq, err := appendSocialEvent(ctx, tx, c.FolderID, meta.EventCommentRemoved, c.TargetID, c.CommentID, now())
+		if err := dropEmptyPlaces(ctx, tx, old.ParentID); err != nil {
+			return err
+		}
+		seq, err := appendSocialEvent(ctx, tx, c.FolderID, meta.EventCommentRemoved, c.TargetID, c.CommentID, ts)
 		if err != nil {
 			return err
 		}
 		return recordAlbum(ctx, tx, c.ActorID, "comment.delete", "comment", c.CommentID,
 			map[string]any{"folder_id": c.FolderID, "asset_id": c.TargetID, "author_id": old.AuthorID, "by_author": old.AuthorID == c.ActorID, "seq": seq})
 	})
+}
+
+// removeComment deletes a comment, or, while it has replies, leaves its
+// empty place.
+func removeComment(ctx context.Context, tx *sql.Tx, commentID, ts string) error {
+	var replies bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM asset_comments WHERE parent_id = ?)", commentID).Scan(&replies); err != nil {
+		return err
+	}
+	if !replies {
+		_, err := tx.ExecContext(ctx, "DELETE FROM asset_comments WHERE comment_id = ?", commentID)
+		return err
+	}
+	for _, q := range []string{"DELETE FROM comment_mentions WHERE comment_id = ?", "DELETE FROM comment_likes WHERE comment_id = ?",
+		"DELETE FROM content_reports WHERE comment_id = ?"} {
+		if _, err := tx.ExecContext(ctx, q, commentID); err != nil {
+			return err
+		}
+	}
+	// body may not be empty (0014); the text itself goes.
+	_, err := tx.ExecContext(ctx, "UPDATE asset_comments SET body = '-', client_key = NULL, edited_at = NULL, deleted_at = ? WHERE comment_id = ?", ts, commentID)
+	return err
+}
+
+// dropEmptyPlaces deletes the place of a deleted comment once its last reply
+// is gone.
+func dropEmptyPlaces(ctx context.Context, tx *sql.Tx, parentID string) error {
+	if parentID == "" {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM asset_comments WHERE comment_id = ?1 AND deleted_at IS NOT NULL
+		AND NOT EXISTS(SELECT 1 FROM asset_comments r WHERE r.parent_id = ?1)`, parentID)
+	return err
+}
+
+// SetCommentLike implements meta.Social.
+func (s *Store) SetCommentLike(ctx context.Context, c meta.CommentChange, liked bool) (meta.Comment, bool, error) {
+	var cm meta.Comment
+	var changed bool
+	err := s.changeTxView(ctx, c.AlbumChange, c.FolderID, func(tx *sql.Tx, fa meta.FolderAccess, view meta.View) error {
+		if err := assetInFolder(ctx, tx, c.FolderID, c.TargetID, view); err != nil {
+			return err
+		}
+		if _, err := getComment(ctx, tx, c.FolderID, c.TargetID, c.CommentID); err != nil {
+			return err
+		}
+		ts := now()
+		var res sql.Result
+		var err error
+		if liked {
+			res, err = tx.ExecContext(ctx, "INSERT INTO comment_likes (comment_id, user_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", c.CommentID, c.ActorID, ts)
+		} else {
+			res, err = tx.ExecContext(ctx, "DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?", c.CommentID, c.ActorID)
+		}
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if changed = n == 1; changed {
+			seq, err := appendSocialEvent(ctx, tx, c.FolderID, meta.EventCommentUpdated, c.TargetID, c.CommentID, ts)
+			if err != nil {
+				return err
+			}
+			action := "comment.like"
+			if !liked {
+				action = "comment.unlike"
+			}
+			if err := recordAlbum(ctx, tx, c.ActorID, action, "comment", c.CommentID,
+				map[string]any{"folder_id": c.FolderID, "asset_id": c.TargetID, "seq": seq}); err != nil {
+				return err
+			}
+		}
+		cm, err = getComment(ctx, tx, c.FolderID, c.TargetID, c.CommentID)
+		return err
+	})
+	return cm, changed, err
+}
+
+// ListCommentLikes implements meta.Social.
+func (s *Store) ListCommentLikes(ctx context.Context, folderID, assetID, commentID string, view meta.View) ([]meta.Like, error) {
+	if err := assetInFolder(ctx, s.db, folderID, assetID, view); err != nil {
+		return nil, err
+	}
+	if _, err := getComment(ctx, s.db, folderID, assetID, commentID); err != nil {
+		return nil, err
+	}
+	// #nosec G202 -- readerCond is constant SQL over column names; values are arguments
+	rows, err := s.db.QueryContext(ctx, `SELECT k.user_id, u.display_name, k.created_at FROM comment_likes k JOIN users u ON u.user_id = k.user_id
+		WHERE k.comment_id = ?2 AND `+readerCond("?1", "k.user_id")+` ORDER BY k.created_at, k.user_id`, folderID, commentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []meta.Like{}
+	for rows.Next() {
+		var l meta.Like
+		if err := rows.Scan(&l.UserID, &l.DisplayName, &l.LikedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// threadCursor is the position of a comment in thread order: when and which
+// its top-level comment is, then its own time and ID. A cursor made before
+// threads is the position of a top-level comment.
+func threadCursor(c meta.SocialCursor) (rootAt, rootID, at, id string) {
+	if f := strings.Split(c.At, "\t"); len(f) == 3 {
+		return f[0], f[1], f[2], c.ID
+	}
+	return c.At, c.ID, c.At, c.ID
 }
 
 // ListComments implements meta.Social.
@@ -456,15 +606,18 @@ func (s *Store) ListComments(ctx context.Context, folderID, assetID string, view
 	if err := assetInFolder(ctx, s.db, folderID, assetID, view); err != nil {
 		return meta.CommentPage{}, err
 	}
-	rows, err := s.db.QueryContext(ctx, commentQuery+`c.folder_id = ? AND c.asset_id = ? AND (c.created_at, c.comment_id) > (?, ?)
-		ORDER BY c.created_at, c.comment_id LIMIT ?`, folderID, assetID, after.At, after.ID, limit+1)
+	rootAt, rootID, at, id := threadCursor(after)
+	rows, err := s.db.QueryContext(ctx, commentQuery+`c.folder_id = ? AND c.asset_id = ?
+		AND (COALESCE(p.created_at, c.created_at), COALESCE(c.parent_id, c.comment_id), c.parent_id IS NOT NULL, c.created_at, c.comment_id) > (?, ?, ?, ?, ?)
+		ORDER BY COALESCE(p.created_at, c.created_at), COALESCE(c.parent_id, c.comment_id), c.parent_id IS NOT NULL, c.created_at, c.comment_id LIMIT ?`,
+		folderID, assetID, rootAt, rootID, id != rootID, at, id, limit+1)
 	if err != nil {
 		return meta.CommentPage{}, err
 	}
 	defer rows.Close()
 	page := meta.CommentPage{Comments: []meta.Comment{}}
 	for rows.Next() {
-		cm, err := scanComment(rows)
+		cm, rootAt, err := scanThreadComment(rows)
 		if err != nil {
 			return meta.CommentPage{}, err
 		}
@@ -473,7 +626,11 @@ func (s *Store) ListComments(ctx context.Context, folderID, assetID string, view
 			break
 		}
 		page.Comments = append(page.Comments, cm)
-		page.Next = meta.SocialCursor{At: cm.CreatedAt, ID: cm.ID}
+		root := cm.ID
+		if cm.ParentID != "" {
+			root = cm.ParentID
+		}
+		page.Next = meta.SocialCursor{At: rootAt + "\t" + root + "\t" + cm.CreatedAt, ID: cm.ID}
 	}
 	return page, rows.Err()
 }
@@ -504,23 +661,34 @@ var activityQuery = `WITH mine AS (
 		WHERE f.archived_at IS NULL AND f.deleted_at IS NULL AND ` + readerCond("f.folder_id", "?1") + `
 	), items AS (
 		SELECT c.created_at AS at, 'c' || c.comment_id AS id,
-			CASE WHEN EXISTS(SELECT 1 FROM comment_mentions cm WHERE cm.comment_id = c.comment_id AND cm.user_id = ?1) THEN 'mention' ELSE 'comment' END AS kind,
+			CASE WHEN EXISTS(SELECT 1 FROM comment_mentions cm WHERE cm.comment_id = c.comment_id AND cm.user_id = ?1) THEN 'mention'
+				WHEN a.uploaded_by_user_id = ?1 THEN 'comment' WHEN pc.author_user_id = ?1 THEN 'reply' ELSE 'thread' END AS kind,
 			c.folder_id AS folder_id, mine.folder_name AS folder_name, c.asset_id AS asset_id, c.author_user_id AS actor,
-			COALESCE(` + readerName("c.folder_id", "c.author_user_id") + `, '') AS actor_name, c.comment_id AS comment_id
+			COALESCE(` + readerName("c.folder_id", "c.author_user_id") + `, '') AS actor_name, c.comment_id AS comment_id,
+			COALESCE(pc.author_user_id = ?1, 0) AS reply_to_me
 		FROM asset_comments c JOIN mine ON mine.folder_id = c.folder_id
+		LEFT JOIN asset_comments pc ON pc.comment_id = c.parent_id AND pc.deleted_at IS NULL
 		JOIN folder_assets fa ON fa.folder_id = c.folder_id AND fa.asset_id = c.asset_id AND fa.removed_at IS NULL AND (fa.hidden_at IS NULL OR mine.all_assets)
 		JOIN assets a ON a.asset_id = c.asset_id
-		WHERE c.author_user_id <> ?1 AND (a.uploaded_by_user_id = ?1
-			OR EXISTS(SELECT 1 FROM comment_mentions cm WHERE cm.comment_id = c.comment_id AND cm.user_id = ?1))
+		WHERE c.author_user_id <> ?1 AND c.deleted_at IS NULL AND (a.uploaded_by_user_id = ?1
+			OR EXISTS(SELECT 1 FROM comment_mentions cm WHERE cm.comment_id = c.comment_id AND cm.user_id = ?1)
+			OR EXISTS(SELECT 1 FROM asset_comments o WHERE o.folder_id = c.folder_id AND o.asset_id = c.asset_id AND o.author_user_id = ?1
+				AND o.deleted_at IS NULL AND o.created_at < c.created_at))
 		UNION ALL
 		SELECT l.created_at, 'l' || l.folder_id || l.asset_id || l.user_id, 'like', l.folder_id, mine.folder_name, l.asset_id, l.user_id,
-			COALESCE(` + readerName("l.folder_id", "l.user_id") + `, ''), ''
+			COALESCE(` + readerName("l.folder_id", "l.user_id") + `, ''), '', 0
 		FROM asset_likes l JOIN mine ON mine.folder_id = l.folder_id
 		JOIN folder_assets fa ON fa.folder_id = l.folder_id AND fa.asset_id = l.asset_id AND fa.removed_at IS NULL AND (fa.hidden_at IS NULL OR mine.all_assets)
 		JOIN assets a ON a.asset_id = l.asset_id
 		WHERE a.uploaded_by_user_id = ?1 AND l.user_id <> ?1 AND ` + readerCond("l.folder_id", "l.user_id") + `
+		UNION ALL
+		SELECT k.created_at, 'k' || k.comment_id || k.user_id, 'comment_like', c.folder_id, mine.folder_name, c.asset_id, k.user_id,
+			COALESCE(` + readerName("c.folder_id", "k.user_id") + `, ''), c.comment_id, 0
+		FROM asset_comments c JOIN comment_likes k ON k.comment_id = c.comment_id JOIN mine ON mine.folder_id = c.folder_id
+		JOIN folder_assets fa ON fa.folder_id = c.folder_id AND fa.asset_id = c.asset_id AND fa.removed_at IS NULL AND (fa.hidden_at IS NULL OR mine.all_assets)
+		WHERE c.author_user_id = ?1 AND c.deleted_at IS NULL AND k.user_id <> ?1 AND ` + readerCond("c.folder_id", "k.user_id") + `
 	)
-	SELECT at, id, kind, folder_id, folder_name, asset_id, actor, actor_name, comment_id FROM items
+	SELECT at, id, kind, folder_id, folder_name, asset_id, actor, actor_name, comment_id, reply_to_me FROM items
 	WHERE ?2 = '' OR (at, id) < (?2, ?3) ORDER BY at DESC, id DESC LIMIT ?4`
 
 // ListActivity implements meta.Social.
@@ -537,7 +705,7 @@ func (s *Store) ListActivity(ctx context.Context, userID string, before meta.Soc
 	for rows.Next() {
 		var a meta.Activity
 		var commentID string
-		if err := rows.Scan(&a.At, &a.ID, &a.Kind, &a.FolderID, &a.FolderName, &a.AssetID, &a.ActorID, &a.ActorName, &commentID); err != nil {
+		if err := rows.Scan(&a.At, &a.ID, &a.Kind, &a.FolderID, &a.FolderName, &a.AssetID, &a.ActorID, &a.ActorName, &commentID, &a.ReplyToMe); err != nil {
 			rows.Close()
 			return meta.ActivityPage{}, err
 		}
@@ -592,10 +760,17 @@ func (s *Store) ListActivity(ctx context.Context, userID string, before meta.Soc
 	return page, nil
 }
 
-// dropLikes deletes userID's likes in the folder (the account lost read
-// access) and appends a likes_updated event for each affected asset still
+// dropLikes deletes userID's likes of photos and comments and its favorites
+// in the folder (the account lost read access) and appends a likes_updated event for each affected asset still
 // in the folder. It returns the number of likes deleted.
 func dropLikes(ctx context.Context, tx *sql.Tx, folderID, userID string) (int, error) {
+	// Their counts are of current readers only: no event is needed.
+	for _, q := range []string{"DELETE FROM comment_likes WHERE user_id = ?2 AND comment_id IN (SELECT comment_id FROM asset_comments WHERE folder_id = ?1)",
+		"DELETE FROM asset_favorites WHERE folder_id = ?1 AND user_id = ?2"} {
+		if _, err := tx.ExecContext(ctx, q, folderID, userID); err != nil {
+			return 0, err
+		}
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT l.asset_id, EXISTS(SELECT 1 FROM folder_assets fa WHERE fa.folder_id = l.folder_id AND fa.asset_id = l.asset_id AND fa.removed_at IS NULL)
 		FROM asset_likes l WHERE l.folder_id = ? AND l.user_id = ? ORDER BY l.asset_id`, folderID, userID)
 	if err != nil {
@@ -635,7 +810,8 @@ func dropLikes(ctx context.Context, tx *sql.Tx, folderID, userID string) (int, e
 	return n, nil
 }
 
-// dropAssetSocial deletes the likes and comments (with their mentions) of an
+// dropAssetSocial deletes the likes, favorites and comments (with their
+// mentions and likes) of an
 // asset whose removal from the folder becomes final (PurgeTrash). Its
 // asset_removed event was written when it went to the trash; no social
 // events are written.
@@ -645,6 +821,9 @@ func dropAssetSocial(ctx context.Context, tx *sql.Tx, folderID, assetID string) 
 		return 0, 0, err
 	}
 	if likes, err = res.RowsAffected(); err != nil {
+		return 0, 0, err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM asset_favorites WHERE folder_id = ? AND asset_id = ?", folderID, assetID); err != nil {
 		return 0, 0, err
 	}
 	res, err = tx.ExecContext(ctx, "DELETE FROM asset_comments WHERE folder_id = ? AND asset_id = ?", folderID, assetID)

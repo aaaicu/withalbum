@@ -25,7 +25,7 @@ func (s *Store) FolderDigest(ctx context.Context, folderID, userID string, view 
 	rows, err := tx.QueryContext(ctx, `SELECT fa.asset_id, a.original_sha256,
 			(SELECT count(*) FROM asset_likes l WHERE l.folder_id = fa.folder_id AND l.asset_id = fa.asset_id AND `+readerCond("l.folder_id", "l.user_id")+`),
 			EXISTS(SELECT 1 FROM asset_likes l WHERE l.folder_id = fa.folder_id AND l.asset_id = fa.asset_id AND l.user_id = ?),
-			(SELECT count(*) FROM asset_comments c WHERE c.folder_id = fa.folder_id AND c.asset_id = fa.asset_id)
+			(SELECT count(*) FROM asset_comments c WHERE c.folder_id = fa.folder_id AND c.asset_id = fa.asset_id AND c.deleted_at IS NULL)
 		FROM folder_assets fa JOIN assets a ON a.asset_id = fa.asset_id JOIN blobs b ON b.sha256 = a.original_sha256
 		WHERE fa.folder_id = ? AND fa.removed_at IS NULL AND `+visibleIn(view)+` ORDER BY fa.asset_id`, userID, folderID)
 	if err != nil {

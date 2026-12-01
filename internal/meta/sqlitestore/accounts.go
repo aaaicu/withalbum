@@ -194,11 +194,25 @@ func dropAllSocial(ctx context.Context, tx *sql.Tx, userID, ts string) error {
 		}
 	}
 	comments, err := queryLinks(ctx, tx, `SELECT c.folder_id, c.asset_id, c.comment_id FROM asset_comments c
-		WHERE c.author_user_id = ? ORDER BY c.folder_id, c.created_at, c.comment_id`, userID)
+		WHERE c.author_user_id = ? AND c.deleted_at IS NULL ORDER BY c.folder_id, c.created_at, c.comment_id`, userID)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM asset_comments WHERE author_user_id = ?", userID); err != nil {
+	for _, q := range []string{"DELETE FROM comment_likes WHERE user_id = ?", "DELETE FROM asset_favorites WHERE user_id = ?",
+		// The account's replies first: a comment they were the only replies to goes whole.
+		"DELETE FROM asset_comments WHERE author_user_id = ? AND parent_id IS NOT NULL"} {
+		if _, err := tx.ExecContext(ctx, q, userID); err != nil {
+			return err
+		}
+	}
+	for _, c := range comments {
+		// Others' replies stay under the comment's empty place.
+		if err := removeComment(ctx, tx, c.comment, ts); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM asset_comments WHERE deleted_at IS NOT NULL
+		AND NOT EXISTS(SELECT 1 FROM asset_comments r WHERE r.parent_id = asset_comments.comment_id)`); err != nil {
 		return err
 	}
 	for _, c := range comments {
