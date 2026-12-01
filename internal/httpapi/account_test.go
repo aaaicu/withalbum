@@ -63,7 +63,7 @@ func TestDeleteAccount(t *testing.T) {
 		t.Fatalf("info %s", info.raw)
 	}
 	wantStatus(t, "session only", del(map[string]any{}), 400, "invalid_request")
-	wantStatus(t, "wrong password", del(map[string]any{"current_password": "not it"}), 403, "invalid_credentials")
+	wantStatus(t, "wrong-password", del(map[string]any{"current_password": "not it"}), 403, "invalid_credentials")
 	n = e.nonce(t)
 	wantStatus(t, "bad token", del(map[string]any{"provider": "google", "id_token": "x.y.z", "nonce": n}), 400, "invalid_identity_token")
 	// A valid token of somebody else's Google account.

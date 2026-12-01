@@ -168,7 +168,7 @@
 
     /* forms: every input has a visible label */
     .pw-form { display: flex; flex-direction: column; gap: var(--x3_5); max-width: 420px; }
-    .pw-form .fl { flex: none; }
+    .pw-form .fl, .login .pane .fl { flex: none; }
     .pw-form .btn { align-self: flex-start; }
     .pw-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--x1); font-size: 13px; line-height: 18px; color: var(--fg-neutral-muted); }
     .pw-rules li { display: flex; align-items: center; gap: var(--x1_5); }
@@ -399,12 +399,30 @@
   <div id="loginBox" class="login-wrap" hidden>
     <section class="card login" aria-labelledby="loginTitle">
       <div class="brand"><span class="mark big"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 16l-5-5-8 8"/></svg></span><h1 id="loginTitle" class="t-title">WithAlbum 관리</h1></div>
-      <p class="note">내 컴퓨터에서 직접 운영하는 사진 서버입니다. 서버 콘솔에서 만든 계정으로 로그인하세요 (<code>withalbum-server admin init</code> / <code>admin create-user</code>).</p>
+      <p class="note">내 컴퓨터에서 직접 운영하는 사진 서버입니다. 관리자는 이메일로 로그인해요.</p>
       <div id="loginState"></div>
       <form id="login" class="pane">
-        <label class="fl"><span>아이디</span><input id="loginName" type="text" autocomplete="username" required></label>
+        <label class="fl"><span>이메일 (또는 아이디)</span><input id="loginName" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
         <label class="fl"><span>비밀번호</span><input id="password" type="password" autocomplete="current-password" required></label>
         <button class="btn btn-solid btn-lg">로그인</button>
+        <button type="button" class="btn btn-weak" id="forgotOpen">비밀번호를 잊었어요</button>
+      </form>
+      <form id="forgotForm" class="pane" novalidate hidden>
+        <h2 class="t-h2">비밀번호 초기화</h2>
+        <p class="note">확인을 마친 관리자 이메일로 임시 비밀번호를 보내요. 30분 안에 그 비밀번호로 로그인하면 새 비밀번호를 정하게 돼요. 로그인하기 전까지는 원래 비밀번호도 그대로예요.</p>
+        <label class="fl"><span>관리자 이메일</span><input id="forgotEmail" type="email" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+        <button class="btn btn-solid btn-lg" id="forgotSubmit">임시 비밀번호 받기</button>
+        <button type="button" class="btn btn-weak" id="forgotBack">로그인으로 돌아가기</button>
+      </form>
+      <form id="mustForm" class="pw-form" novalidate hidden>
+        <h2 class="t-h2">새 비밀번호를 정해 주세요</h2>
+        <p class="note">임시 비밀번호로 로그인했어요. 새 비밀번호를 정해야 계속 쓸 수 있어요.</p>
+        <label class="fl"><span>새 비밀번호</span><input id="mustNew" type="password" autocomplete="new-password" aria-describedby="mustRules"></label>
+        <label class="fl"><span>새 비밀번호 확인</span><input id="mustNew2" type="password" autocomplete="new-password" aria-describedby="mustRules"></label>
+        <ul class="pw-rules" id="mustRules" aria-live="polite"></ul>
+        <label class="check"><input id="mustShow" type="checkbox"> 비밀번호 보기</label>
+        <button class="btn btn-solid btn-lg" id="mustSubmit">새 비밀번호로 시작</button>
+        <button type="button" class="btn btn-weak" id="mustCancel">로그아웃</button>
       </form>
       <div class="feedback" id="loginFeedback" role="status" aria-live="polite"></div>
       <div class="notice warn"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>개발 중 · 실험용</strong><span class="caption">로그인·앨범 권한·백업이 동작합니다. 같은 집 LAN 공개는 TLS(자체 서명 인증서 + 지문 확인)일 때만 가능하며, 인터넷에 공개하거나 중요한 사진의 유일한 보관 장소로 사용하지 마세요. 이 관리 화면은 서버 컴퓨터에서(localhost) 여는 것을 권장합니다.</span></div></div>
@@ -428,6 +446,7 @@
 
     <main class="content">
       <div id="banner"></div>
+      <div id="emailNotice"></div>
       <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
       <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -521,6 +540,21 @@
           <p class="note">앨범 초대를 받으려면 이 ID를 앨범 오너에게 알려 주세요. 서버는 다른 사용자 목록을 일반 사용자에게 보여주지 않아요.</p>
           <div class="copy-row"><code id="myID">-</code><button type="button" class="btn btn-weak" id="copyID">복사</button></div>
         </section>
+        <section class="card" id="emailCard" data-admin="1" hidden>
+          <h2 class="t-h2">관리자 이메일</h2>
+          <p class="note" id="emailState"></p>
+          <form id="emailForm" class="pw-form" novalidate>
+            <label class="fl"><span>이메일</span><input id="emailNew" type="email" autocomplete="email" autocapitalize="none" spellcheck="false"></label>
+            <label class="fl"><span>현재 비밀번호</span><input id="emailPw" type="password" autocomplete="current-password"></label>
+            <button class="btn btn-solid" id="emailSend">확인 번호 보내기</button>
+          </form>
+          <form id="codeForm" class="pw-form" novalidate hidden>
+            <label class="fl"><span>이메일로 받은 번호 6자리</span><input id="emailCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+            <button class="btn btn-solid" id="codeSubmit">확인</button>
+            <button type="button" class="btn btn-weak" id="codeBack">이메일 다시 입력</button>
+          </form>
+          <div class="feedback" id="emailFeedback" role="alert"></div>
+        </section>
         <section class="card">
           <h2 class="t-h2">비밀번호 변경</h2>
           <p class="note">변경하면 이 브라우저를 제외한 모든 기기가 로그아웃됩니다.</p>
@@ -530,7 +564,7 @@
             <label class="fl"><span>새 비밀번호</span><input id="pwNew" type="password" autocomplete="new-password" aria-describedby="pwRules"></label>
             <label class="fl"><span>새 비밀번호 확인</span><input id="pwNew2" type="password" autocomplete="new-password" aria-describedby="pwRules"></label>
             <ul class="pw-rules" id="pwRules" aria-live="polite"></ul>
-            <p class="caption">숫자·대문자·특수문자를 꼭 섞지 않아도 되고, 한글과 띄어쓰기도 쓸 수 있어요. 길수록 안전해요.</p>
+            <p class="caption">숫자와 대문자는 꼭 섞지 않아도 되고, 한글과 띄어쓰기도 쓸 수 있어요. 길수록 안전해요.</p>
             <label class="check"><input id="pwShow" type="checkbox"> 비밀번호 보기</label>
             <div class="feedback" id="pwFeedback" role="alert"></div>
             <button class="btn btn-solid" id="pwSubmit">비밀번호 변경</button>
@@ -679,6 +713,9 @@
     const INVITE_ROLES = ['CONTRIBUTOR', 'VIEWER', 'UPLOADER'];
     const SERVER_ROLE = {SERVER_ADMIN: '서버 관리자', USER: '일반 사용자'};
     const ERR = {
+      invalid_email: '이메일 주소 형식이 올바르지 않아요.', mail_unavailable: '이 서버에 메일 설정이 없어요(docs/ADMIN_EMAIL.md).',
+      mail_failed: '메일을 보내지 못했어요. 서버의 메일 설정을 확인해 주세요.', code_invalid: '번호가 맞지 않아요. 다시 확인해 주세요.',
+      code_expired: '번호가 만료됐거나 여러 번 틀렸어요. 번호를 다시 받아 주세요.', password_change_required: '새 비밀번호를 먼저 정해 주세요.',
       sign_up_request_not_found: '이미 처리된 가입 요청이에요.',
       forbidden: '권한이 없습니다.', csrf_failed: '보안 토큰이 맞지 않습니다. 새로고침 후 다시 시도하세요.',
       folder_not_found: '앨범을 찾을 수 없습니다.', user_not_found: '사용자를 찾을 수 없습니다.',
@@ -687,7 +724,7 @@
       member_not_found: '멤버가 아닙니다.', target_is_owner: '이미 오너입니다.', user_inactive: '활성 계정이 아닙니다.',
       last_admin: '마지막 관리자는 비활성화·강등할 수 없습니다.', owns_albums: '이 사용자가 소유한 앨범이 있어 비활성화할 수 없습니다.',
       login_taken: '이미 쓰는 아이디입니다.', invalid_login_name: '아이디 형식이 올바르지 않습니다.',
-      invalid_display_name: '표시 이름이 올바르지 않습니다.', invalid_password: '새 비밀번호는 8자 이상이어야 해요.',
+      invalid_display_name: '표시 이름이 올바르지 않습니다.', invalid_password: '새 비밀번호는 10자 이상이고 특수문자가 있어야 해요.',
       invalid_credentials: '현재 비밀번호가 올바르지 않습니다.', rate_limited: '시도가 너무 많습니다. 잠시 후 다시 시도하세요.',
       busy: '서버가 바쁩니다. 잠시 후 다시 시도하세요.', storage_unavailable: '저장장치가 연결되지 않아 서버가 쓰기를 멈췄습니다. 다시 연결한 뒤 시도하세요.',
       insufficient_storage: '저장 공간이 부족합니다. 자동으로 다시 시도하지 않습니다.', device_not_found: '이미 해지된 기기입니다.',
@@ -919,7 +956,9 @@
     // ---- overview, albums ----
     async function reload() {
       try {
-        const [m, h, folders, invites] = await Promise.all([api('/api/v1/me'), api('/api/v1/health'), api('/api/v1/folders'), api('/api/v1/invitations')]);
+        const m = await api('/api/v1/me');
+        if (m.must_change_password) { showMustChange(m); return; }
+        const [h, folders, invites] = await Promise.all([api('/api/v1/health'), api('/api/v1/folders'), api('/api/v1/invitations')]);
         me = m;
         $('loginBox').hidden = true; $('app').hidden = false;
         $('meLink').hidden = false; $('logout').hidden = false;
@@ -927,6 +966,7 @@
         $('who').textContent = me.user.display_name + ' (' + me.user.login_name + ')';
         $('myID').textContent = me.user.user_id;
         $('pwUser').value = me.user.login_name;
+        showEmailState();
         $('whoRole').textContent = SERVER_ROLE[me.user.server_role] || me.user.server_role;
         $('avatar').textContent = (me.user.display_name || me.user.login_name || '?').slice(0, 1);
         $('createCard').hidden = !canCreate();
@@ -1427,15 +1467,20 @@
     // ---- own account ----
     // The rules of a new password (internal/auth/password). The server checks
     // them again; a refusal names the rule in "reason".
-    const PW_MIN = 8, PW_MAX_BYTES = 1024;
+    const PW_MIN = 10, PW_MAX_BYTES = 1024;
+    // The same test as hasSpecial in internal/auth/password.
+    const PW_SPECIAL = /[^\p{L}\p{N}\p{M}\s]/u;
     function pwChecks(pw) {
       const n = [...pw].length;
       const list = [{ok: n >= PW_MIN, text: PW_MIN + '자 이상' + (pw && n < PW_MIN ? ' · 지금 ' + n + '자' : '')}];
+      list.push({ok: PW_SPECIAL.test(pw), text: '특수문자 1개 이상 (! @ # - 등)'});
       if (new TextEncoder().encode(pw).length > PW_MAX_BYTES) list.push({ok: false, text: '너무 길어요 · ' + PW_MAX_BYTES + '바이트까지'});
       return list;
     }
     function pwReason(err) {
       const b = err.body || {};
+      if (b.reason === 'no_special') return '새 비밀번호에 특수문자(! @ # - 등)가 1개 이상 있어야 해요.';
+      if (b.reason === 'same_as_temporary') return '임시 비밀번호와 다른 비밀번호를 정해 주세요.';
       if (b.reason === 'too_long') return '새 비밀번호가 너무 길어요(' + (b.max_bytes || PW_MAX_BYTES) + '바이트까지).';
       if (b.reason === 'invalid_text') return '새 비밀번호에 줄바꿈처럼 쓸 수 없는 글자가 있어요.';
       return '새 비밀번호는 ' + (b.min_length || PW_MIN) + '자 이상이어야 해요.';
@@ -1443,6 +1488,7 @@
     function pwMiss(pw) {
       const n = [...pw].length;
       if (n < PW_MIN) return '비밀번호는 ' + PW_MIN + '자 이상이어야 해요(지금 ' + n + '자).';
+      if (!PW_SPECIAL.test(pw)) return '비밀번호에 특수문자(! @ # - 등)가 1개 이상 있어야 해요.';
       return '비밀번호가 너무 길어요(' + PW_MAX_BYTES + '바이트까지).';
     }
     // showRules marks what is met; strict also marks what is not.
@@ -1450,8 +1496,8 @@
       list.replaceChildren(...checks.map(c => el('li', {className: c.ok ? 'ok' : strict ? 'bad' : ''},
         icon(c.ok ? 'check' : strict ? 'warn' : 'dot', 'i14'), el('span', {text: c.text}), el('span', {className: 'sr-only', text: c.ok ? ' 만족' : ' 아직'}))));
     }
-    function ownPwChecks() {
-      const a = $('pwNew').value, b = $('pwNew2').value;
+    function ownPwChecks(first = 'pwNew', second = 'pwNew2') {
+      const a = $(first).value, b = $(second).value;
       return [...pwChecks(a), {ok: !!b && a === b, text: b && a !== b ? '새 비밀번호 확인이 서로 달라요' : '새 비밀번호 확인과 일치'}];
     }
     function pwSay(text, isError) {
@@ -1825,9 +1871,142 @@
       $('app').hidden = true; $('loginBox').hidden = false;
       $('meLink').hidden = true; $('logout').hidden = true; $('statusChip').hidden = true;
       $('loginState').replaceChildren();
+      loginPane('login');
       $('loginFeedback').textContent = message || '';
       me = null; users = []; activity = {}; activitySeq++;
     }
+    function loginPane(id) {
+      ['login', 'forgotForm', 'mustForm'].forEach(x => { $(x).hidden = x !== id; });
+      $('loginFeedback').textContent = '';
+      $('loginFeedback').className = 'feedback';
+    }
+    function loginSay(text, isError) {
+      $('loginFeedback').textContent = text;
+      $('loginFeedback').className = isError ? 'feedback error' : 'feedback';
+    }
+    const waitText = s => s > 90 ? Math.ceil(s / 60) + '분' : (s || 60) + '초';
+    $('forgotOpen').addEventListener('click', () => { loginPane('forgotForm'); $('forgotEmail').value = $('loginName').value.includes('@') ? $('loginName').value.trim() : ''; $('forgotEmail').focus(); });
+    $('forgotBack').addEventListener('click', () => { loginPane('login'); $('loginName').focus(); });
+    $('forgotForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const email = $('forgotEmail').value.trim();
+      if (!email) { loginSay('이메일을 입력해 주세요.', true); return; }
+      $('forgotSubmit').disabled = true;
+      try {
+        await api('/api/v1/admin/password-reset', json('POST', {email}));
+        loginPane('login');
+        $('loginName').value = email;
+        loginSay('확인을 마친 관리자 이메일이면 임시 비밀번호를 보냈어요. 몇 분 안에 안 오면 스팸함을 확인하고, 다시 받으려면 1분 뒤에 시도해 주세요.');
+        $('password').focus();
+      } catch (err) {
+        if (err instanceof Offline) showOffline();
+        else if (err.code === 'rate_limited') loginSay('요청이 너무 많았어요. ' + waitText(err.retryAfter) + ' 뒤에 다시 해 주세요.', true);
+        else loginSay(err.message, true);
+      } finally { $('forgotSubmit').disabled = false; }
+    });
+    // A session opened with a temporary password: the server refuses
+    // everything else until a new password is set.
+    function showMustChange(m) {
+      $('app').hidden = true; $('loginBox').hidden = false;
+      $('meLink').hidden = true; $('logout').hidden = true; $('statusChip').hidden = true;
+      $('loginState').replaceChildren();
+      loginPane('mustForm');
+      ['mustNew', 'mustNew2'].forEach(id => { $(id).value = ''; });
+      showRules($('mustRules'), ownPwChecks('mustNew', 'mustNew2'), false);
+      $('pwUser').value = m.user.login_name;
+      $('mustNew').focus();
+    }
+    ['mustNew', 'mustNew2'].forEach(id => $(id).addEventListener('input', () => { loginSay(''); showRules($('mustRules'), ownPwChecks('mustNew', 'mustNew2'), false); }));
+    $('mustShow').addEventListener('change', () => ['mustNew', 'mustNew2'].forEach(id => { $(id).type = $('mustShow').checked ? 'text' : 'password'; }));
+    $('mustCancel').addEventListener('click', () => $('logout').click());
+    $('mustForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const checks = ownPwChecks('mustNew', 'mustNew2');
+      showRules($('mustRules'), checks, true);
+      const miss = checks.findIndex(c => !c.ok);
+      if (miss >= 0) {
+        loginSay(miss === checks.length - 1 ? '새 비밀번호 확인이 새 비밀번호와 같아야 해요.' : pwMiss($('mustNew').value), true);
+        $(miss === checks.length - 1 ? 'mustNew2' : 'mustNew').focus();
+        return;
+      }
+      $('mustSubmit').disabled = true;
+      try {
+        await api('/api/v1/me/password', json('POST', {new_password: $('mustNew').value}));
+        ['mustNew', 'mustNew2'].forEach(id => { $(id).value = ''; $(id).type = 'password'; });
+        $('mustShow').checked = false;
+        loginPane('login');
+        toast('새 비밀번호를 정했어요.');
+        await reload();
+      } catch (err) {
+        if (err instanceof Unauthorized) showLogin('임시 로그인이 끝났어요. 다시 로그인해 주세요.');
+        else if (err instanceof Offline) showOffline();
+        else loginSay(err.code === 'invalid_password' ? pwReason(err) : err.message, true);
+      } finally { $('mustSubmit').disabled = false; }
+    });
+
+    // ---- administrator e-mail ----
+    function emailSay(text, isError) {
+      $('emailFeedback').textContent = text || '';
+      $('emailFeedback').className = isError ? 'feedback error' : 'feedback';
+    }
+    function showEmailState() {
+      $('emailNotice').replaceChildren();
+      if (!isAdmin()) return;
+      const on = me.mail_configured, ok = me.email_verified;
+      $('emailState').textContent = ok ? '확인된 이메일: ' + me.user.login_name + ' · 이 주소로 로그인하고, 비밀번호를 잊으면 임시 비밀번호를 받아요.'
+        : on ? '이메일로 받은 번호로 확인하면 그 이메일이 로그인 아이디가 돼요. 확인을 마쳐야 비밀번호 초기화 메일을 받을 수 있어요.'
+        : '이 서버에 메일 설정이 없어 확인 번호를 보낼 수 없어요. 서버의 메일 설정(docs/ADMIN_EMAIL.md)을 먼저 해 주세요.';
+      ['emailNew', 'emailPw', 'emailSend'].forEach(id => { $(id).disabled = !on; });
+      if (!ok && !$('emailNew').value && me.user.login_name.includes('@')) $('emailNew').value = me.user.login_name;
+      if (!ok && on) $('emailNotice').replaceChildren(stateCard({tone: 'neutral', icon: 'mail', code: '이메일 확인 필요', title: '관리자 이메일을 확인해 주세요',
+        body: '이메일로 받은 번호를 입력하면 그 이메일로 로그인해요. 확인 전에는 비밀번호를 잊어도 메일로 되찾을 수 없어요.', safe: '확인 전에는 지금 아이디로 계속 로그인해요',
+        primary: ['이메일 확인하기', () => { go('devices'); $('emailNew').focus(); }]}));
+    }
+    $('codeBack').addEventListener('click', () => { $('codeForm').hidden = true; $('emailForm').hidden = false; emailSay(''); });
+    $('emailForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!$('emailNew').value.trim()) { emailSay('이메일을 입력해 주세요.', true); $('emailNew').focus(); return; }
+      if (!$('emailPw').value) { emailSay('현재 비밀번호를 입력해 주세요.', true); $('emailPw').focus(); return; }
+      $('emailSend').disabled = true;
+      emailSay('보내는 중이에요…');
+      try {
+        const a = await api('/api/v1/admin/me/email', json('POST', {email: $('emailNew').value.trim(), current_password: $('emailPw').value}));
+        $('emailPw').value = '';
+        $('emailForm').hidden = true; $('codeForm').hidden = false;
+        $('emailCode').value = '';
+        emailSay(a.email + '(으)로 번호를 보냈어요. 10분 안에 입력해 주세요.');
+        $('emailCode').focus();
+        // The mailer reports a refused message a few seconds later.
+        setTimeout(async () => {
+          try {
+            const s = await api('/api/v1/admin/server/mail');
+            if (s.last_error && !$('codeForm').hidden) emailSay('메일을 보내지 못했어요 (' + s.last_error + '). 서버의 메일 설정을 확인해 주세요.', true);
+          } catch (err) {}
+        }, 8000);
+      } catch (err) {
+        if (!(err instanceof ApiError)) { emailSay(); fail(err); return; }
+        if (err.code === 'rate_limited') emailSay('조금 뒤에 다시 해 주세요(' + waitText(err.retryAfter) + ').', true);
+        else if (err.code === 'mail_failed') emailSay(ERR.mail_failed + ' (' + ((err.body || {}).reason || '') + ')', true);
+        else emailSay(err.message, true);
+      } finally { $('emailSend').disabled = false; }
+    });
+    $('codeForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const code = $('emailCode').value.trim();
+      if (!/^[0-9]{6}$/.test(code)) { emailSay('숫자 6자리를 입력해 주세요.', true); return; }
+      $('codeSubmit').disabled = true;
+      try {
+        const a = await api('/api/v1/admin/me/email/confirm', json('POST', {code}));
+        $('codeForm').hidden = true; $('emailForm').hidden = false;
+        $('emailNew').value = '';
+        await reload();
+        emailSay('이메일을 확인했어요. 다음부터 ' + a.login_name + '(으)로 로그인해 주세요.');
+      } catch (err) {
+        if (!(err instanceof ApiError)) { fail(err); return; }
+        if (err.code === 'code_expired') { $('codeForm').hidden = true; $('emailForm').hidden = false; }
+        emailSay(err.message, true);
+      } finally { $('codeSubmit').disabled = false; }
+    });
     $('login').addEventListener('submit', async e => {
       e.preventDefault();
       try {
@@ -1835,7 +2014,7 @@
           body: JSON.stringify({login_name: $('loginName').value.trim(), password: $('password').value, device_name: 'Web dashboard', platform: 'web'})});
         $('password').value = '';
         if (r.status === 429) { showLogin('시도가 너무 많습니다. 잠시 후 다시 시도하세요.'); return; }
-        if (!r.ok) { showLogin('아이디 또는 비밀번호가 올바르지 않습니다.'); return; }
+        if (!r.ok) { showLogin('이메일(아이디) 또는 비밀번호가 올바르지 않습니다.'); return; }
         await reload();
       } catch (err) { if (err instanceof Offline) showOffline(); else showLogin(err.message); }
     });

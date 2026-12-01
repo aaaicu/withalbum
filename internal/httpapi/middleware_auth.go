@@ -14,8 +14,10 @@ import (
 	"github.com/aaaicu/withalbum/internal/auth/oidc"
 	"github.com/aaaicu/withalbum/internal/auth/password"
 	"github.com/aaaicu/withalbum/internal/auth/ratelimit"
+	"github.com/aaaicu/withalbum/internal/auth/recovery"
 	"github.com/aaaicu/withalbum/internal/auth/session"
 	"github.com/aaaicu/withalbum/internal/authz"
+	"github.com/aaaicu/withalbum/internal/mail"
 	"github.com/aaaicu/withalbum/internal/users"
 )
 
@@ -56,6 +58,10 @@ type Auth struct {
 	// a client ID are off.
 	SignIn     *oidc.Verifier
 	Identities *identity.Store
+	// Recovery and Mail: e-mail verification and temporary passwords of
+	// administrators (M77).
+	Recovery *recovery.Store
+	Mail     mail.Sender
 	// noSignUpRequests: refuse sign-ups without an invite link (M65).
 	noSignUpRequests bool
 	nonces           *nonceStore
@@ -69,6 +75,7 @@ type AuthOptions struct {
 	HashWait        time.Duration   // longest wait for a hashing slot; 0: 5 s
 	Session         session.Config
 	RateLimit       ratelimit.Config
+	Mail            mail.Sender // nil: off (M77)
 	SignIn          oidc.Config // Google/Apple client IDs (M54); empty: off
 	// NoSignUpRequests turns off sign-up requests without an invite link
 	// (M65); sign-up with a link stays.
@@ -91,7 +98,10 @@ func NewAuth(db *sql.DB, o AuthOptions) (*Auth, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Auth{Sessions: session.New(db, pw, o.Session), Users: users.New(db), Passwords: pw, Limiter: ratelimit.New(o.RateLimit),
+	if o.Mail == nil {
+		o.Mail = mail.Off{}
+	}
+	return &Auth{Recovery: recovery.New(db, o.Session.Now), Mail: o.Mail, Sessions: session.New(db, pw, o.Session), Users: users.New(db), Passwords: pw, Limiter: ratelimit.New(o.RateLimit),
 		SignIn: oidc.New(o.SignIn), Identities: identity.New(db), noSignUpRequests: o.NoSignUpRequests, nonces: newNonceStore(), db: db}, nil
 }
 
@@ -201,8 +211,22 @@ func (s *Server) RequireSession(next http.Handler) http.Handler {
 			errorReply(w, 403, "csrf_failed")
 			return
 		}
+		if id.MustChangePassword && !mustChangeAllowed(r) {
+			errorReply(w, 403, "password_change_required")
+			return
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, id)))
 	})
+}
+
+// mustChangeAllowed lists all a session opened with a temporary password may
+// do: see who it is, set the new password and sign out.
+func mustChangeAllowed(r *http.Request) bool {
+	switch r.Method + " " + r.URL.Path {
+	case "GET /api/v1/me", "POST /api/v1/me/password", "POST /api/v1/auth/logout":
+		return true
+	}
+	return false
 }
 
 func noStore(w http.ResponseWriter) {

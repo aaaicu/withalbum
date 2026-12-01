@@ -174,7 +174,7 @@ func TestDashboardDesignRules(t *testing.T) {
 func TestDashboardPasswordRules(t *testing.T) {
 	e := newACLEnv(t)
 	page := string(do(t, e.Raw, "GET", "/", nil, nil).Body)
-	for _, want := range []string{fmt.Sprintf("PW_MIN = %d, PW_MAX_BYTES = %d", password.MinRunes, password.MaxBytes), `id="pwNew2"`, `id="pwRules"`, `id="nuRules"`, `id="pwFeedback"`} {
+	for _, want := range []string{fmt.Sprintf("PW_MIN = %d, PW_MAX_BYTES = %d", password.MinRunes, password.MaxBytes), `PW_SPECIAL`, `id="pwNew2"`, `id="pwRules"`, `id="nuRules"`, `id="pwFeedback"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("dashboard lacks %q", want)
 		}
@@ -183,7 +183,7 @@ func TestDashboardPasswordRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{fmt.Sprintf("length >= %d;", password.MinRunes), fmt.Sprintf("비밀번호는 %d자 이상", password.MinRunes)} {
+	for _, want := range []string{fmt.Sprintf("long = n >= %d,", password.MinRunes), fmt.Sprintf("비밀번호는 %d자 이상", password.MinRunes)} {
 		if !strings.Contains(string(setup), want) {
 			t.Errorf("setup page lacks %q", want)
 		}
@@ -253,7 +253,7 @@ func TestDashboardCSRF(t *testing.T) {
 		{"POST", "/api/v1/admin/folders/" + e.family + "/owner", `{"new_owner_user_id":"` + e.ids["viewer"] + `"}`},
 		{"PATCH", "/api/v1/admin/users/" + e.ids["outsider"], `{"status":"disabled"}`},
 		{"PATCH", "/api/v1/admin/users/" + e.ids["outsider"] + "/permissions", `{"can_create_albums":true}`},
-		{"POST", "/api/v1/admin/users", `{"login_name":"newbie","password":"newbie password 123"}`},
+		{"POST", "/api/v1/admin/users", `{"login_name":"newbie","password":"newbie-password 123"}`},
 		{"POST", "/api/v1/folders", `{"name":"x"}`},
 		{"DELETE", "/api/v1/folders/" + e.adminF, ""},
 		{"POST", "/api/v1/auth/logout", ""},

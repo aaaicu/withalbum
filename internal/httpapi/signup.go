@@ -222,7 +222,7 @@ func (s *Server) createExternal(r *http.Request, claims oidc.Claims, displayName
 	if _, err := rand.Read(secret); err != nil {
 		return users.User{}, err
 	}
-	h, err := s.auth.Passwords.Hash(r.Context(), base64.RawURLEncoding.EncodeToString(secret))
+	h, err := s.auth.Passwords.Rehash(r.Context(), base64.RawURLEncoding.EncodeToString(secret))
 	if err != nil {
 		return users.User{}, errors.Join(errHashBusy, err)
 	}

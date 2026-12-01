@@ -14,7 +14,7 @@ func TestLimiterVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := l.Hash(context.Background(), "a long enough password")
+	h, err := l.Hash(context.Background(), "a long enough-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,11 +23,11 @@ func TestLimiterVerify(t *testing.T) {
 		pw, enc string
 		want    bool
 	}{
-		{"a long enough password", h, true},
-		{"wrong password here", h, false},
-		{"a long enough password", "", false},
-		{"a long enough password", "!locked", false},
-		{"a long enough password", "$argon2id$garbage", false},
+		{"a long enough-password", h, true},
+		{"wrong-password here", h, false},
+		{"a long enough-password", "", false},
+		{"a long enough-password", "!locked", false},
+		{"a long enough-password", "$argon2id$garbage", false},
 		// The dummy hash's own password must never log in.
 		{"withalbum dummy password for timing", "", false},
 	} {
@@ -85,7 +85,7 @@ func TestLimiterBusy(t *testing.T) {
 	if _, err := l.Verify(context.Background(), "x", ""); !errors.Is(err, ErrBusy) {
 		t.Fatalf("Verify with no free slot: %v", err)
 	}
-	if _, err := l.Hash(context.Background(), "a long enough password"); !errors.Is(err, ErrBusy) {
+	if _, err := l.Hash(context.Background(), "a long enough-password"); !errors.Is(err, ErrBusy) {
 		t.Fatalf("Hash with no free slot: %v", err)
 	}
 	release()
@@ -119,4 +119,19 @@ func TestLimiterKeepsASlotForHome(t *testing.T) {
 		t.Fatalf("released remote slot: %v", err)
 	}
 	r2()
+}
+
+// A verified password that predates the policy is re-hashed all the same.
+func TestRehashIgnoresPolicy(t *testing.T) {
+	l, err := NewLimiter(1, 0, testParams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := l.Rehash(t.Context(), "short")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := Verify("short", h); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
 }

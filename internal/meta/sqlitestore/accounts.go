@@ -104,6 +104,8 @@ func (s *Store) deleteAccount(ctx context.Context, d meta.AccountDeletion) error
 		{"DELETE FROM content_reports WHERE reporter_user_id = ?", []any{d.UserID}},
 		{"DELETE FROM user_identities WHERE user_id = ?", []any{d.UserID}},
 		{"DELETE FROM sign_up_requests WHERE user_id = ?", []any{d.UserID}},
+		{"DELETE FROM email_codes WHERE user_id = ?", []any{d.UserID}},
+		{"DELETE FROM password_resets WHERE user_id = ?", []any{d.UserID}},
 	} {
 		if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
 			return err
@@ -116,7 +118,7 @@ func (s *Store) deleteAccount(ctx context.Context, d meta.AccountDeletion) error
 		return err
 	}
 	// The user ID is random, so the freed login name says nothing.
-	if _, err := tx.ExecContext(ctx, `UPDATE users SET login_name = ?, display_name = ?, password_hash = ?, has_password = 0,
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET login_name = ?, display_name = ?, password_hash = ?, has_password = 0, email_verified_at = NULL,
 		server_role = 'USER', can_create_albums = 0, status = 'disabled', deleted_at = ? WHERE user_id = ?`,
 		"deleted-"+d.UserID[:min(24, len(d.UserID))], deletedName, password.LockedPrefix+"deleted", ts, d.UserID); err != nil {
 		return err

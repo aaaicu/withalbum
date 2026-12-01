@@ -21,7 +21,7 @@ import (
 // testParams keeps tests fast. Production uses password.DefaultParams.
 var testParams = password.Params{Memory: 64, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32}
 
-const adminPW = "correct horse battery"
+const adminPW = "correct-horse battery"
 
 type clock struct {
 	mu sync.Mutex
@@ -165,12 +165,12 @@ func TestLoginIssuesHashedTokens(t *testing.T) {
 func TestLoginFailuresAreIndistinguishable(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	h, _ := password.Hash("bob password long", testParams)
+	h, _ := password.Hash("bob-password long", testParams)
 	bob, err := e.users.Create(ctx, users.NewUser{LoginName: "bob", DisplayName: "Bob", PasswordHash: h, Role: users.RoleUser}, users.Console)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h2, _ := password.Hash("owner password long", testParams)
+	h2, _ := password.Hash("owner-password long", testParams)
 	if _, err := e.users.Create(ctx, users.NewUser{LoginName: "carol", DisplayName: "Carol", PasswordHash: h2, Role: users.RoleUser}, users.Console); err != nil {
 		t.Fatal(err)
 	}
@@ -178,9 +178,9 @@ func TestLoginFailuresAreIndistinguishable(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string][2]string{
-		"unknown account":           {"nobody", "whatever password"},
-		"wrong password":            {"carol", "not the password"},
-		"disabled (right password)": {"bob", "bob password long"},
+		"unknown account":           {"nobody", "whatever-password"},
+		"wrong-password":            {"carol", "not the-password"},
+		"disabled (right password)": {"bob", "bob-password long"},
 		"empty password":            {"carol", ""},
 		"too long":                  {"carol", strings.Repeat("x", 2000)},
 	}
@@ -196,7 +196,7 @@ func TestLoginFailuresAreIndistinguishable(t *testing.T) {
 	if err := e.db.QueryRow("SELECT details_json FROM audit_log WHERE action = 'auth.login' AND result = 'denied' AND details_json LIKE '%unknown_account%'").Scan(&details); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(details, "whatever password") {
+	if strings.Contains(details, "whatever-password") {
 		t.Fatal("password in audit log")
 	}
 	var devices int
@@ -375,7 +375,7 @@ func TestDevicesLogoutAndRevocation(t *testing.T) {
 	if err != nil || len(list) != 2 {
 		t.Fatalf("devices %+v, %v", list, err)
 	}
-	h, _ := password.Hash("bob password long", testParams)
+	h, _ := password.Hash("bob-password long", testParams)
 	bob, _ := e.users.Create(ctx, users.NewUser{LoginName: "bob", DisplayName: "Bob", PasswordHash: h, Role: users.RoleUser}, users.Console)
 	if err := e.svc.RevokeDevice(ctx, bob.ID, a.DeviceID, session.Client{}); !errors.Is(err, session.ErrDeviceNotFound) {
 		t.Fatalf("revoked another user's device: %v", err)
@@ -407,13 +407,13 @@ func TestDevicesLogoutAndRevocation(t *testing.T) {
 func TestAccountChangesRevokeOrApplyAtOnce(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	h, _ := password.Hash("bob password long", testParams)
+	h, _ := password.Hash("bob-password long", testParams)
 	bob, err := e.users.Create(ctx, users.NewUser{LoginName: "bob", DisplayName: "Bob", PasswordHash: h, Role: users.RoleServerAdmin}, users.Console)
 	if err != nil {
 		t.Fatal(err)
 	}
 	bobLogin := func() session.Tokens {
-		tok, err := e.login(t, "bob", "bob password long", "ios")
+		tok, err := e.login(t, "bob", "bob-password long", "ios")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -442,7 +442,7 @@ func TestAccountChangesRevokeOrApplyAtOnce(t *testing.T) {
 	}
 	// A reset revokes all sessions; changing one's own keeps the current one.
 	t1, t2 := bobLogin(), bobLogin()
-	h2, _ := password.Hash("bob new password", testParams)
+	h2, _ := password.Hash("bob new-password", testParams)
 	if err := e.users.ChangeOwnPassword(ctx, bob.ID, h2, t1.SessionID, users.Actor{UserID: bob.ID, Via: "http"}); err != nil {
 		t.Fatal(err)
 	}
@@ -452,7 +452,7 @@ func TestAccountChangesRevokeOrApplyAtOnce(t *testing.T) {
 	if _, err := e.svc.Authenticate(ctx, t2.AccessToken); !errors.Is(err, session.ErrUnauthenticated) {
 		t.Fatal("other session kept after password change")
 	}
-	h3, _ := password.Hash("bob reset password", testParams)
+	h3, _ := password.Hash("bob reset-password", testParams)
 	if err := e.users.SetPassword(ctx, bob.ID, h3, users.Console); err != nil {
 		t.Fatal(err)
 	}

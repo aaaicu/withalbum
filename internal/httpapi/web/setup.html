@@ -114,7 +114,7 @@
     .summary li.later .sub { color: var(--fg-neutral-subtle); }
 
     .fl { display: flex; flex-direction: column; gap: var(--x1_5); font-size: 14px; line-height: 19px; font-weight: 700; }
-    input[type="text"], input[type="password"] { height: 48px; padding: 0 var(--x3_5); border: 0; border-radius: var(--r2_5); box-shadow: inset 0 0 0 1px var(--stroke-neutral-weak); font: inherit; font-size: 16px; font-weight: 400; color: var(--fg-neutral); background: var(--bg-layer); min-width: 0; }
+    input[type="text"], input[type="email"], input[type="password"] { height: 48px; padding: 0 var(--x3_5); border: 0; border-radius: var(--r2_5); box-shadow: inset 0 0 0 1px var(--stroke-neutral-weak); font: inherit; font-size: 16px; font-weight: 400; color: var(--fg-neutral); background: var(--bg-layer); min-width: 0; }
     input::placeholder { color: var(--fg-placeholder); }
     input.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 22px; letter-spacing: 2px; text-transform: uppercase; }
     .check { display: flex; align-items: flex-start; gap: var(--x2); font-size: 14px; line-height: 19px; font-weight: 400; cursor: pointer; }
@@ -216,11 +216,11 @@
       <section class="card" id="v-admin" data-view="4" aria-labelledby="h-admin" hidden>
         <div class="head"><h1 id="h-admin" tabindex="-1">관리자 계정을 만들어요</h1><p class="lead">이 계정으로 사용자 발급, 저장장치, 백업을 관리해요. 관리자도 초대받지 않은 앨범의 사진은 볼 수 없어요.</p></div>
         <form id="adminForm" class="head">
-          <label class="fl">관리자 아이디<input id="login" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-          <span class="hint">영문·숫자·. _ - 3~32자</span>
+          <label class="fl">관리자 이메일 (아이디로 써요)<input id="login" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+          <span class="hint">로그인한 뒤 이메일로 받은 번호로 확인해요. 비밀번호를 잊었을 때도 이 주소로 보내요.</span>
           <label class="fl">표시 이름 (선택)<input id="displayName" type="text" autocomplete="name" maxlength="64"></label>
           <label class="fl">비밀번호<input id="pw" type="password" autocomplete="new-password" required></label>
-          <span class="hint" id="pwHint">8자 이상 · 숫자나 특수문자를 꼭 섞지 않아도 돼요</span>
+          <span class="hint" id="pwHint">10자 이상 · 특수문자(! @ # - 등) 1개 이상</span>
           <label class="fl">비밀번호 확인<input id="pw2" type="password" autocomplete="new-password" required></label>
           <span class="hint" id="pw2Hint"></span>
           <button hidden></button>
@@ -269,8 +269,9 @@
       storage_already_set: '저장장치는 이미 정했어요.', legacy_metadata: '이전 버전 데이터가 있어 먼저 변환이 필요해요. 터미널에서 withalbum-server migrate-legacy 를 실행하세요.',
       locked: '다른 WithAlbum 서버나 명령이 이 저장소를 쓰고 있어요. 먼저 멈추세요.', restore_pending: '중단된 복원 작업이 있어요. 터미널에서 복원을 먼저 마치세요.',
       volume_mismatch: 'WITHALBUM_VOLUME_ID와 다른 디스크예요.', invalid_marker: '저장소 표식 파일을 읽을 수 없어요.', storage_failed: '저장소를 열지 못했어요. 터미널의 로그를 확인하세요.',
+      invalid_email: '이메일 주소 형식이 올바르지 않아요.',
       invalid_login_name: '아이디 형식이 올바르지 않아요 (영문·숫자·. _ - 3~32자, 영문이나 숫자로 시작).', invalid_display_name: '표시 이름이 올바르지 않아요.',
-      invalid_password: '비밀번호는 8자 이상이어야 해요.', password_mismatch: '비밀번호 확인이 일치하지 않아요.', login_taken: '이미 쓰는 아이디예요.',
+      invalid_password: '비밀번호는 10자 이상이고 특수문자(! @ # - 등)가 있어야 해요.', password_mismatch: '비밀번호 확인이 일치하지 않아요.', login_taken: '이미 쓰는 이메일이에요.',
       already_initialized: '관리자 계정이 이미 있어요. 대시보드에서 로그인하세요.', storage_required: '저장장치를 먼저 정하세요.', json_required: '요청 형식 오류', invalid_json: '요청 형식 오류'
     };
     const STOP = {
@@ -516,9 +517,10 @@
     }
     function pwHints() {
       const pw = $('pw').value, pw2 = $('pw2').value;
-      const long = [...pw].length >= 8;
-      $('pwHint').className = 'hint' + (long ? ' ok' : '');
-      $('pwHint').replaceChildren(...(long ? [icon('check', 'i14'), '8자 이상'] : ['8자 이상 · 지금 ' + [...pw].length + '자']));
+      const n = [...pw].length, special = /[^\p{L}\p{N}\p{M}\s]/u.test(pw);
+      const long = n >= 10, good = long && special;
+      $('pwHint').className = 'hint' + (good ? ' ok' : '');
+      $('pwHint').replaceChildren(...(good ? [icon('check', 'i14'), '10자 이상 · 특수문자 있음'] : [(long ? '10자 이상 만족' : '10자 이상 · 지금 ' + n + '자') + ' / ' + (special ? '특수문자 만족' : '특수문자(! @ # - 등)가 없어요')]));
       $('pw2Hint').className = 'hint' + (pw2 && pw2 === pw ? ' ok' : '');
       $('pw2Hint').replaceChildren(...(pw2 ? (pw2 === pw ? [icon('check', 'i14'), '일치해요'] : ['아직 일치하지 않아요']) : []));
     }
