@@ -61,6 +61,12 @@ const (
 	// Everyone else who can read the album (VIEWER) is shown the album
 	// without them.
 	SeeHiddenAssets Action = "see_hidden_assets"
+	// ReportContent: report a photo or comment (everyone who can read it).
+	ReportContent Action = "report_content"
+	// ReviewReports: see and resolve the album's reports (OWNER).
+	ReviewReports Action = "review_reports"
+	// LeaveAlbum: end one's own membership (every member, never the OWNER).
+	LeaveAlbum Action = "leave_album"
 )
 
 // Principal is derived from the authenticated session and database, never request body fields.
@@ -99,7 +105,8 @@ func Allowed(user Principal, action Action, album *AlbumAccess) bool {
 		case GetAlbumMetadata, ListAlbumAssets, DownloadAsset, UploadAsset,
 			DeleteAsset, InviteMember, RevokeMember, ChangeMemberRole,
 			ListMembers, ListInvitations, TransferOwner, DeleteAlbum, UpdateAlbumSettings,
-			ReactToAsset, ModerateComments, HideAsset, SeeHiddenAssets:
+			ReactToAsset, ModerateComments, HideAsset, SeeHiddenAssets,
+			ReportContent, ReviewReports:
 			return true
 		default:
 			return false
@@ -109,9 +116,9 @@ func Allowed(user Principal, action Action, album *AlbumAccess) bool {
 		return false
 	}
 	switch action {
-	case GetAlbumMetadata:
+	case GetAlbumMetadata, LeaveAlbum:
 		return album.MemberRole == Contributor || album.MemberRole == Viewer || album.MemberRole == Uploader
-	case ListAlbumAssets, DownloadAsset, ReactToAsset, ListMembers:
+	case ListAlbumAssets, DownloadAsset, ReactToAsset, ListMembers, ReportContent:
 		return album.MemberRole == Contributor || album.MemberRole == Viewer
 	case UploadAsset:
 		return album.MemberRole == Contributor || album.MemberRole == Uploader

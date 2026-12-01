@@ -730,7 +730,8 @@ paths:
                       bodies carry reason. "invite_links": album invite
                       links (create, preview, redeem, landing page).
                       "account_deletion": GET|POST /me/delete and
-                      has_password.
+                      has_password. "content_reports": reports of photos
+                      and comments, and leaving an album.
                       Absent on older servers; clients must ignore unknown
                       values.
                   relay:
@@ -3276,6 +3277,102 @@ paths:
         '429': {description: 'rate_limited (Retry-After: seconds)'}
         '503': {description: 'storage_unavailable, storage_io_error, busy'}
         '507': {description: insufficient_storage}
+  /api/v1/folders/{folder_id}/reports:
+    parameters:
+      - $ref: '#/components/parameters/FolderID'
+    post:
+      tags: [Albums]
+      summary: Report a photo or a comment to the album's owner (OWNER, CONTRIBUTOR, VIEWER; M69)
+      description: >-
+        The owner sees the report, never who made it. Reporting the same
+        target again while the first report is open changes nothing. Audited
+        as "content.report".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset_id, reason]
+              properties:
+                asset_id: {type: string}
+                comment_id: {type: string, description: the reported comment; without it the photo itself}
+                reason: {type: string, enum: [harassment, sexual, violence, privacy, illegal, spam, other]}
+                note: {type: string, maxLength: 500}
+      responses:
+        '204': {description: Recorded}
+        '400': {description: 'invalid_json, invalid_report'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (UPLOADER) or csrf_failed'}
+        '404': {description: 'folder_not_found, asset_not_found, comment_not_found'}
+        '429': {description: rate_limited}
+    get:
+      tags: [Albums]
+      summary: Open reports of the album, oldest first, up to 200 (OWNER only; M69)
+      responses:
+        '200':
+          description: The reports
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [folder_id, items]
+                properties:
+                  folder_id: {type: string}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [report_id, asset_id, comment_id, reason, note, created_at, target_display_name, target_user_id]
+                      properties:
+                        report_id: {type: string}
+                        asset_id: {type: string}
+                        comment_id: {type: [string, 'null']}
+                        reason: {type: string}
+                        note: {type: [string, 'null']}
+                        created_at: {type: string, format: date-time}
+                        target_display_name: {type: [string, 'null'], description: 'the comment''s author or the photo''s uploader; null when that account cannot log in'}
+                        target_user_id: {type: [string, 'null']}
+        '401': {description: unauthorized}
+        '403': {description: forbidden}
+        '404': {description: folder_not_found}
+  /api/v1/folders/{folder_id}/reports/{report_id}/resolve:
+    parameters:
+      - $ref: '#/components/parameters/FolderID'
+      - in: path
+        name: report_id
+        required: true
+        schema: {type: string}
+    post:
+      tags: [Albums]
+      summary: Close a report (OWNER only; M69)
+      responses:
+        '204': {description: Closed}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden or csrf_failed'}
+        '404': {description: 'folder_not_found, report_not_found'}
+  /api/v1/folders/{folder_id}/leave:
+    parameters:
+      - $ref: '#/components/parameters/FolderID'
+    post:
+      tags: [Albums]
+      summary: Leave the album (every member, not the OWNER; M69)
+      description: >-
+        Ends the caller's own membership at once. Its likes in the album are
+        deleted, its comments stay without an author, its photos stay. The
+        owner transfers or deletes the album instead. Audited as
+        "member.leave".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, description: an empty object}
+      responses:
+        '204': {description: Left}
+        '400': {description: invalid_json}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (the OWNER) or csrf_failed'}
+        '404': {description: folder_not_found}
   /api/v1/folders/{folder_id}/mentionable:
     get:
       tags: [Social]
