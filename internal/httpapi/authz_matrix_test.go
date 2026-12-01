@@ -55,9 +55,10 @@ var (
 	classRead     = matrixClass{pass: []string{"owner", "contributor", "viewer"}, remote: true}
 	classUpload   = matrixClass{pass: []string{"owner", "contributor", "uploader"}, remote: true}
 	classOwner    = matrixClass{pass: []string{"owner"}, remote: true}
-	classManage   = matrixClass{pass: []string{"owner", "contributor"}, remote: true} // remove, restore, hide assets; the trash
-	classPage     = matrixClass{pass: everyone, remote: false}                        // the dashboard page: static, never remote
-	classRestore  = matrixClass{pass: []string{"owner"}, remote: true, deleted: true} // restore a deleted folder
+	classManage   = matrixClass{pass: []string{"owner", "contributor"}, remote: true}              // remove, restore, hide assets; the trash
+	classPage     = matrixClass{pass: everyone, remote: false}                                     // the dashboard page: static, never remote
+	classLeave    = matrixClass{pass: []string{"contributor", "viewer", "uploader"}, remote: true} // every member but the owner
+	classRestore  = matrixClass{pass: []string{"owner"}, remote: true, deleted: true}              // restore a deleted folder
 )
 
 // matrixClasses classifies every route of the policy table.
@@ -144,6 +145,10 @@ var matrixClasses = map[string]matrixClass{
 	"POST /api/v1/folders/{folderID}/assets/{assetID}/comments":               classRead,
 	"PATCH /api/v1/folders/{folderID}/assets/{assetID}/comments/{commentID}":  classRead,
 	"DELETE /api/v1/folders/{folderID}/assets/{assetID}/comments/{commentID}": classRead,
+	"POST /api/v1/folders/{folderID}/reports":                                 classRead,
+	"GET /api/v1/folders/{folderID}/reports":                                  classOwner,
+	"POST /api/v1/folders/{folderID}/reports/{reportID}/resolve":              classOwner,
+	"POST /api/v1/folders/{folderID}/leave":                                   classLeave,
 	"GET /api/v1/folders/{folderID}/mentionable":                              classRead,
 	"GET /api/v1/folders/{folderID}/members":                                  classRead,
 	"PATCH /api/v1/folders/{folderID}/members/{userID}":                       classOwner,
@@ -264,7 +269,7 @@ func probePath(pattern, folder string) (method, path string) {
 	path = strings.ReplaceAll(path, "{$}", "")
 	path = strings.ReplaceAll(path, "{folderID}", folder)
 	path = strings.ReplaceAll(path, "{role}", "paired_video")
-	for _, p := range []string{"{assetID}", "{uploadID}", "{bundleID}", "{commentID}", "{userID}", "{deviceID}", "{invitationID}", "{linkID}", "{token}"} {
+	for _, p := range []string{"{assetID}", "{uploadID}", "{bundleID}", "{commentID}", "{userID}", "{deviceID}", "{invitationID}", "{linkID}", "{reportID}", "{token}"} {
 		path = strings.ReplaceAll(path, p, randomHexID())
 	}
 	return method, path
