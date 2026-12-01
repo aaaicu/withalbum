@@ -113,7 +113,7 @@ func TestAdminDeviceRoutes(t *testing.T) {
 func TestPasswordChangeFailureAudited(t *testing.T) {
 	e := newAuthEnv(t, ratelimit.Config{})
 	tok, _ := e.mustLogin(t, "member", userPassword)
-	wantStatus(t, "wrong current", e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": "nope nope nope", "new_password": "brand new password"}, bearer(tok)), 403, "invalid_credentials")
+	wantStatus(t, "wrong current", e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": "nope nope nope", "new_password": "brand new-password"}, bearer(tok)), 403, "invalid_credentials")
 	if e.auditRows(t, "account.password_change", "denied") != 1 {
 		t.Fatal("failed password change not audited")
 	}

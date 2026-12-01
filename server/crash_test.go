@@ -266,7 +266,7 @@ func newBootstrapFolder(t *testing.T, root string) string {
 // testFolder is a folder and an access token of its owner.
 type testFolder struct{ id, token string }
 
-const testAdminPassword = "crash test password"
+const testAdminPassword = "crash-test-password"
 
 // newFolder takes over the bootstrap administrator through a short-lived
 // app, logs it in (the session lives in the database, so the token keeps

@@ -34,6 +34,10 @@ func (s *Server) authRoutes(rt *router) {
 	rt.handle("GET /api/v1/me/devices", s.listDevices)
 	rt.handle("DELETE /api/v1/me/devices/{deviceID}", s.revokeDevice)
 	rt.handle("POST /api/v1/me/devices/revoke-others", s.revokeOtherDevices)
+	rt.handle("POST /api/v1/admin/password-reset", s.passwordReset)
+	rt.handle("POST /api/v1/admin/me/email", s.startEmail)
+	rt.handle("POST /api/v1/admin/me/email/confirm", s.confirmEmail)
+	rt.handle("GET /api/v1/admin/server/mail", s.mailStatus)
 	rt.handle("GET /api/v1/admin/users", s.adminListUsers)
 	rt.handle("POST /api/v1/admin/users", s.adminCreateUser)
 	rt.handle("GET /api/v1/admin/users/{userID}", s.adminGetUser)
@@ -173,8 +177,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		rateLimited(w, wait)
 		return
 	}
-	t, id, err := s.auth.Sessions.Login(r.Context(), session.LoginRequest{LoginName: req.LoginName, Password: req.Password,
-		DeviceName: req.DeviceName, Platform: req.Platform, Client: c})
+	lr := session.LoginRequest{LoginName: req.LoginName, Password: req.Password,
+		DeviceName: req.DeviceName, Platform: req.Platform, Client: c}
+	if req.Platform == session.PlatformWeb && RouteFrom(r.Context()) == RouteDirect {
+		// Only the dashboard can set the new password that must follow.
+		lr.Temporary = s.auth.Recovery.CheckTemp
+	}
+	t, id, err := s.auth.Sessions.Login(r.Context(), lr)
 	switch {
 	case err == nil:
 		s.auth.Limiter.Success(rateKey(c.IP), req.LoginName)
@@ -255,6 +264,18 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	}
 	body := map[string]any{"user": identityUser(id), "device_id": id.DeviceID, "platform": id.Platform,
 		"server_features": ServerFeatures, "settings": settings, "has_password": u.HasPassword}
+	if id.MustChangePassword {
+		body["must_change_password"] = true
+	}
+	if id.ServerRole == string(users.RoleServerAdmin) {
+		verified, err := s.auth.Users.EmailVerified(r.Context(), id.UserID)
+		if err != nil {
+			s.usersError(w, "email state", err)
+			return
+		}
+		body["email_verified"] = verified
+		body["mail_configured"] = s.auth.Mail.Status().Configured
+	}
 	if s.relay != nil {
 		// Lets an app paired before the relay was enabled learn it over
 		// its pinned connection (docs/RELAY_DESIGN.md).
@@ -334,7 +355,23 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		rateLimited(w, wait)
 		return
 	}
-	err := s.auth.Sessions.VerifyPassword(r.Context(), id.UserID, req.CurrentPassword)
+	var err error
+	if id.MustChangePassword {
+		// Signed in with a temporary password: it must not become the
+		// password, and the current one is known to nobody.
+		same, terr := s.auth.Recovery.CheckTemp(r.Context(), id.UserID, req.NewPassword)
+		if terr != nil {
+			internalError(w, "check temporary password", terr)
+			return
+		}
+		if same {
+			jsonReply(w, 400, map[string]any{"error": "invalid_password", "message": "the temporary password cannot be kept",
+				"reason": "same_as_temporary", "min_length": password.MinRunes, "max_bytes": password.MaxBytes})
+			return
+		}
+	} else {
+		err = s.auth.Sessions.VerifyPassword(r.Context(), id.UserID, req.CurrentPassword)
+	}
 	if errors.Is(err, session.ErrInvalidCredentials) {
 		s.auth.Limiter.FailureIn(sc, rateKey(c.IP), id.LoginName)
 		if err := s.auth.Sessions.AuditPasswordChangeFailure(r.Context(), id.UserID, c); err != nil {
@@ -548,7 +585,11 @@ func (s *Server) adminCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	n := users.NewUser{LoginName: req.LoginName, DisplayName: req.DisplayName, Role: users.Role(req.ServerRole), CanCreateAlbums: req.CanCreateAlbums}
 	// Validate everything cheap before hashing.
-	if err := users.ValidateLoginName(n.LoginName); err != nil {
+	validate := users.ValidateLoginName
+	if n.Role == users.RoleServerAdmin {
+		validate = users.ValidateAdminLogin
+	}
+	if err := validate(n.LoginName); err != nil {
 		s.usersError(w, "create user", err)
 		return
 	}

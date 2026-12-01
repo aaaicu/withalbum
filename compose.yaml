@@ -6,7 +6,7 @@
 #   docker compose run --rm withalbum admin init -login <name>
 #   docker compose up -d
 #
-# Three containers from the same image:
+# Four containers from the same image:
 #   withalbum  the server, ONLY on the "internal" network, which Docker gives
 #              no route out: it cannot connect to the home network (cameras,
 #              router, other computers), the host or the internet.
@@ -17,6 +17,10 @@
 #              into the "oidc-keys" volume, which the server mounts read-only.
 #              It shares a volume, not a network, with the server; it listens
 #              on nothing and the server still has no route out (M62).
+#   mailer     `withalbum-server mailer`: sends the administrator's
+#              verification codes and temporary passwords through the SMTP
+#              account in .env. It shares the "mail" volume, not a network,
+#              with the server; only it knows the SMTP password (M77).
 name: withalbum
 
 x-hardening: &hardening
@@ -41,10 +45,13 @@ services:
       WITHALBUM_GOOGLE_CLIENT_IDS: ${WITHALBUM_GOOGLE_CLIENT_IDS:-}
       # Keys come from the "keys" container, not from the internet.
       WITHALBUM_OIDC_KEYS_DIR: /keys
+      # Mail goes through the "mailer" container, not from here.
+      WITHALBUM_MAIL_OUTBOX: /mail
       TZ: ${TZ:-Asia/Seoul}
     volumes:
       - ${WITHALBUM_DATA:?set WITHALBUM_DATA in .env}:/data
       - oidc-keys:/keys:ro
+      - mail:/mail
     tmpfs:
       - /tmp:size=64m
     networks: [internal]
@@ -77,12 +84,32 @@ services:
     pids_limit: 32
     mem_limit: 64m
 
+  mailer:
+    <<: *hardening
+    image: withalbum-server:local
+    command: ["mailer", "-outbox", "/mail"]
+    environment:
+      # Empty host = mail off.
+      WITHALBUM_SMTP_HOST: ${WITHALBUM_SMTP_HOST:-}
+      WITHALBUM_SMTP_PORT: ${WITHALBUM_SMTP_PORT:-}
+      WITHALBUM_SMTP_USER: ${WITHALBUM_SMTP_USER:-}
+      WITHALBUM_SMTP_PASSWORD: ${WITHALBUM_SMTP_PASSWORD:-}
+      WITHALBUM_SMTP_FROM: ${WITHALBUM_SMTP_FROM:-}
+    volumes:
+      - mail:/mail
+    networks: [mailer]
+    pids_limit: 32
+    mem_limit: 64m
+
 networks:
   internal:
     internal: true
   edge: {}
   keys: {}
+  mailer: {}
 
 volumes:
   # Public keys only (no secrets); written by "keys", read-only for the server.
   oidc-keys: {}
+  # Mails waiting a few seconds to be sent; deleted once sent.
+  mail: {}

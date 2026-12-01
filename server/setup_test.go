@@ -235,7 +235,7 @@ func TestSetupModeEndToEnd(t *testing.T) {
 	if normal != 0 {
 		t.Fatal("normal mode before the administrator exists")
 	}
-	if st, m, raw := sc.do("POST", "/setup/api/admin", map[string]string{"login_name": "family-admin", "display_name": "Family", "password": "correct horse battery", "password_confirm": "correct horse battery"}, nil); st != 200 || m["step"] != "done" {
+	if st, m, raw := sc.do("POST", "/setup/api/admin", map[string]string{"login_name": "family@example.com", "display_name": "Family", "password": "correct-horse battery", "password_confirm": "correct-horse battery"}, nil); st != 200 || m["step"] != "done" {
 		t.Fatalf("admin: %d %s", st, raw)
 	}
 	if normal != 1 {
@@ -257,7 +257,7 @@ func TestSetupModeEndToEnd(t *testing.T) {
 		t.Fatalf("dashboard: %d", st)
 	}
 	sc.csrf = ""
-	if st, m, raw := sc.do("POST", "/api/v1/auth/login", map[string]string{"login_name": "family-admin", "password": "correct horse battery", "device_name": "test", "platform": "macos"}, nil); st != 200 || m["access_token"] == nil {
+	if st, m, raw := sc.do("POST", "/api/v1/auth/login", map[string]string{"login_name": "family@example.com", "password": "correct-horse battery", "device_name": "test", "platform": "macos"}, nil); st != 200 || m["access_token"] == nil {
 		t.Fatalf("login: %d %s", st, raw)
 	}
 	a := run.current()
@@ -276,7 +276,7 @@ func TestSetupModeEndToEnd(t *testing.T) {
 	if !strings.Contains(joined, "account.bootstrap_claim") || !strings.Contains(joined, "setup.complete") {
 		t.Fatalf("audit %v", actions)
 	}
-	u, err := a.auth.Users.GetByLogin(ctx, "family-admin")
+	u, err := a.auth.Users.GetByLogin(ctx, "family@example.com")
 	if err != nil || u.Role != users.RoleServerAdmin || u.PasswordLocked {
 		t.Fatalf("admin %+v %v", u, err)
 	}
@@ -307,7 +307,7 @@ func TestSetupModeAdminStep(t *testing.T) {
 	if st, m, _ := sc.do("POST", "/setup/api/storage", map[string]any{"path": root}, nil); st != 409 || m["error"] != "storage_already_set" {
 		t.Fatalf("storage again: %d %v", st, m)
 	}
-	if st, _, raw := sc.do("POST", "/setup/api/admin", map[string]string{"login_name": "admin", "password": "correct horse battery", "password_confirm": "correct horse battery"}, nil); st != 200 {
+	if st, _, raw := sc.do("POST", "/setup/api/admin", map[string]string{"login_name": "admin@example.com", "password": "correct-horse battery", "password_confirm": "correct-horse battery"}, nil); st != 200 {
 		t.Fatalf("admin: %d %s", st, raw)
 	}
 	if st, _, _ := sc.do("GET", "/setup", nil, nil); st != 404 {

@@ -71,7 +71,7 @@ func exec(t *testing.T, sqlDB *sql.DB, q string, args ...any) {
 
 func claim(t *testing.T, s *Store, login string) User {
 	t.Helper()
-	u, err := s.ClaimBootstrap(context.Background(), Claim{LoginName: login, DisplayName: "Owner", PasswordHash: hash(t, "first admin password")}, Console)
+	u, err := s.ClaimBootstrap(context.Background(), Claim{LoginName: login, DisplayName: "Owner", PasswordHash: hash(t, "first admin-password")}, Console)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func claim(t *testing.T, s *Store, login string) User {
 
 func create(t *testing.T, s *Store, login string, role Role) User {
 	t.Helper()
-	u, err := s.Create(context.Background(), NewUser{LoginName: login, DisplayName: login, PasswordHash: hash(t, "a user password"), Role: role}, Console)
+	u, err := s.Create(context.Background(), NewUser{LoginName: login, DisplayName: login, PasswordHash: hash(t, "a user-password"), Role: role}, Console)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,11 +106,11 @@ func TestBootstrapBeforeClaimIsLockedAndFrozen(t *testing.T) {
 	if ok, err := s.Initialized(ctx); ok || err != nil {
 		t.Fatalf("Initialized = %v, %v", ok, err)
 	}
-	if _, err := s.Create(ctx, NewUser{LoginName: "bob", DisplayName: "Bob", PasswordHash: hash(t, "a user password"), Role: RoleUser}, Console); !errors.Is(err, ErrNotInitialized) {
+	if _, err := s.Create(ctx, NewUser{LoginName: "bob", DisplayName: "Bob", PasswordHash: hash(t, "a user-password"), Role: RoleUser}, Console); !errors.Is(err, ErrNotInitialized) {
 		t.Fatalf("Create before init = %v", err)
 	}
 	for name, err := range map[string]error{
-		"SetPassword":        s.SetPassword(ctx, boot, hash(t, "some new password"), Console),
+		"SetPassword":        s.SetPassword(ctx, boot, hash(t, "some new-password"), Console),
 		"SetStatus":          s.SetStatus(ctx, boot, StatusDisabled, Console),
 		"SetRole":            s.SetRole(ctx, boot, RoleUser, Console),
 		"SetCanCreateAlbums": s.SetCanCreateAlbums(ctx, boot, false, Console),
@@ -134,7 +134,7 @@ func TestClaimBootstrapKeepsLegacyFolders(t *testing.T) {
 	if n, err := s.OwnedFolderCount(ctx, boot); n != 2 || err != nil {
 		t.Fatalf("owned folders after claim = %d, %v", n, err)
 	}
-	if ok, err := password.Verify("first admin password", storedHash(t, sqlDB, boot)); !ok || err != nil {
+	if ok, err := password.Verify("first admin-password", storedHash(t, sqlDB, boot)); !ok || err != nil {
 		t.Fatalf("stored hash does not verify: %v %v", ok, err)
 	}
 	if ok, _ := s.Initialized(ctx); !ok {
@@ -152,7 +152,7 @@ func TestClaimBootstrapKeepsLegacyFolders(t *testing.T) {
 	}
 	// Second init is refused and changes nothing.
 	before := storedHash(t, sqlDB, boot)
-	if _, err := s.ClaimBootstrap(ctx, Claim{LoginName: "mallory", DisplayName: "M", PasswordHash: hash(t, "attacker password")}, Console); !errors.Is(err, ErrAlreadyInitialized) {
+	if _, err := s.ClaimBootstrap(ctx, Claim{LoginName: "mallory", DisplayName: "M", PasswordHash: hash(t, "attacker-password")}, Console); !errors.Is(err, ErrAlreadyInitialized) {
 		t.Fatalf("second claim = %v", err)
 	}
 	if after, _ := s.Get(ctx, boot); after.LoginName != "alice" || storedHash(t, sqlDB, boot) != before {
@@ -187,7 +187,7 @@ func TestClaimMayKeepAdminName(t *testing.T) {
 	if u := claim(t, s, "ADMIN"); u.ID != boot || u.LoginName != "ADMIN" {
 		t.Fatalf("claimed = %+v", u)
 	}
-	if _, err := s.Create(context.Background(), NewUser{LoginName: "admin", DisplayName: "x", PasswordHash: hash(t, "a user password"), Role: RoleUser}, Console); !errors.Is(err, ErrLoginTaken) {
+	if _, err := s.Create(context.Background(), NewUser{LoginName: "admin", DisplayName: "x", PasswordHash: hash(t, "a user-password"), Role: RoleUser}, Console); !errors.Is(err, ErrLoginTaken) {
 		t.Fatalf("duplicate admin = %v", err)
 	}
 }
@@ -195,7 +195,7 @@ func TestClaimMayKeepAdminName(t *testing.T) {
 func TestClaimRejectsInvalidInput(t *testing.T) {
 	ctx := context.Background()
 	sqlDB, s, boot := setup(t)
-	good := hash(t, "first admin password")
+	good := hash(t, "first admin-password")
 	for _, c := range []struct {
 		claim Claim
 		want  error
@@ -232,7 +232,7 @@ func TestClaimRejectsInvalidInput(t *testing.T) {
 
 func TestConcurrentClaimsOnlyOneWins(t *testing.T) {
 	_, s, _ := setup(t)
-	h := hash(t, "first admin password")
+	h := hash(t, "first admin-password")
 	var wg sync.WaitGroup
 	errs := make([]error, 8)
 	for i := range errs {
@@ -271,7 +271,7 @@ func TestCreateUser(t *testing.T) {
 	if _, err := s.GetByLogin(ctx, "nobody"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("GetByLogin missing = %v", err)
 	}
-	h := hash(t, "a user password")
+	h := hash(t, "a user-password")
 	for _, c := range []struct {
 		n    NewUser
 		want error
@@ -305,17 +305,17 @@ func TestSetPassword(t *testing.T) {
 	if err := s.SetPassword(ctx, bob.ID, "!locked", Console); !errors.Is(err, ErrInvalidHash) {
 		t.Fatalf("SetPassword(locked) = %v", err)
 	}
-	if err := s.SetPassword(ctx, "missing", hash(t, "another password"), Console); !errors.Is(err, ErrNotFound) {
+	if err := s.SetPassword(ctx, "missing", hash(t, "another-password"), Console); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("SetPassword(missing) = %v", err)
 	}
-	if err := s.SetPassword(ctx, bob.ID, hash(t, "another password"), Console); err != nil {
+	if err := s.SetPassword(ctx, bob.ID, hash(t, "another-password"), Console); err != nil {
 		t.Fatal(err)
 	}
 	h := storedHash(t, sqlDB, bob.ID)
-	if ok, _ := password.Verify("another password", h); !ok {
+	if ok, _ := password.Verify("another-password", h); !ok {
 		t.Fatal("new password does not verify")
 	}
-	if ok, _ := password.Verify("a user password", h); ok {
+	if ok, _ := password.Verify("a user-password", h); ok {
 		t.Fatal("old password still verifies")
 	}
 	assertNoSecretsInAudit(t, sqlDB)

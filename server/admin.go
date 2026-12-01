@@ -75,7 +75,7 @@ func runAdmin(args []string, aio adminIO) int {
 	cmd, rest := args[0], args[1:]
 	fs := flag.NewFlagSet("admin "+cmd, flag.ContinueOnError)
 	fs.SetOutput(aio.stderr)
-	login := fs.String("login", "", "login name: 3-32 letters, digits, '.', '_' or '-' (required)")
+	login := fs.String("login", "", "login name: an e-mail address for an administrator, else 3-32 letters, digits, '.', '_' or '-' (required)")
 	var displayName, role *string
 	var canCreate *bool
 	switch cmd {
@@ -185,7 +185,7 @@ func readNewPassword(aio adminIO) (string, error) {
 		pw := string(b)
 		return pw, password.CheckPolicy(pw)
 	}
-	fmt.Fprintf(aio.stderr, "New password (at least %d characters): ", password.MinRunes)
+	fmt.Fprintf(aio.stderr, "New password (at least %d characters, with a special character): ", password.MinRunes)
 	first, err := aio.readHidden()
 	fmt.Fprintln(aio.stderr)
 	if err != nil {
@@ -222,7 +222,7 @@ func adminInit(ctx context.Context, store *users.Store, aio adminIO, login, disp
 	} else if done {
 		return fail(fmt.Errorf("%w. Use \"withalbum-server admin reset-password\" to recover an administrator's password", users.ErrAlreadyInitialized))
 	}
-	if err := users.ValidateLoginName(login); err != nil {
+	if err := users.ValidateAdminLogin(login); err != nil {
 		return fail(err)
 	}
 	if err := users.ValidateDisplayName(displayName); err != nil {
@@ -251,7 +251,11 @@ func adminCreateUser(ctx context.Context, store *users.Store, aio adminIO, n use
 	} else if !done {
 		return fail(users.ErrNotInitialized)
 	}
-	if err := users.ValidateLoginName(n.LoginName); err != nil {
+	validate := users.ValidateLoginName
+	if n.Role == users.RoleServerAdmin {
+		validate = users.ValidateAdminLogin
+	}
+	if err := validate(n.LoginName); err != nil {
 		return fail(err)
 	}
 	if err := users.ValidateDisplayName(n.DisplayName); err != nil {

@@ -151,7 +151,7 @@ Drive의 개인 My Drive ACL 역할은 `owner`, `writer`, `commenter`, `reader` 
 
 - **정책 규칙 구현:** `internal/authz/policy.go` + `policy_test.go` (순수 판정 함수 및 단위 테스트)
 - **계정 코어 구현(콘솔 전용, HTTP 미연결):**
-  - `internal/auth/password`: Argon2id, PHC 문자열 `$argon2id$v=19$m=65536,t=3,p=2$<salt>$<key>`(16바이트 랜덤 salt, 32바이트 키). 파라미터가 해시마다 기록되어 기본값을 바꿔도 기존 해시가 검증되며, `NeedsRehash`로 재해시 필요 여부를 판정한다. 검증은 상수시간 비교, 정규형이 아니거나 파라미터 상한(메모리 1GiB, t≤16, p≤16)을 넘는 값은 거부, `!`로 시작하는 잠금 값은 어떤 입력으로도 검증되지 않는다. 정책: 최소 8자(문자 수, 문자 종류 조건 없음), 최대 1024바이트, 유효한 UTF-8, NUL·줄바꿈 금지. 측정(Apple M1 Pro, 기본 파라미터): 해시·검증 각 약 67ms, 1회 64MiB 할당 → 로그인 API에서 동시 해시 계산 수를 제한해야 한다.
+  - `internal/auth/password`: Argon2id, PHC 문자열 `$argon2id$v=19$m=65536,t=3,p=2$<salt>$<key>`(16바이트 랜덤 salt, 32바이트 키). 파라미터가 해시마다 기록되어 기본값을 바꿔도 기존 해시가 검증되며, `NeedsRehash`로 재해시 필요 여부를 판정한다. 검증은 상수시간 비교, 정규형이 아니거나 파라미터 상한(메모리 1GiB, t≤16, p≤16)을 넘는 값은 거부, `!`로 시작하는 잠금 값은 어떤 입력으로도 검증되지 않는다. 정책: 최소 10자(문자 수)·특수문자 1개 이상, 최대 1024바이트, 유효한 UTF-8, NUL·줄바꿈 금지. 측정(Apple M1 Pro, 기본 파라미터): 해시·검증 각 약 67ms, 1회 64MiB 할당 → 로그인 API에서 동시 해시 계산 수를 제한해야 한다.
   - `internal/users`: 사용자 생성·조회·비활성/재활성·역할·앨범 생성 권한·비밀번호 재설정. 마지막 "사용 가능한 활성 SERVER_ADMIN"(잠금 비밀번호 제외)은 비활성·강등 거부. 앨범 소유자는 비활성 거부(트리거 `cannot_disable_owner`). 모든 변경은 같은 트랜잭션에서 `audit_log`에 기록(`internal/audit`, 비밀번호·해시·토큰 키는 기록 거부).
   - 최초 관리자(**서버 콘솔 전용**): `withalbum-server admin init -login <이름>`. 기존 폴더를 소유한 잠금 bootstrap 계정(`account_bootstrap`, 처음 이름 `admin`)을 **인수**한다. user_id를 유지하므로 레거시 폴더 소유가 그대로이며, 한 번만 가능하다. 인수 전에는 bootstrap 계정을 다른 방법으로 바꿀 수 없고 다른 계정도 만들 수 없다. 이름 `admin`은 인수 전에는 bootstrap 계정이 점유하고, 인수 때 그대로 둘 수도 있으며, 다른 이름으로 바꾸면 일반 계정에 쓸 수 있다(bootstrap 식별은 이름이 아니라 user_id).
   - 일반 사용자: 관리자가 콘솔 `admin create-user`로 생성(기본 USER, `can_create_albums=false`). 가입 신청은 후속.

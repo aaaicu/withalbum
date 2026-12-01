@@ -186,7 +186,7 @@ type relayFixture struct {
 	logMu     *sync.Mutex
 }
 
-const relayTestPassword = "relay test password"
+const relayTestPassword = "relay-test-password"
 
 func newRelayFixture(t *testing.T) *relayFixture {
 	t.Helper()

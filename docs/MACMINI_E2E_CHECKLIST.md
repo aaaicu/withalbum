@@ -76,7 +76,7 @@ head -c 400000000 /dev/urandom > "$E2E/large.bin"
 | 2.1 | `cd "$E2E" && "$BIN"` (WITHALBUM_ROOT 없이, 포그라운드) | 로그에 `SETUP MODE, LOOPBACK ONLY` 와 `SETUP: open http://127.0.0.1:8787/setup ... setup code XXXX-XXXX-XXXX` | |
 | 2.2 | 같은 Mac의 Safari에서 `http://127.0.0.1:8787/setup` → 코드 입력 | 저장장치 목록에 `$DISK`가 "권장"으로, 홈 폴더는 시스템 디스크 경고와 함께 보임 | |
 | 2.3 | `$DISK` 선택 → "WithAlbum 폴더 만들기" 체크 → 이 위치로 정하기 | `$ROOT` 폴더가 생기고 `ls -la "$ROOT"`에 `.withalbum-volume.json`, `.system/` | |
-| 2.4 | 관리자 아이디(예: `e2eadmin`)·비밀번호(8자 이상) → 설치 완료 → 대시보드 로그인 | 같은 프로세스가 대시보드로 바뀜, 로그인 성공, `/setup` 재방문 시 404 | |
+| 2.4 | 관리자 이메일(예: `e2eadmin@example.com`)·비밀번호(10자 이상·특수문자 포함) → 설치 완료 → 대시보드 로그인 | 같은 프로세스가 대시보드로 바뀜, 로그인 성공, `/setup` 재방문 시 404 | |
 | 2.5 | `cat "$HOME/Library/Application Support/WithAlbum/server.json"`, `stat -f '%Sp' "$HOME/Library/Application Support/WithAlbum/server.json"` | `storage_root`가 `$ROOT`, `volume_id` 있음, 권한 `-rw-------` | |
 | 2.6 | 다른 터미널에서 `wa_login e2eadmin && wa_folder e2e-a && wa_upload "$E2E/small.bin"` | `HTTP 201`, `"result":"created"`, 응답 `sha256`이 `shasum -a 256 small.bin`과 같음 | |
 | 2.7 | 서버 Ctrl+C → 다시 `"$BIN"` | 설치 모드 없이 정상 기동, 로그 `root=$ROOT volume_id=...`가 2.5와 같음 | |

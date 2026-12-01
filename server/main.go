@@ -413,6 +413,8 @@ func main() {
 			os.Exit(runForward(os.Args[2:], os.Stderr))
 		case "reach":
 			os.Exit(runReach(os.Args[2:], os.Stdout, os.Stderr))
+		case "mailer":
+			os.Exit(runMailer(os.Args[2:], os.Getenv, os.Stderr))
 		case "oidc-keys":
 			os.Exit(runOIDCKeys(os.Args[2:], os.Stderr))
 		}
@@ -511,6 +513,9 @@ func main() {
 	opts.Auth.SignIn = signInConfig(*googleIDsFlag, *appleIDsFlag)
 	opts.Auth.SignIn.KeysDir = oidcKeysDir(*oidcKeysFlag)
 	opts.Auth.NoSignUpRequests = signUpRequestsOff()
+	if opts.Auth.Mail, err = mailSender(os.Getenv); err != nil {
+		log.Fatal(err)
+	}
 	if d := opts.Auth.SignIn.KeysDir; d != "" && len(opts.Auth.SignIn.GoogleAudiences)+len(opts.Auth.SignIn.AppleAudiences) > 0 {
 		log.Printf("sign-in keys: read from %s (no outbound request)", d)
 	}

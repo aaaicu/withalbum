@@ -51,6 +51,7 @@ Tailscale Funnel ──▶ 이 컴퓨터 127.0.0.1:8788 ─┤
 
 Google·Apple 로그인은 **켜져 있습니다**(M62). 서버 대신 `keys` 컨테이너가 Google·Apple의 공개 서명 키를 받습니다:
 
+- `mailer`는 관리자 확인 번호와 임시 비밀번호 메일만 보냅니다([ADMIN_EMAIL.md](ADMIN_EMAIL.md)). 서버와 네트워크가 아니라 `mail` 볼륨만 나눠 씁니다. SMTP 설정이 없으면 아무것도 보내지 않습니다.
 - `keys`는 `withalbum-server oidc-keys`만 돌립니다. 정해진 두 주소(`https://www.googleapis.com/oauth2/v3/certs`,
   `https://appleid.apple.com/auth/keys`)에서 6시간마다 키를 받아 검사한 뒤 `oidc-keys` 볼륨에 씁니다. 다른 주소로
   가지 않고(전달(redirect)도 따라가지 않음), 아무 포트도 열지 않습니다.

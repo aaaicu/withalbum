@@ -73,7 +73,7 @@ func TestSignInLinkAndUse(t *testing.T) {
 	n = e.nonce(t)
 	wantStatus(t, "no password", e.link(t, access, "google", googleToken(ti, "g-member", n), n, ""), 400, "invalid_request")
 	n = e.nonce(t)
-	wantStatus(t, "wrong password", e.link(t, access, "google", googleToken(ti, "g-member", n), n, "not the password"), 403, "invalid_credentials")
+	wantStatus(t, "wrong-password", e.link(t, access, "google", googleToken(ti, "g-member", n), n, "not the-password"), 403, "invalid_credentials")
 	n = e.nonce(t)
 	wantStatus(t, "link with a bad token", e.link(t, access, "google", "bad.token.here", n, userPassword), 400, "invalid_identity_token")
 	wantStatus(t, "link with a used nonce", e.link(t, access, "google", googleToken(ti, "g-member", n), n, userPassword), 400, "invalid_identity_token")
