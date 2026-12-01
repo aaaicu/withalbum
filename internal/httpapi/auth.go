@@ -134,6 +134,13 @@ func rateLimited(w http.ResponseWriter, wait time.Duration) {
 	errorReply(w, 429, "rate_limited")
 }
 
+// invalidPassword answers a new password refused by password.CheckPolicy with
+// the rule that was not met.
+func invalidPassword(w http.ResponseWriter, err error) {
+	jsonReply(w, 400, map[string]any{"error": "invalid_password", "message": err.Error(),
+		"reason": password.PolicyReason(err), "min_length": password.MinRunes, "max_bytes": password.MaxBytes})
+}
+
 // retryAfter is wait in whole seconds, rounded up (Retry-After).
 func retryAfter(wait time.Duration) string {
 	return strconv.Itoa(int((wait + time.Second - 1) / time.Second))
@@ -319,7 +326,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := password.CheckPolicy(req.NewPassword); err != nil {
-		jsonReply(w, 400, map[string]string{"error": "invalid_password", "message": err.Error()})
+		invalidPassword(w, err)
 		return
 	}
 	c, sc := client(r), rateScope(r)
@@ -554,7 +561,7 @@ func (s *Server) adminCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := password.CheckPolicy(req.Password); err != nil {
-		jsonReply(w, 400, map[string]string{"error": "invalid_password", "message": err.Error()})
+		invalidPassword(w, err)
 		return
 	}
 	h, err := s.auth.Passwords.Hash(r.Context(), req.Password)

@@ -807,10 +807,10 @@ paths:
               required: [current_password, new_password]
               properties:
                 current_password: {type: string, format: password}
-                new_password: {type: string, format: password, description: '12+ characters, at most 1024 bytes, no NUL or line breaks'}
+                new_password: {type: string, format: password, description: '8+ characters (no character-class rules), at most 1024 bytes, no NUL or line breaks'}
       responses:
         '204': {description: Changed}
-        '400': {description: 'invalid_password (policy; body has a "message")'}
+        '400': {description: 'invalid_password (policy; body has "reason" too_short, too_long or invalid_text, "min_length", "max_bytes" and "message")'}
         '401': {description: unauthorized}
         '403': {description: 'invalid_credentials (wrong current password) or csrf_failed'}
         '429': {description: rate_limited}

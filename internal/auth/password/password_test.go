@@ -165,10 +165,12 @@ func TestPolicy(t *testing.T) {
 		want error
 	}{
 		{"short", ErrTooShort},
-		{"elevenchars", ErrTooShort},
+		{"1234567", ErrTooShort},
+		{"12345678", nil},
 		{"twelve chars", nil},
 		{"비밀번호는열두글자이상입니다", nil}, // counted in characters, not bytes
-		{"한글열한글자입니다요", ErrTooShort},
+		{"한글일곱글자요", ErrTooShort},
+		{"한글여덟글자예요", nil},
 		{strings.Repeat("a", MaxBytes), nil},
 		{strings.Repeat("a", MaxBytes+1), ErrTooLong},
 		{"twelve chars\n", ErrInvalidText},

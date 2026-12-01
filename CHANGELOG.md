@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed (password change, M76)
+- New passwords need 8 characters (was 12) and nothing else. `invalid_password` replies carry `reason` (`too_short`, `too_long`, `invalid_text`), `min_length` and `max_bytes`.
+- Dashboard: the password form asks for the new password twice, shows the rules while typing, and says next to the form what was not met or that it changed. The add-user and setup pages show the same rule.
+
 ## [0.1.0-alpha.8] — 2026-12-02 (prerelease)
 
 즐겨찾기, 답글과 댓글 좋아요. 자세한 내용은 `docs/releases/v0.1.0-alpha.8.md`.

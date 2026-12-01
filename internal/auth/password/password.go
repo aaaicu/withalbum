@@ -32,8 +32,10 @@ import (
 
 // Policy for new passwords.
 const (
-	// MinRunes is the minimum length of a new password in characters.
-	MinRunes = 12
+	// MinRunes is the minimum length of a new password in characters. It is
+	// the only strength rule (no character classes): sign-in attempts are
+	// rate-limited and hashes are Argon2id. The web pages show the same number.
+	MinRunes = 8
 	// MaxBytes bounds a password in bytes (UTF-8). Longer input is never
 	// hashed, so it cannot be used to make the server do unbounded work.
 	MaxBytes = 1024
@@ -100,6 +102,20 @@ func CheckPolicy(pw string) error {
 		return ErrTooShort
 	}
 	return nil
+}
+
+// PolicyReason is the machine-readable name of a CheckPolicy error, so that a
+// client can tell the person which rule was not met.
+func PolicyReason(err error) string {
+	switch {
+	case errors.Is(err, ErrTooShort):
+		return "too_short"
+	case errors.Is(err, ErrTooLong):
+		return "too_long"
+	case errors.Is(err, ErrInvalidText):
+		return "invalid_text"
+	}
+	return ""
 }
 
 func (p Params) validate() error {

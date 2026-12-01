@@ -167,6 +167,13 @@
     .btn-lg { min-height: 52px; padding: 0 var(--x6); border-radius: var(--r3); font-size: 18px; line-height: 24px; }
 
     /* forms: every input has a visible label */
+    .pw-form { display: flex; flex-direction: column; gap: var(--x3_5); max-width: 420px; }
+    .pw-form .fl { flex: none; }
+    .pw-form .btn { align-self: flex-start; }
+    .pw-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--x1); font-size: 13px; line-height: 18px; color: var(--fg-neutral-muted); }
+    .pw-rules li { display: flex; align-items: center; gap: var(--x1_5); }
+    .pw-rules .ok { color: var(--fg-positive); }
+    .pw-rules .bad { color: var(--fg-critical-contrast); font-weight: 700; }
     .form-row { display: flex; flex-wrap: wrap; gap: var(--x2); align-items: flex-end; }
     .fl { display: flex; flex-direction: column; gap: var(--x1); flex: 1 1 180px; min-width: 0; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--fg-neutral-muted); }
     .fl.narrow { flex: 0 1 180px; }
@@ -364,6 +371,7 @@
   <div id="icons" hidden>
     <svg data-i="photo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8"/></svg>
     <svg data-i="shield-check" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+    <svg data-i="check" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
     <svg data-i="warn" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>
     <svg data-i="lock" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
     <svg data-i="dot" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle class="fill" cx="12" cy="12" r="5"/></svg>
@@ -514,14 +522,24 @@
           <div class="copy-row"><code id="myID">-</code><button type="button" class="btn btn-weak" id="copyID">복사</button></div>
         </section>
         <section class="card">
+          <h2 class="t-h2">비밀번호 변경</h2>
+          <p class="note">변경하면 이 브라우저를 제외한 모든 기기가 로그아웃됩니다.</p>
+          <form id="pwForm" class="pw-form" novalidate>
+            <input id="pwUser" type="text" autocomplete="username" tabindex="-1" aria-hidden="true" hidden>
+            <label class="fl"><span>현재 비밀번호</span><input id="pwCurrent" type="password" autocomplete="current-password" aria-describedby="pwFeedback"></label>
+            <label class="fl"><span>새 비밀번호</span><input id="pwNew" type="password" autocomplete="new-password" aria-describedby="pwRules"></label>
+            <label class="fl"><span>새 비밀번호 확인</span><input id="pwNew2" type="password" autocomplete="new-password" aria-describedby="pwRules"></label>
+            <ul class="pw-rules" id="pwRules" aria-live="polite"></ul>
+            <p class="caption">숫자·대문자·특수문자를 꼭 섞지 않아도 되고, 한글과 띄어쓰기도 쓸 수 있어요. 길수록 안전해요.</p>
+            <label class="check"><input id="pwShow" type="checkbox"> 비밀번호 보기</label>
+            <div class="feedback" id="pwFeedback" role="alert"></div>
+            <button class="btn btn-solid" id="pwSubmit">비밀번호 변경</button>
+          </form>
+        </section>
+        <section class="card">
           <h2 class="t-h2">내 기기</h2>
           <p class="note">잃어버린 기기는 해지하세요. 현재 브라우저를 해지하면 로그아웃됩니다.</p>
           <div class="scroll"><table><thead><tr><th>기기</th><th>플랫폼</th><th>마지막 사용</th><th><span class="sr-only">동작</span></th></tr></thead><tbody id="myDevices"></tbody></table></div>
-        </section>
-        <section class="card">
-          <h2 class="t-h2">비밀번호 변경</h2>
-          <p class="note">변경하면 이 브라우저를 제외한 모든 기기가 로그아웃됩니다.</p>
-          <form id="pwForm" class="form-row"><label class="fl"><span>현재 비밀번호</span><input id="pwCurrent" type="password" autocomplete="current-password" required></label><label class="fl"><span>새 비밀번호</span><input id="pwNew" type="password" autocomplete="new-password" required></label><button class="btn btn-solid">변경</button></form>
         </section>
       </div>
 
@@ -620,7 +638,7 @@
       <h2 id="udTitle">사용자 추가</h2>
       <label class="fl"><span>이름</span><input id="nuName" type="text" autocomplete="off" maxlength="64" placeholder="표시 이름 (비우면 아이디)"></label>
       <label class="fl"><span>아이디</span><input id="nuLogin" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
-      <div class="fl"><label for="nuPassword">임시 비밀번호</label><div class="pwrow"><input id="nuPassword" class="mono" type="text" autocomplete="off" spellcheck="false" required><button type="button" class="btn btn-weak" id="nuCopy">복사</button><button type="button" class="btn btn-weak" id="nuGen">새로</button></div></div>
+      <div class="fl"><label for="nuPassword">임시 비밀번호</label><div class="pwrow"><input id="nuPassword" class="mono" type="text" autocomplete="off" spellcheck="false" required><button type="button" class="btn btn-weak" id="nuCopy">복사</button><button type="button" class="btn btn-weak" id="nuGen">새로</button></div><ul class="pw-rules" id="nuRules" aria-live="polite"></ul></div>
       <p class="info-box">임시 비밀번호는 이 브라우저에서 만들어져요. 직접 전해 주고, 첫 로그인 뒤 본인이 "기기 · 내 계정"에서 바꾸도록 안내해 주세요(변경을 강제하지는 않아요). 앨범은 따로 초대해야 보여요. 서버 역할과 앨범 생성 허용은 만든 뒤 표에서 바꿔요.</p>
       <div class="feedback error" id="nuFeedback" role="alert"></div>
       <div class="dlg-actions"><button type="button" class="btn btn-weak half" id="nuCancel">취소</button><button type="button" class="btn btn-solid half" id="nuSubmit">계정 만들기</button></div>
@@ -669,7 +687,7 @@
       member_not_found: '멤버가 아닙니다.', target_is_owner: '이미 오너입니다.', user_inactive: '활성 계정이 아닙니다.',
       last_admin: '마지막 관리자는 비활성화·강등할 수 없습니다.', owns_albums: '이 사용자가 소유한 앨범이 있어 비활성화할 수 없습니다.',
       login_taken: '이미 쓰는 아이디입니다.', invalid_login_name: '아이디 형식이 올바르지 않습니다.',
-      invalid_display_name: '표시 이름이 올바르지 않습니다.', invalid_password: '비밀번호 규칙에 맞지 않습니다.',
+      invalid_display_name: '표시 이름이 올바르지 않습니다.', invalid_password: '새 비밀번호는 8자 이상이어야 해요.',
       invalid_credentials: '현재 비밀번호가 올바르지 않습니다.', rate_limited: '시도가 너무 많습니다. 잠시 후 다시 시도하세요.',
       busy: '서버가 바쁩니다. 잠시 후 다시 시도하세요.', storage_unavailable: '저장장치가 연결되지 않아 서버가 쓰기를 멈췄습니다. 다시 연결한 뒤 시도하세요.',
       insufficient_storage: '저장 공간이 부족합니다. 자동으로 다시 시도하지 않습니다.', device_not_found: '이미 해지된 기기입니다.',
@@ -714,7 +732,10 @@
       if (response.status !== 204) { try { body = await response.json(); } catch (e) { body = {}; } }
       if (!response.ok) {
         const code = body.error || ('http_' + response.status);
-        throw new ApiError(code, (ERR[code] || '서버 오류') + ' (' + code + ')');
+        const error = new ApiError(code, (ERR[code] || '서버 오류') + ' (' + code + ')');
+        error.body = body;
+        error.retryAfter = Number(response.headers.get('Retry-After')) || 0;
+        throw error;
       }
       return body;
     }
@@ -905,6 +926,7 @@
         clearBanner();
         $('who').textContent = me.user.display_name + ' (' + me.user.login_name + ')';
         $('myID').textContent = me.user.user_id;
+        $('pwUser').value = me.user.login_name;
         $('whoRole').textContent = SERVER_ROLE[me.user.server_role] || me.user.server_role;
         $('avatar').textContent = (me.user.display_name || me.user.login_name || '?').slice(0, 1);
         $('createCard').hidden = !canCreate();
@@ -1403,12 +1425,73 @@
     $('upload').addEventListener('click', sendFile);
 
     // ---- own account ----
-    $('pwForm').addEventListener('submit', e => {
+    // The rules of a new password (internal/auth/password). The server checks
+    // them again; a refusal names the rule in "reason".
+    const PW_MIN = 8, PW_MAX_BYTES = 1024;
+    function pwChecks(pw) {
+      const n = [...pw].length;
+      const list = [{ok: n >= PW_MIN, text: PW_MIN + '자 이상' + (pw && n < PW_MIN ? ' · 지금 ' + n + '자' : '')}];
+      if (new TextEncoder().encode(pw).length > PW_MAX_BYTES) list.push({ok: false, text: '너무 길어요 · ' + PW_MAX_BYTES + '바이트까지'});
+      return list;
+    }
+    function pwReason(err) {
+      const b = err.body || {};
+      if (b.reason === 'too_long') return '새 비밀번호가 너무 길어요(' + (b.max_bytes || PW_MAX_BYTES) + '바이트까지).';
+      if (b.reason === 'invalid_text') return '새 비밀번호에 줄바꿈처럼 쓸 수 없는 글자가 있어요.';
+      return '새 비밀번호는 ' + (b.min_length || PW_MIN) + '자 이상이어야 해요.';
+    }
+    function pwMiss(pw) {
+      const n = [...pw].length;
+      if (n < PW_MIN) return '비밀번호는 ' + PW_MIN + '자 이상이어야 해요(지금 ' + n + '자).';
+      return '비밀번호가 너무 길어요(' + PW_MAX_BYTES + '바이트까지).';
+    }
+    // showRules marks what is met; strict also marks what is not.
+    function showRules(list, checks, strict) {
+      list.replaceChildren(...checks.map(c => el('li', {className: c.ok ? 'ok' : strict ? 'bad' : ''},
+        icon(c.ok ? 'check' : strict ? 'warn' : 'dot', 'i14'), el('span', {text: c.text}), el('span', {className: 'sr-only', text: c.ok ? ' 만족' : ' 아직'}))));
+    }
+    function ownPwChecks() {
+      const a = $('pwNew').value, b = $('pwNew2').value;
+      return [...pwChecks(a), {ok: !!b && a === b, text: b && a !== b ? '새 비밀번호 확인이 서로 달라요' : '새 비밀번호 확인과 일치'}];
+    }
+    function pwSay(text, isError) {
+      $('pwFeedback').textContent = text || '';
+      $('pwFeedback').className = isError ? 'feedback error' : 'feedback';
+    }
+    function pwRefresh() { showRules($('pwRules'), ownPwChecks(), false); }
+    ['pwCurrent', 'pwNew', 'pwNew2'].forEach(id => $(id).addEventListener('input', () => { pwSay(); pwRefresh(); }));
+    $('pwShow').addEventListener('change', () => ['pwCurrent', 'pwNew', 'pwNew2'].forEach(id => { $(id).type = $('pwShow').checked ? 'text' : 'password'; }));
+    pwRefresh();
+    $('pwForm').addEventListener('submit', async e => {
       e.preventDefault();
-      run(async () => {
+      const checks = ownPwChecks();
+      showRules($('pwRules'), checks, true);
+      if (!$('pwCurrent').value) { pwSay('현재 비밀번호를 입력해 주세요.', true); $('pwCurrent').focus(); return; }
+      const miss = checks.findIndex(c => !c.ok);
+      if (miss >= 0) {
+        pwSay('바꾸지 않았어요 · ' + (miss === checks.length - 1 ? '새 비밀번호 확인이 새 비밀번호와 같아야 해요.' : pwMiss($('pwNew').value)), true);
+        $(miss === checks.length - 1 ? 'pwNew2' : 'pwNew').focus();
+        return;
+      }
+      $('pwSubmit').disabled = true;
+      pwSay('바꾸는 중이에요…');
+      try {
         await api('/api/v1/me/password', json('POST', {current_password: $('pwCurrent').value, new_password: $('pwNew').value}));
-        $('pwCurrent').value = ''; $('pwNew').value = '';
-      }, '비밀번호를 바꿨어요. 다른 기기는 로그아웃되었습니다.');
+        ['pwCurrent', 'pwNew', 'pwNew2'].forEach(id => { $(id).value = ''; $(id).type = 'password'; });
+        $('pwShow').checked = false;
+        pwRefresh();
+        pwSay('비밀번호를 바꿨어요. 이 브라우저를 뺀 다른 기기는 로그아웃됐어요.');
+        toast('비밀번호를 바꿨어요.');
+      } catch (err) {
+        if (!(err instanceof ApiError)) { pwSay(); fail(err); return; }
+        if (err.code === 'invalid_credentials') {
+          pwSay('바꾸지 않았어요 · 현재 비밀번호가 맞지 않아요. 여러 번 틀리면 잠시 시도할 수 없어요.', true);
+          $('pwCurrent').focus();
+          $('pwCurrent').select();
+        } else if (err.code === 'rate_limited') {
+          pwSay('바꾸지 않았어요 · 시도가 너무 많았어요. ' + (err.retryAfter > 90 ? Math.ceil(err.retryAfter / 60) + '분' : (err.retryAfter || 60) + '초') + ' 뒤에 다시 해 주세요.', true);
+        } else pwSay('바꾸지 않았어요 · ' + (err.code === 'invalid_password' ? pwReason(err) : err.message), true);
+      } finally { $('pwSubmit').disabled = false; }
     });
     function deviceRows(tbody, list, revoke) {
       tbody.replaceChildren();
@@ -1539,12 +1622,15 @@
     function openAddUser() {
       $('nuName').value = ''; $('nuLogin').value = '';
       $('nuPassword').value = genPassword();
+      nuRefresh();
       $('nuFeedback').textContent = '';
       $('userDialog').showModal();
       $('nuName').focus();
     }
     $('addUserBtn').addEventListener('click', openAddUser);
-    $('nuGen').addEventListener('click', () => { $('nuPassword').value = genPassword(); });
+    function nuRefresh() { showRules($('nuRules'), pwChecks($('nuPassword').value), false); }
+    $('nuPassword').addEventListener('input', nuRefresh);
+    $('nuGen').addEventListener('click', () => { $('nuPassword').value = genPassword(); nuRefresh(); });
     $('nuCopy').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText($('nuPassword').value); $('nuFeedback').textContent = ''; $('nuCopy').textContent = '복사됨'; setTimeout(() => { $('nuCopy').textContent = '복사'; }, 2000); }
       catch (e) { $('nuPassword').select(); }
@@ -1553,6 +1639,8 @@
     $('nuSubmit').addEventListener('click', async () => {
       const login = $('nuLogin').value.trim(), name = $('nuName').value.trim() || login;
       if (!login) { $('nuFeedback').textContent = '아이디를 입력하세요.'; return; }
+      const nuMiss = pwChecks($('nuPassword').value).find(c => !c.ok);
+      if (nuMiss) { showRules($('nuRules'), pwChecks($('nuPassword').value), true); $('nuFeedback').textContent = pwMiss($('nuPassword').value); $('nuPassword').focus(); return; }
       $('nuSubmit').disabled = true;
       try {
         await api('/api/v1/admin/users', json('POST', {login_name: login, display_name: name, password: $('nuPassword').value,
@@ -1562,7 +1650,7 @@
         toast(name + ' 계정을 만들었어요. 임시 비밀번호를 직접 전해 주세요. 앨범 오너가 초대하기 전에는 볼 수 있는 앨범이 없어요.');
         await loadUsers();
       } catch (err) {
-        if (err instanceof ApiError) $('nuFeedback').textContent = err.message;
+        if (err instanceof ApiError) $('nuFeedback').textContent = err.code === 'invalid_password' ? pwReason(err) : err.message;
         else { $('userDialog').close(); fail(err); }
       } finally { $('nuSubmit').disabled = false; }
     });

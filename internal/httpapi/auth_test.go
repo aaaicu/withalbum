@@ -354,6 +354,11 @@ func TestDevicesAndPasswordChange(t *testing.T) {
 	a3, _ := e.mustLogin(t, "member", userPassword)
 	wantStatus(t, "wrong current", e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": "nope nope nope", "new_password": "brand new password"}, bearer(a1)), 403, "invalid_credentials")
 	wantStatus(t, "weak new", e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": userPassword, "new_password": "short"}, bearer(a1)), 400, "invalid_password")
+	// The refusal names the rule that was not met.
+	weak := e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": userPassword, "new_password": "1234567"}, bearer(a1))
+	if weak.body["reason"] != "too_short" || weak.body["min_length"] != float64(password.MinRunes) {
+		t.Fatalf("weak password reply: %s", weak.raw)
+	}
 	wantStatus(t, "change", e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": userPassword, "new_password": "brand new password"}, bearer(a1)), 204, "")
 	wantStatus(t, "current session kept", e.call(t, "GET", "/api/v1/me", nil, bearer(a1)), 200, "")
 	wantStatus(t, "other session revoked", e.call(t, "GET", "/api/v1/me", nil, bearer(a3)), 401, "unauthorized")

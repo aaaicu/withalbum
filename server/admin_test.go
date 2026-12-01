@@ -78,7 +78,7 @@ func TestAdminCommandsEndToEnd(t *testing.T) {
 	if r := runAdminPipe("whatever password\n", "reset-password", "-login", "admin"); r.code != 1 || !strings.Contains(r.stderr, "admin init") {
 		t.Fatalf("reset-password of locked bootstrap: %+v", r)
 	}
-	if r := runAdminPipe("short\n", "init", "-login", "alice"); r.code != 1 || !strings.Contains(r.stderr, "at least 12") || r.leaks("short") {
+	if r := runAdminPipe("short\n", "init", "-login", "alice"); r.code != 1 || !strings.Contains(r.stderr, "at least 8") || r.leaks("short") {
 		t.Fatalf("short password: %+v", r)
 	}
 	r := runAdminPipe(adminPW+"\n", "init", "-login", "alice", "-display-name", "Alice")
