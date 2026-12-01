@@ -691,7 +691,7 @@ func (s *Setup) createAdmin(w http.ResponseWriter, r *http.Request) {
 		errorReply(w, 400, "invalid_display_name")
 		return
 	case password.CheckPolicy(req.Password) != nil:
-		errorReply(w, 400, "invalid_password")
+		invalidPassword(w, password.CheckPolicy(req.Password))
 		return
 	case subtle.ConstantTimeCompare([]byte(req.Password), []byte(req.PasswordConfirm)) != 1:
 		errorReply(w, 400, "password_mismatch")

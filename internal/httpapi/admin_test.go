@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aaaicu/withalbum/internal/auth/password"
 	"github.com/aaaicu/withalbum/internal/authz"
 	"github.com/aaaicu/withalbum/internal/httpapi"
 	"github.com/aaaicu/withalbum/internal/meta"
@@ -163,6 +165,27 @@ func TestDashboardDesignRules(t *testing.T) {
 		"--bg-neutral-solid: #2a3038", "-apple-system", "Apple SD Gothic Neo", "seed-design, Apache-2.0"} {
 		if !strings.Contains(style, want) {
 			t.Errorf("style lacks %q", want)
+		}
+	}
+}
+
+// TestDashboardPasswordRules: the pages show the rule the server checks, and
+// a password change asks for the new password twice.
+func TestDashboardPasswordRules(t *testing.T) {
+	e := newACLEnv(t)
+	page := string(do(t, e.Raw, "GET", "/", nil, nil).Body)
+	for _, want := range []string{fmt.Sprintf("PW_MIN = %d, PW_MAX_BYTES = %d", password.MinRunes, password.MaxBytes), `id="pwNew2"`, `id="pwRules"`, `id="nuRules"`, `id="pwFeedback"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("dashboard lacks %q", want)
+		}
+	}
+	setup, err := os.ReadFile("web/setup.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{fmt.Sprintf("length >= %d;", password.MinRunes), fmt.Sprintf("비밀번호는 %d자 이상", password.MinRunes)} {
+		if !strings.Contains(string(setup), want) {
+			t.Errorf("setup page lacks %q", want)
 		}
 	}
 }
