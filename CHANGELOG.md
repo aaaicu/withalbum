@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.7] — 2026-12-02 (prerelease)
+
+신고와 앨범 나가기. 자세한 내용은 `docs/releases/v0.1.0-alpha.7.md`.
+
 ### Added (reports and leaving an album, M69)
 - `POST /api/v1/folders/{id}/reports`: a reader reports a photo or comment; the owner lists (`GET .../reports`, without the reporter) and closes them (`POST .../reports/{id}/resolve`). Migration 0022 (`content_reports`).
 - `POST /api/v1/folders/{id}/leave`: a member leaves an album. `server_features` `content_reports`.
