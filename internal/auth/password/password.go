@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
@@ -32,8 +33,10 @@ import (
 
 // Policy for new passwords.
 const (
-	// MinRunes is the minimum length of a new password in characters.
-	MinRunes = 12
+	// MinRunes is the minimum length of a new password in characters. A new
+	// password also needs a special character (hasSpecial). The web pages
+	// show the same rules.
+	MinRunes = 10
 	// MaxBytes bounds a password in bytes (UTF-8). Longer input is never
 	// hashed, so it cannot be used to make the server do unbounded work.
 	MaxBytes = 1024
@@ -74,6 +77,8 @@ const (
 var (
 	// ErrTooShort: a new password has fewer than MinRunes characters.
 	ErrTooShort = fmt.Errorf("password must be at least %d characters", MinRunes)
+	// ErrNoSpecial: a new password has no special character.
+	ErrNoSpecial = errors.New("password must contain a special character (such as ! @ # -)")
 	// ErrTooLong: a password is longer than MaxBytes bytes.
 	ErrTooLong = fmt.Errorf("password must be at most %d bytes", MaxBytes)
 	// ErrInvalidText: a password is not valid UTF-8 or contains a NUL or a
@@ -99,7 +104,34 @@ func CheckPolicy(pw string) error {
 	if utf8.RuneCountInString(pw) < MinRunes {
 		return ErrTooShort
 	}
+	if !hasSpecial(pw) {
+		return ErrNoSpecial
+	}
 	return nil
+}
+
+// hasSpecial reports whether pw has a character that is neither a letter (of
+// any script), a digit, a combining mark nor white space.
+func hasSpecial(pw string) bool {
+	return strings.ContainsFunc(pw, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r) && !unicode.IsSpace(r) && !unicode.IsControl(r)
+	})
+}
+
+// PolicyReason is the machine-readable name of a CheckPolicy error, so that a
+// client can tell the person which rule was not met.
+func PolicyReason(err error) string {
+	switch {
+	case errors.Is(err, ErrTooShort):
+		return "too_short"
+	case errors.Is(err, ErrNoSpecial):
+		return "no_special"
+	case errors.Is(err, ErrTooLong):
+		return "too_long"
+	case errors.Is(err, ErrInvalidText):
+		return "invalid_text"
+	}
+	return ""
 }
 
 func (p Params) validate() error {
@@ -119,6 +151,11 @@ func Hash(pw string, p Params) (string, error) {
 	if err := CheckPolicy(pw); err != nil {
 		return "", err
 	}
+	return hashAny(pw, p)
+}
+
+// hashAny is Hash without the policy check.
+func hashAny(pw string, p Params) (string, error) {
 	if err := p.validate(); err != nil {
 		return "", err
 	}

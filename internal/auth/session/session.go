@@ -240,7 +240,10 @@ type Identity struct {
 	DisplayName     string
 	ServerRole      string
 	CanCreateAlbums bool
-	csrfHash        string
+	// MustChangePassword: the session was opened with a temporary password
+	// and may only set a new one.
+	MustChangePassword bool
+	csrfHash           string
 }
 
 // IsBrowser reports whether the session belongs to a browser (CSRF applies).
@@ -281,6 +284,10 @@ type LoginRequest struct {
 	// Method is how the account proved itself when not by password
 	// ("google", "apple"; M54), recorded in the audit log.
 	Method string
+	// Temporary lets a temporary password sent by mail (M77) open a session
+	// that can only set a new password. Set for the dashboard only.
+	Temporary  func(ctx context.Context, userID, pw string) (bool, error)
+	mustChange bool
 }
 
 // FailureReason is why a login failed, for the audit log only.
@@ -331,6 +338,18 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (Tokens, Identity
 		return Tokens{}, Identity{}, err
 	}
 	var reason FailureReason
+	if !ok && req.Temporary != nil && userID != "" && status == "active" && !password.IsLocked(hash) {
+		if ok, err = req.Temporary(ctx, userID, req.Password); err != nil {
+			return Tokens{}, Identity{}, err
+		}
+		if ok {
+			// The mailbox is proven: the old password ends now.
+			if err := s.endPassword(ctx, userID, hash); err != nil {
+				return Tokens{}, Identity{}, err
+			}
+			req.mustChange, req.Method = true, "temporary_password"
+		}
+	}
 	switch {
 	case userID == "":
 		reason = FailUnknownAccount
@@ -351,7 +370,7 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (Tokens, Identity
 	if err != nil {
 		return Tokens{}, Identity{}, err
 	}
-	if password.NeedsRehash(hash, s.pw.Params()) {
+	if !req.mustChange && password.NeedsRehash(hash, s.pw.Params()) {
 		// Best effort: the login has succeeded either way.
 		if err := s.rehash(ctx, userID, hash, req.Password); err != nil {
 			log.Printf("password rehash after login failed: %v", err)
@@ -362,6 +381,41 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (Tokens, Identity
 		return Tokens{}, Identity{}, err
 	}
 	return tok, id, nil
+}
+
+// endPassword replaces the account's password by one nobody knows and
+// revokes every session, when a temporary password is used.
+func (s *Service) endPassword(ctx context.Context, userID, old string) error {
+	random, err := newID()
+	if err != nil {
+		return err
+	}
+	h, err := s.pw.Rehash(ctx, random)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, "UPDATE users SET password_hash = ? WHERE user_id = ? AND password_hash = ?", h, userID, old)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return ErrInvalidCredentials // changed meanwhile: the temporary password is void
+	}
+	if _, err := RevokeUserTx(ctx, tx, userID, "", ReasonPasswordReset); err != nil {
+		return err
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{ActorUserID: userID, Action: "account.temporary_password", TargetType: "user", TargetID: userID,
+		Result: audit.Allowed}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // rehash replaces a verified password's hash made with older parameters by
@@ -506,10 +560,10 @@ func (s *Service) create(ctx context.Context, userID string, req LoginRequest) (
 		return Tokens{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO auth_sessions
-		(session_id, device_id, refresh_token_sha256, expires_at, access_token_sha256, access_expires_at, csrf_token_sha256, created_at, refreshed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(session_id, device_id, refresh_token_sha256, expires_at, access_token_sha256, access_expires_at, csrf_token_sha256, created_at, refreshed_at, must_change_password)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.SessionID, t.DeviceID, HashToken(t.RefreshToken), fmtTime(t.RefreshExpires), HashToken(t.AccessToken),
-		fmtTime(t.AccessExpires), nullableHash(t.CSRFToken), now, now); err != nil {
+		fmtTime(t.AccessExpires), nullableHash(t.CSRFToken), now, now, req.mustChange); err != nil {
 		return Tokens{}, err
 	}
 	if err := audit.Record(ctx, tx, audit.Entry{ActorUserID: userID, Action: "auth.login", TargetType: "device", TargetID: t.DeviceID,
@@ -532,11 +586,11 @@ func (s *Service) Authenticate(ctx context.Context, accessToken string) (Identit
 	var canCreate, locked bool
 	err := s.db.QueryRowContext(ctx, `SELECT s.session_id, s.device_id, s.access_token_sha256, s.access_expires_at, s.expires_at,
 		s.csrf_token_sha256, d.platform, u.user_id, u.login_name, u.display_name, u.server_role, u.can_create_albums, u.status,
-		substr(u.password_hash, 1, 1) = ?
+		substr(u.password_hash, 1, 1) = ?, s.must_change_password
 		FROM auth_sessions s JOIN devices d ON d.device_id = s.device_id JOIN users u ON u.user_id = d.user_id
 		WHERE s.access_token_sha256 = ? AND s.revoked_at IS NULL AND d.revoked_at IS NULL`, password.LockedPrefix, h).
 		Scan(&id.SessionID, &id.DeviceID, &stored, &accessExp, &refreshExp, &csrf, &id.Platform, &id.UserID, &id.LoginName,
-			&id.DisplayName, &id.ServerRole, &canCreate, &status, &locked)
+			&id.DisplayName, &id.ServerRole, &canCreate, &status, &locked, &id.MustChangePassword)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Identity{}, ErrUnauthenticated
 	}

@@ -228,7 +228,7 @@ type funnelFixture struct {
 const (
 	funnelHost = "home.example-tailnet.ts.net"
 	funnelPub  = "https://" + funnelHost
-	bobPass    = "bob password 123"
+	bobPass    = "bob-password 123"
 )
 
 func newFunnelFixture(t *testing.T) *funnelFixture {
@@ -522,7 +522,7 @@ func TestFunnelLoginLimits(t *testing.T) {
 	}
 	f.funnel.setClient("203.0.113.50:1000")
 	for i := range 5 {
-		if s := try("bob", "wrong password "+string(rune('a'+i))); s != 401 {
+		if s := try("bob", "wrong-password "+string(rune('a'+i))); s != 401 {
 			t.Fatalf("attempt %d: %d", i, s)
 		}
 	}

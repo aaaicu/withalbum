@@ -678,20 +678,20 @@ func (s *Setup) createAdmin(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	req.LoginName = strings.TrimSpace(req.LoginName)
+	req.LoginName = strings.ToLower(strings.TrimSpace(req.LoginName))
 	req.DisplayName = strings.TrimSpace(req.DisplayName)
 	if req.DisplayName == "" {
 		req.DisplayName = req.LoginName
 	}
 	switch {
-	case users.ValidateLoginName(req.LoginName) != nil:
-		errorReply(w, 400, "invalid_login_name")
+	case !strings.Contains(req.LoginName, "@") || users.ValidateAdminLogin(req.LoginName) != nil:
+		errorReply(w, 400, "invalid_email")
 		return
 	case users.ValidateDisplayName(req.DisplayName) != nil:
 		errorReply(w, 400, "invalid_display_name")
 		return
 	case password.CheckPolicy(req.Password) != nil:
-		errorReply(w, 400, "invalid_password")
+		invalidPassword(w, password.CheckPolicy(req.Password))
 		return
 	case subtle.ConstantTimeCompare([]byte(req.Password), []byte(req.PasswordConfirm)) != 1:
 		errorReply(w, 400, "password_mismatch")

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aaaicu/withalbum/internal/auth/password"
 	"github.com/aaaicu/withalbum/internal/authz"
 	"github.com/aaaicu/withalbum/internal/httpapi"
 	"github.com/aaaicu/withalbum/internal/meta"
@@ -167,6 +169,27 @@ func TestDashboardDesignRules(t *testing.T) {
 	}
 }
 
+// TestDashboardPasswordRules: the pages show the rule the server checks, and
+// a password change asks for the new password twice.
+func TestDashboardPasswordRules(t *testing.T) {
+	e := newACLEnv(t)
+	page := string(do(t, e.Raw, "GET", "/", nil, nil).Body)
+	for _, want := range []string{fmt.Sprintf("PW_MIN = %d, PW_MAX_BYTES = %d", password.MinRunes, password.MaxBytes), `PW_SPECIAL`, `id="pwNew2"`, `id="pwRules"`, `id="nuRules"`, `id="pwFeedback"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("dashboard lacks %q", want)
+		}
+	}
+	setup, err := os.ReadFile("web/setup.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{fmt.Sprintf("long = n >= %d,", password.MinRunes), fmt.Sprintf("비밀번호는 %d자 이상", password.MinRunes)} {
+		if !strings.Contains(string(setup), want) {
+			t.Errorf("setup page lacks %q", want)
+		}
+	}
+}
+
 // TestAdminServerStorageUnavailable: with the volume marker gone, the
 // storage state the dashboard shows as "storage stopped" (D-03) comes from
 // the existing APIs, without the path or the volume identifier.
@@ -230,7 +253,7 @@ func TestDashboardCSRF(t *testing.T) {
 		{"POST", "/api/v1/admin/folders/" + e.family + "/owner", `{"new_owner_user_id":"` + e.ids["viewer"] + `"}`},
 		{"PATCH", "/api/v1/admin/users/" + e.ids["outsider"], `{"status":"disabled"}`},
 		{"PATCH", "/api/v1/admin/users/" + e.ids["outsider"] + "/permissions", `{"can_create_albums":true}`},
-		{"POST", "/api/v1/admin/users", `{"login_name":"newbie","password":"newbie password 123"}`},
+		{"POST", "/api/v1/admin/users", `{"login_name":"newbie","password":"newbie-password 123"}`},
 		{"POST", "/api/v1/folders", `{"name":"x"}`},
 		{"DELETE", "/api/v1/folders/" + e.adminF, ""},
 		{"POST", "/api/v1/auth/logout", ""},

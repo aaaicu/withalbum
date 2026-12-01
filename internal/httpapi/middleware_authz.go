@@ -81,6 +81,12 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/me/sign-ins", AccessSession, ""},
 	{"POST /api/v1/me/sign-ins", AccessSession, ""},
 	{"DELETE /api/v1/me/sign-ins/{provider}", AccessSession, ""},
+	// Local network only (under /api/v1/admin/, so never remote): mails a
+	// temporary password to a verified administrator address (recovery.go).
+	{"POST /api/v1/admin/password-reset", AccessPublic, ""},
+	{"POST /api/v1/admin/me/email", AccessServer, authz.ManageServer},
+	{"POST /api/v1/admin/me/email/confirm", AccessServer, authz.ManageServer},
+	{"GET /api/v1/admin/server/mail", AccessServer, authz.ManageServer},
 	{"GET /api/v1/admin/users", AccessServer, authz.ManageAccounts},
 	{"POST /api/v1/admin/users", AccessServer, authz.ManageAccounts},
 	{"GET /api/v1/admin/users/{userID}", AccessServer, authz.ManageAccounts},

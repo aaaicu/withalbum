@@ -41,7 +41,7 @@ func NewLimiter(n int, wait time.Duration, p Params) (*Limiter, error) {
 	if err := p.validate(); err != nil {
 		return nil, err
 	}
-	dummy, err := Hash("withalbum dummy password for timing", p)
+	dummy, err := hashAny("withalbum dummy password for timing", p)
 	if err != nil {
 		return nil, err
 	}
@@ -115,8 +115,8 @@ func (l *Limiter) Hash(ctx context.Context, pw string) (string, error) {
 
 // Rehash is Hash(pw, l.Params()) inside a slot without the policy check: it
 // re-hashes a password that was just verified (stored with older
-// parameters), which may predate the current policy. Passwords longer than
-// MaxBytes are refused.
+// parameters), which may predate the current policy. It also hashes random
+// values nobody types. Passwords longer than MaxBytes are refused.
 func (l *Limiter) Rehash(ctx context.Context, pw string) (string, error) {
 	if len(pw) > MaxBytes {
 		return "", errors.New("password: too long")
@@ -126,7 +126,7 @@ func (l *Limiter) Rehash(ctx context.Context, pw string) (string, error) {
 		return "", err
 	}
 	defer release()
-	return Hash(pw, l.params)
+	return hashAny(pw, l.params)
 }
 
 // Verify reports whether pw matches encoded, inside a slot. When encoded is

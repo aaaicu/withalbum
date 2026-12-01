@@ -71,14 +71,14 @@ func TestAdminCommandsEndToEnd(t *testing.T) {
 	// The server ran before: the locked bootstrap account owns a folder.
 	legacy := newBootstrapFolder(t, root)
 
-	const adminPW = "first admin password"
-	if r := runAdminPipe("bob password 123\n", "create-user", "-login", "bob"); r.code != 1 || !strings.Contains(r.stderr, "admin init") {
+	const adminPW = "first admin-password"
+	if r := runAdminPipe("bob-password 123\n", "create-user", "-login", "bob"); r.code != 1 || !strings.Contains(r.stderr, "admin init") {
 		t.Fatalf("create-user before init: %+v", r)
 	}
-	if r := runAdminPipe("whatever password\n", "reset-password", "-login", "admin"); r.code != 1 || !strings.Contains(r.stderr, "admin init") {
+	if r := runAdminPipe("whatever-password\n", "reset-password", "-login", "admin"); r.code != 1 || !strings.Contains(r.stderr, "admin init") {
 		t.Fatalf("reset-password of locked bootstrap: %+v", r)
 	}
-	if r := runAdminPipe("short\n", "init", "-login", "alice"); r.code != 1 || !strings.Contains(r.stderr, "at least 12") || r.leaks("short") {
+	if r := runAdminPipe("short\n", "init", "-login", "alice"); r.code != 1 || !strings.Contains(r.stderr, "at least 10") || r.leaks("short") {
 		t.Fatalf("short password: %+v", r)
 	}
 	r := runAdminPipe(adminPW+"\n", "init", "-login", "alice", "-display-name", "Alice")
@@ -90,7 +90,7 @@ func TestAdminCommandsEndToEnd(t *testing.T) {
 	}
 	// Second init: refused before reading any password, nothing changes.
 	before := storedHashOf(t, root, "alice")
-	if r := runAdminPipe("attacker password\n", "init", "-login", "mallory"); r.code != 1 || !strings.Contains(r.stderr, "already been set up") {
+	if r := runAdminPipe("attacker-password\n", "init", "-login", "mallory"); r.code != 1 || !strings.Contains(r.stderr, "already been set up") {
 		t.Fatalf("second init: %+v", r)
 	}
 	if storedHashOf(t, root, "alice") != before {
@@ -112,16 +112,16 @@ func TestAdminCommandsEndToEnd(t *testing.T) {
 	}
 
 	// create-user over a pipe, and on a terminal (typed twice).
-	if r := runAdminPipe("bob password 123\n", "create-user", "-login", "bob"); r.code != 0 || !strings.Contains(r.stdout, "role=USER can_create_albums=false") || r.leaks("bob password 123") {
+	if r := runAdminPipe("bob-password 123\n", "create-user", "-login", "bob"); r.code != 0 || !strings.Contains(r.stdout, "role=USER can_create_albums=false") || r.leaks("bob-password 123") {
 		t.Fatalf("create-user: %+v", r)
 	}
-	if r := runAdminPipe("bob password 123\n", "create-user", "-login", "BOB"); r.code != 1 || !strings.Contains(r.stderr, "already in use") {
+	if r := runAdminPipe("bob-password 123\n", "create-user", "-login", "BOB"); r.code != 1 || !strings.Contains(r.stderr, "already in use") {
 		t.Fatalf("duplicate create-user: %+v", r)
 	}
-	if r := runAdminTTY([]string{"carol password 1", "carol password 2"}, "create-user", "-login", "carol"); r.code != 1 || !strings.Contains(r.stderr, "do not match") || r.leaks("carol password") {
+	if r := runAdminTTY([]string{"carol-password 1", "carol-password 2"}, "create-user", "-login", "carol"); r.code != 1 || !strings.Contains(r.stderr, "do not match") || r.leaks("carol-password") {
 		t.Fatalf("mismatched tty passwords: %+v", r)
 	}
-	if r := runAdminTTY([]string{"carol password 1", "carol password 1"}, "create-user", "-login", "carol", "-role", "SERVER_ADMIN"); r.code != 0 || !strings.Contains(r.stdout, "role=SERVER_ADMIN") || r.leaks("carol password 1") {
+	if r := runAdminTTY([]string{"carol-password 1", "carol-password 1"}, "create-user", "-login", "carol", "-role", "SERVER_ADMIN"); r.code != 0 || !strings.Contains(r.stdout, "role=SERVER_ADMIN") || r.leaks("carol-password 1") {
 		t.Fatalf("tty create-user: %+v", r)
 	}
 	if r := runAdminPipe("x\n", "create-user", "-login", "dave", "-role", "OWNER"); r.code != 1 || !strings.Contains(r.stderr, "invalid server role") {
@@ -129,17 +129,17 @@ func TestAdminCommandsEndToEnd(t *testing.T) {
 	}
 
 	// reset-password.
-	if r := runAdminPipe("new bob password\n", "reset-password", "-login", "bob"); r.code != 0 || r.leaks("new bob password") {
+	if r := runAdminPipe("new bob-password\n", "reset-password", "-login", "bob"); r.code != 0 || r.leaks("new bob-password") {
 		t.Fatalf("reset-password: %+v", r)
 	}
 	h := storedHashOf(t, root, "bob")
-	if ok, _ := password.Verify("new bob password", h); !ok {
+	if ok, _ := password.Verify("new bob-password", h); !ok {
 		t.Fatal("reset password does not verify")
 	}
-	if ok, _ := password.Verify("bob password 123", h); ok {
+	if ok, _ := password.Verify("bob-password 123", h); ok {
 		t.Fatal("old password still verifies")
 	}
-	if r := runAdminPipe("new bob password\n", "reset-password", "-login", "nobody"); r.code != 1 || !strings.Contains(r.stderr, "no account") {
+	if r := runAdminPipe("new bob-password\n", "reset-password", "-login", "nobody"); r.code != 1 || !strings.Contains(r.stderr, "no account") {
 		t.Fatalf("reset unknown: %+v", r)
 	}
 }
@@ -160,13 +160,13 @@ func TestAdminPasswordInputRules(t *testing.T) {
 		}
 	}
 	// CRLF and a missing final newline are accepted.
-	if r := runAdminPipe("first admin password\r\n", "init", "-login", "alice"); r.code != 0 {
+	if r := runAdminPipe("first admin-password\r\n", "init", "-login", "alice"); r.code != 0 {
 		t.Fatalf("CRLF: %+v", r)
 	}
-	if ok, _ := password.Verify("first admin password", storedHashOf(t, root, "alice")); !ok {
+	if ok, _ := password.Verify("first admin-password", storedHashOf(t, root, "alice")); !ok {
 		t.Fatal("CRLF password stored with the line ending")
 	}
-	if r := runAdminPipe("other password 1", "reset-password", "-login", "alice"); r.code != 0 {
+	if r := runAdminPipe("other-password 1", "reset-password", "-login", "alice"); r.code != 0 {
 		t.Fatalf("no final newline: %+v", r)
 	}
 }
@@ -181,7 +181,7 @@ func TestAdminUsage(t *testing.T) {
 		{"init", "-login", "alice", "-password"}, // no such flag
 		{"reset-password", "-login", "a", "-role"}, // flag of another command
 	} {
-		if r := runAdminPipe("first admin password\n", args...); r.code != 2 {
+		if r := runAdminPipe("first admin-password\n", args...); r.code != 2 {
 			t.Errorf("%v: exit %d, want 2 (%s)", args, r.code, r.stderr)
 		}
 	}
@@ -195,12 +195,12 @@ func TestAdminRefusesWhileServerRuns(t *testing.T) {
 	t.Setenv("WITHALBUM_ROOT", root)
 	t.Setenv("WITHALBUM_VOLUME_ID", "")
 	a := mustOpenApp(t, root, nil) // holds the instance lock like a running server
-	r := runAdminPipe("first admin password\n", "init", "-login", "alice")
+	r := runAdminPipe("first admin-password\n", "init", "-login", "alice")
 	a.Close()
 	if r.code != 1 || !strings.Contains(r.stderr, "LOCKED") {
 		t.Fatalf("init while server runs: %+v", r)
 	}
-	if r := runAdminPipe("first admin password\n", "init", "-login", "alice"); r.code != 0 {
+	if r := runAdminPipe("first admin-password\n", "init", "-login", "alice"); r.code != 0 {
 		t.Fatalf("init after stop: %+v", r)
 	}
 }
@@ -210,11 +210,11 @@ func TestAdminRefusesUnmigratedOrMissingStorage(t *testing.T) {
 	writeLegacyState(t, vol.Root())
 	t.Setenv("WITHALBUM_ROOT", vol.Root())
 	t.Setenv("WITHALBUM_VOLUME_ID", "")
-	if r := runAdminPipe("first admin password\n", "init", "-login", "alice"); r.code != 1 || !strings.Contains(r.stderr, "migrate-legacy") {
+	if r := runAdminPipe("first admin-password\n", "init", "-login", "alice"); r.code != 1 || !strings.Contains(r.stderr, "migrate-legacy") {
 		t.Fatalf("unmigrated: %+v", r)
 	}
 	t.Setenv("WITHALBUM_ROOT", t.TempDir()+"/missing")
-	if r := runAdminPipe("first admin password\n", "init", "-login", "alice"); r.code != 1 || !strings.Contains(r.stderr, "STORAGE") {
+	if r := runAdminPipe("first admin-password\n", "init", "-login", "alice"); r.code != 1 || !strings.Contains(r.stderr, "STORAGE") {
 		t.Fatalf("missing root: %+v", r)
 	}
 }

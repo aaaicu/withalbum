@@ -438,20 +438,20 @@ func TestSetupAdminAndSwitch(t *testing.T) {
 	admin := func(login, pw, pw2 string) setupResp {
 		return e.call("POST", "/setup/api/admin", map[string]string{"login_name": login, "display_name": "", "password": pw, "password_confirm": pw2}, nil)
 	}
-	wantSetup(t, "before storage", admin("alice", "correct horse battery", "correct horse battery"), 409, "storage_required")
+	wantSetup(t, "before storage", admin("alice@example.com", "correct-horse battery", "correct-horse battery"), 409, "storage_required")
 	wantSetup(t, "storage", e.call("POST", "/setup/api/storage", map[string]any{"path": root}, nil), 200, "")
-	wantSetup(t, "short", admin("alice", "short", "short"), 400, "invalid_password")
-	wantSetup(t, "mismatch", admin("alice", "correct horse battery", "correct horse batterY"), 400, "password_mismatch")
-	wantSetup(t, "login", admin("-x", "correct horse battery", "correct horse battery"), 400, "invalid_login_name")
+	wantSetup(t, "short", admin("alice@example.com", "short", "short"), 400, "invalid_password")
+	wantSetup(t, "mismatch", admin("alice@example.com", "correct-horse battery", "correct-horse batterY"), 400, "password_mismatch")
+	wantSetup(t, "login", admin("alice", "correct-horse battery", "correct-horse battery"), 400, "invalid_email")
 	if len(e.claims) != 0 || e.activated != 0 {
 		t.Fatal("claimed early")
 	}
-	r := admin("alice", "correct horse battery", "correct horse battery")
+	r := admin("alice@example.com", "correct-horse battery", "correct-horse battery")
 	wantSetup(t, "admin", r, 200, "")
-	if len(e.claims) != 1 || e.claims[0].LoginName != "alice" || e.claims[0].DisplayName != "alice" || e.activated != 1 {
+	if len(e.claims) != 1 || e.claims[0].LoginName != "alice@example.com" || e.claims[0].DisplayName != "alice@example.com" || e.activated != 1 {
 		t.Fatalf("claims %+v activated %d", e.claims, e.activated)
 	}
-	if ok, err := password.Verify("correct horse battery", e.claims[0].PasswordHash); err != nil || !ok {
+	if ok, err := password.Verify("correct-horse battery", e.claims[0].PasswordHash); err != nil || !ok {
 		t.Fatalf("hash %v %v", ok, err)
 	}
 	if strings.Contains(r.Raw, "correct horse") || strings.Contains(r.Raw, "argon2") {

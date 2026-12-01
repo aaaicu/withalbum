@@ -153,8 +153,8 @@ func TestLoginRehashesOldParameters(t *testing.T) {
 	if !password.NeedsRehash(before, newer) {
 		t.Fatal("test setup: hash already current")
 	}
-	if _, _, err := svc.Login(ctx, session.LoginRequest{LoginName: "alice", Password: "wrong password!!", DeviceName: "x", Platform: "ios"}); err == nil {
-		t.Fatal("wrong password accepted")
+	if _, _, err := svc.Login(ctx, session.LoginRequest{LoginName: "alice", Password: "wrong-password!!", DeviceName: "x", Platform: "ios"}); err == nil {
+		t.Fatal("wrong-password accepted")
 	}
 	var after string
 	e.db.QueryRow("SELECT password_hash FROM users WHERE user_id = ?", e.admin.ID).Scan(&after)

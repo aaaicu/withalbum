@@ -25,8 +25,8 @@ import (
 var fastParams = password.Params{Memory: 64, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32}
 
 const (
-	adminPassword = "admin password 123"
-	userPassword  = "user password 1234"
+	adminPassword = "admin-password 123"
+	userPassword  = "user-password 1234"
 )
 
 type testClock struct {
@@ -211,7 +211,7 @@ func TestLoginAndSessionLifecycle(t *testing.T) {
 
 func TestLoginFailuresLookAlike(t *testing.T) {
 	e := newAuthEnv(t, ratelimit.Config{IPBurst: 1000, PairFailures: 1000, AccountFailures: 1000})
-	dh, _ := password.Hash("disabled password 1", fastParams)
+	dh, _ := password.Hash("disabled-password 1", fastParams)
 	d, err := e.users.Create(t.Context(), users.NewUser{LoginName: "gone", DisplayName: "Gone", PasswordHash: dh, Role: users.RoleUser}, users.Console)
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +220,7 @@ func TestLoginFailuresLookAlike(t *testing.T) {
 		t.Fatal(err)
 	}
 	var bodies []string
-	for _, c := range [][2]string{{"nobody", "some password 12"}, {"member", "wrong password 12"}, {"gone", "disabled password 1"}, {"MEMBER", "wrong"}} {
+	for _, c := range [][2]string{{"nobody", "some-password 12"}, {"member", "wrong-password 12"}, {"gone", "disabled-password 1"}, {"MEMBER", "wrong"}} {
 		r := e.login(t, c[0], c[1], "ios")
 		wantStatus(t, c[0], r, 401, "invalid_credentials")
 		bodies = append(bodies, r.raw)
@@ -244,7 +244,7 @@ func TestLoginFailuresLookAlike(t *testing.T) {
 func TestLoginRateLimit(t *testing.T) {
 	e := newAuthEnv(t, ratelimit.Config{IPBurst: 1000, PairFailures: 3, AccountFailures: 10, Window: time.Minute})
 	for i := range 3 {
-		wantStatus(t, "failure", e.login(t, "member", "wrong password!!", "ios"), 401, "invalid_credentials")
+		wantStatus(t, "failure", e.login(t, "member", "wrong-password!!", "ios"), 401, "invalid_credentials")
 		_ = i
 	}
 	r := e.login(t, "member", userPassword, "ios")
@@ -254,9 +254,9 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 	// Unknown accounts are throttled the same way.
 	for range 3 {
-		e.login(t, "ghost", "wrong password!!", "ios")
+		e.login(t, "ghost", "wrong-password!!", "ios")
 	}
-	wantStatus(t, "unknown throttled", e.login(t, "ghost", "wrong password!!", "ios"), 429, "rate_limited")
+	wantStatus(t, "unknown throttled", e.login(t, "ghost", "wrong-password!!", "ios"), 429, "rate_limited")
 	wantStatus(t, "other account", e.login(t, "root", adminPassword, "ios"), 200, "")
 	var throttled int
 	e.db.QueryRow("SELECT count(*) FROM audit_log WHERE action = 'auth.login_throttled'").Scan(&throttled)
@@ -284,16 +284,16 @@ func TestAdminRoutes(t *testing.T) {
 	if n := len(list.body["users"].([]any)); n != 2 || strings.Contains(list.raw, "argon2") {
 		t.Fatalf("list: %s", list.raw)
 	}
-	cr := e.call(t, "POST", "/api/v1/admin/users", map[string]any{"login_name": "newbie", "password": "newbie password 1"}, bearer(adminTok))
+	cr := e.call(t, "POST", "/api/v1/admin/users", map[string]any{"login_name": "newbie", "password": "newbie-password 1"}, bearer(adminTok))
 	wantStatus(t, "create", cr, 201, "")
 	if cr.body["server_role"] != "USER" || cr.body["can_create_albums"] != false || cr.body["status"] != "active" {
 		t.Fatalf("defaults: %s", cr.raw)
 	}
 	newID := cr.body["user_id"].(string)
-	wantStatus(t, "duplicate", e.call(t, "POST", "/api/v1/admin/users", map[string]any{"login_name": "NEWBIE", "password": "newbie password 1"}, bearer(adminTok)), 409, "login_taken")
+	wantStatus(t, "duplicate", e.call(t, "POST", "/api/v1/admin/users", map[string]any{"login_name": "NEWBIE", "password": "newbie-password 1"}, bearer(adminTok)), 409, "login_taken")
 	wantStatus(t, "weak", e.call(t, "POST", "/api/v1/admin/users", map[string]any{"login_name": "weak", "password": "short"}, bearer(adminTok)), 400, "invalid_password")
-	wantStatus(t, "bad role", e.call(t, "POST", "/api/v1/admin/users", map[string]any{"login_name": "x1x", "password": "newbie password 1", "server_role": "ROOT"}, bearer(adminTok)), 400, "invalid_role")
-	newTok, _ := e.mustLogin(t, "newbie", "newbie password 1")
+	wantStatus(t, "bad role", e.call(t, "POST", "/api/v1/admin/users", map[string]any{"login_name": "x1x", "password": "newbie-password 1", "server_role": "ROOT"}, bearer(adminTok)), 400, "invalid_role")
+	newTok, _ := e.mustLogin(t, "newbie", "newbie-password 1")
 
 	p := e.call(t, "PATCH", "/api/v1/admin/users/"+newID+"/permissions", map[string]any{"can_create_albums": true}, bearer(adminTok))
 	wantStatus(t, "grant creation", p, 200, "")
@@ -352,13 +352,21 @@ func TestDevicesAndPasswordChange(t *testing.T) {
 
 	// Password change: wrong current password refused, other sessions revoked.
 	a3, _ := e.mustLogin(t, "member", userPassword)
-	wantStatus(t, "wrong current", e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": "nope nope nope", "new_password": "brand new password"}, bearer(a1)), 403, "invalid_credentials")
+	wantStatus(t, "wrong current", e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": "nope nope nope", "new_password": "brand new-password"}, bearer(a1)), 403, "invalid_credentials")
 	wantStatus(t, "weak new", e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": userPassword, "new_password": "short"}, bearer(a1)), 400, "invalid_password")
-	wantStatus(t, "change", e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": userPassword, "new_password": "brand new password"}, bearer(a1)), 204, "")
+	// The refusal names the rule that was not met.
+	weak := e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": userPassword, "new_password": "12345678!"}, bearer(a1))
+	if weak.body["reason"] != "too_short" || weak.body["min_length"] != float64(password.MinRunes) {
+		t.Fatalf("weak password reply: %s", weak.raw)
+	}
+	if r := e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": userPassword, "new_password": "1234567890"}, bearer(a1)); r.body["reason"] != "no_special" {
+		t.Fatalf("no special character: %s", r.raw)
+	}
+	wantStatus(t, "change", e.call(t, "POST", "/api/v1/me/password", map[string]string{"current_password": userPassword, "new_password": "brand new-password"}, bearer(a1)), 204, "")
 	wantStatus(t, "current session kept", e.call(t, "GET", "/api/v1/me", nil, bearer(a1)), 200, "")
 	wantStatus(t, "other session revoked", e.call(t, "GET", "/api/v1/me", nil, bearer(a3)), 401, "unauthorized")
-	wantStatus(t, "old password", e.login(t, "member", userPassword, "ios"), 401, "invalid_credentials")
-	wantStatus(t, "new password", e.login(t, "member", "brand new password", "ios"), 200, "")
+	wantStatus(t, "old-password", e.login(t, "member", userPassword, "ios"), 401, "invalid_credentials")
+	wantStatus(t, "new-password", e.login(t, "member", "brand new-password", "ios"), 200, "")
 	wantStatus(t, "admin unaffected", e.call(t, "GET", "/api/v1/me", nil, bearer(adminTok)), 200, "")
 }
 

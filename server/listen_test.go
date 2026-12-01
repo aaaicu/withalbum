@@ -126,7 +126,7 @@ func TestListenAllowedNeedsUsableAdmin(t *testing.T) {
 		t.Fatalf("loopback on fresh storage: %v %v", lan, err)
 	}
 	a.Close()
-	if r := runAdminPipe("first admin password\n", "init", "-login", "alice"); r.code != 0 {
+	if r := runAdminPipe("first admin-password\n", "init", "-login", "alice"); r.code != 0 {
 		t.Fatalf("admin init: %d %s", r.code, r.stderr)
 	}
 	a = mustOpenApp(t, root, nil)
@@ -146,7 +146,7 @@ func TestLANOverPinnedTLS(t *testing.T) {
 	root := newRoot(t)
 	t.Setenv("WITHALBUM_ROOT", root)
 	t.Setenv("WITHALBUM_VOLUME_ID", "")
-	const pw = "first admin password"
+	const pw = "first admin-password"
 	if r := runAdminPipe(pw+"\n", "init", "-login", "alice"); r.code != 0 {
 		t.Fatalf("admin init: %d %s", r.code, r.stderr)
 	}
@@ -257,8 +257,8 @@ func TestLANOverPinnedTLS(t *testing.T) {
 			}
 		}
 	}
-	if public != 9 {
-		t.Fatalf("%d public routes, want 9 (page, health, login, refresh, sign-in nonce, sign-in, sign-up, invite link preview, landing page)", public)
+	if public != 10 {
+		t.Fatalf("%d public routes, want 10 (page, health, login, refresh, sign-in nonce, sign-in, sign-up, password reset, invite link preview, landing page)", public)
 	}
 
 	// Plain HTTP to the TLS port: no API answer.

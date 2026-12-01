@@ -25,7 +25,7 @@ import (
 	"github.com/aaaicu/withalbum/internal/users"
 )
 
-const backupTestPassword = "backup test password"
+const backupTestPassword = "backup-test-password"
 
 func loginAs(t *testing.T, h http.Handler, login string) string {
 	t.Helper()

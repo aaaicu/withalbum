@@ -706,6 +706,11 @@ paths:
                       Apple: it has no password, so the app offers neither
                       changing it nor anything that asks for it. Absent on
                       older servers (treat as true).
+                  must_change_password:
+                    type: boolean
+                    description: 'true: signed in with a temporary password; every other call is 403 password_change_required until POST /me/password (present only then)'
+                  email_verified: {type: boolean, description: 'Administrators only: the login name is a confirmed e-mail address'}
+                  mail_configured: {type: boolean, description: 'Administrators only: the server can send mail'}
                   server_features:
                     type: array
                     items: {type: string}
@@ -804,13 +809,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [current_password, new_password]
+              required: [new_password]
               properties:
-                current_password: {type: string, format: password}
-                new_password: {type: string, format: password, description: '12+ characters, at most 1024 bytes, no NUL or line breaks'}
+                current_password: {type: string, format: password, description: 'Required except after signing in with a temporary password'}
+                new_password: {type: string, format: password, description: '10+ characters with a special character (not a letter, digit or white space), at most 1024 bytes, no NUL or line breaks'}
       responses:
         '204': {description: Changed}
-        '400': {description: 'invalid_password (policy; body has a "message")'}
+        '400': {description: 'invalid_password (policy; body has "reason" too_short, no_special, too_long, invalid_text or same_as_temporary, "min_length", "max_bytes" and "message")'}
         '401': {description: unauthorized}
         '403': {description: 'invalid_credentials (wrong current password) or csrf_failed'}
         '429': {description: rate_limited}
@@ -1331,6 +1336,112 @@ paths:
         '409': {description: 'target_is_owner, user_inactive (new owner disabled or cannot log in)'}
         '415': {description: json_required}
         '503': {description: 'storage_unavailable, busy'}
+  /api/v1/admin/password-reset:
+    post:
+      tags: [Server Admin]
+      summary: Mail a temporary password to a verified administrator address (no session; local network only)
+      description: >-
+        The same 202 whether or not the address belongs to an administrator.
+        The account keeps its password until somebody signs in on the
+        dashboard with the temporary one (30 minutes); that sign-in ends the
+        old password and every session, and the new session may only call
+        GET /me, POST /me/password and POST /auth/logout (else 403
+        password_change_required) until a new password is set.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email}
+      responses:
+        '202': {description: Accepted}
+        '400': {description: 'invalid_json, invalid_email'}
+        '415': {description: json_required}
+        '429': {description: rate_limited}
+        '503': {description: 'mail_unavailable, busy'}
+  /api/v1/admin/me/email:
+    post:
+      tags: [Server Admin]
+      summary: Mail a 6-digit code to the address the administrator wants to sign in with
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, current_password]
+              properties:
+                email: {type: string, format: email}
+                current_password: {type: string, format: password}
+      responses:
+        '202':
+          description: Queued or sent; the code is valid for 10 minutes and 5 tries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, expires_at]
+                properties:
+                  email: {type: string}
+                  expires_at: {type: string, format: date-time}
+        '400': {description: 'invalid_json, invalid_email'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed, invalid_credentials (wrong current password)'}
+        '409': {description: login_taken}
+        '415': {description: json_required}
+        '429': {description: 'rate_limited (also a code was mailed less than a minute ago)'}
+        '503': {description: 'mail_unavailable, mail_failed (body has a "reason"), busy'}
+  /api/v1/admin/me/email/confirm:
+    post:
+      tags: [Server Admin]
+      summary: Confirm the address with the code; it becomes the login name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string}
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [login_name]
+                properties:
+                  login_name: {type: string}
+        '400': {description: 'invalid_json, code_invalid'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed'}
+        '409': {description: login_taken}
+        '410': {description: code_expired}
+        '415': {description: json_required}
+  /api/v1/admin/server/mail:
+    get:
+      tags: [Server Admin]
+      summary: Whether the server can send mail, and how the last message went
+      responses:
+        '200':
+          description: Mail state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [configured, last_sent_at, last_error]
+                properties:
+                  configured: {type: boolean}
+                  last_sent_at: {type: [string, 'null'], format: date-time}
+                  last_error: {type: string, description: 'smtp_connect, smtp_tls, smtp_auth, smtp_refused, smtp_failed, or empty'}
+        '401': {description: unauthorized}
+        '403': {description: forbidden}
   /api/v1/admin/server/storage:
     get:
       tags: [Server Admin]

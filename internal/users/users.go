@@ -46,6 +46,7 @@ import (
 	"github.com/aaaicu/withalbum/internal/audit"
 	"github.com/aaaicu/withalbum/internal/auth/password"
 	"github.com/aaaicu/withalbum/internal/auth/session"
+	"github.com/aaaicu/withalbum/internal/mail"
 )
 
 // Role is users.server_role.
@@ -123,6 +124,29 @@ func ValidateLoginName(name string) error {
 		return ErrInvalidLoginName
 	}
 	return nil
+}
+
+// ValidateAdminLogin checks the login name of an administrator: an e-mail
+// address (M77) or, at the console, a plain login name.
+func ValidateAdminLogin(name string) error {
+	if strings.Contains(name, "@") {
+		if a, err := mail.Address(name); err != nil || a != name {
+			return ErrInvalidLoginName
+		}
+		return nil
+	}
+	return ValidateLoginName(name)
+}
+
+// EmailVerified reports whether the account's login name is an e-mail address
+// its owner confirmed (M77).
+func (s *Store) EmailVerified(ctx context.Context, id string) (bool, error) {
+	var at sql.NullString
+	err := s.db.QueryRowContext(ctx, "SELECT email_verified_at FROM users WHERE user_id = ?", id).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrNotFound
+	}
+	return at.Valid, err
 }
 
 // ValidateDisplayName checks a display name.
@@ -241,7 +265,7 @@ type Claim struct {
 // keeps owning existing folders) and marks the bootstrap as claimed. It runs
 // once; afterwards it returns ErrAlreadyInitialized.
 func (s *Store) ClaimBootstrap(ctx context.Context, c Claim, actor Actor) (User, error) {
-	if err := ValidateLoginName(c.LoginName); err != nil {
+	if err := ValidateAdminLogin(c.LoginName); err != nil {
 		return User{}, err
 	}
 	if err := ValidateDisplayName(c.DisplayName); err != nil {
@@ -316,7 +340,11 @@ type NewUser struct {
 // Create adds an active account. The administrator must have been set up
 // first (ErrNotInitialized).
 func (s *Store) Create(ctx context.Context, n NewUser, actor Actor) (User, error) {
-	if err := ValidateLoginName(n.LoginName); err != nil {
+	validate := ValidateLoginName
+	if n.Role == RoleServerAdmin {
+		validate = ValidateAdminLogin
+	}
+	if err := validate(n.LoginName); err != nil {
 		return User{}, err
 	}
 	if err := ValidateDisplayName(n.DisplayName); err != nil {
@@ -447,6 +475,13 @@ func (s *Store) setPassword(ctx context.Context, id, hash, keepSessionID, action
 	}
 	return s.change(ctx, id, func(tx *sql.Tx, u User) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE users SET password_hash = ?, has_password = 1 WHERE user_id = ?", hash, id); err != nil {
+			return err
+		}
+		// A temporary password (M77) ends with any new password.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM password_resets WHERE user_id = ?", id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE auth_sessions SET must_change_password = 0 WHERE session_id = ?", keepSessionID); err != nil {
 			return err
 		}
 		n, err := session.RevokeUserTx(ctx, tx, id, keepSessionID, reason)

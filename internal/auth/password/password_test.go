@@ -9,7 +9,7 @@ import (
 // testParams keeps tests fast. Production code always uses DefaultParams.
 var testParams = Params{Memory: 64, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32}
 
-const good = "correct horse battery"
+const good = "correct-horse battery"
 
 func TestHashRoundTrip(t *testing.T) {
 	h, err := Hash(good, testParams)
@@ -23,7 +23,7 @@ func TestHashRoundTrip(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("Verify(correct) = %v, %v", ok, err)
 	}
-	for _, wrong := range []string{"correct horse batterY", "correct horse battery ", "", strings.Repeat("x", MaxBytes+1)} {
+	for _, wrong := range []string{"correct-horse batterY", "correct-horse battery ", "", strings.Repeat("x", MaxBytes+1)} {
 		if ok, err := Verify(wrong, h); err != nil || ok {
 			t.Fatalf("Verify(wrong %q) = %v, %v", wrong[:min(len(wrong), 30)], ok, err)
 		}
@@ -165,11 +165,15 @@ func TestPolicy(t *testing.T) {
 		want error
 	}{
 		{"short", ErrTooShort},
-		{"elevenchars", ErrTooShort},
-		{"twelve chars", nil},
-		{"비밀번호는열두글자이상입니다", nil}, // counted in characters, not bytes
-		{"한글열한글자입니다요", ErrTooShort},
-		{strings.Repeat("a", MaxBytes), nil},
+		{"12345678!", ErrTooShort},
+		{"123456789!", nil},
+		{"1234567890", ErrNoSpecial},
+		{"two words here", ErrNoSpecial}, // a space is not special
+		{"비밀번호는열글자이상이에요", ErrNoSpecial},
+		{"비밀번호는열글자이상!", nil}, // counted in characters, not bytes
+		{"한글은여덟글자요!", ErrTooShort},
+		{"cafe\u0301 1234567", ErrNoSpecial}, // a combining mark is not special
+		{strings.Repeat("a", MaxBytes-1) + "!", nil},
 		{strings.Repeat("a", MaxBytes+1), ErrTooLong},
 		{"twelve chars\n", ErrInvalidText},
 		{"twelve\rchars!", ErrInvalidText},

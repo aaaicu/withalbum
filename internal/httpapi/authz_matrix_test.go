@@ -87,6 +87,10 @@ var matrixClasses = map[string]matrixClass{
 	"GET /api/v1/folders/deleted":           classSession,
 	"GET /api/v1/invitations":               classSession,
 	"POST /api/v1/folders":                  classCreate,
+	"POST /api/v1/admin/password-reset":     classPage, // public, never remote
+	"POST /api/v1/admin/me/email":           classAdmin,
+	"POST /api/v1/admin/me/email/confirm":   classAdmin,
+	"GET /api/v1/admin/server/mail":         classAdmin,
 	"GET /api/v1/admin/users":               classAdmin,
 	"POST /api/v1/admin/users":              classAdmin,
 	"GET /api/v1/admin/server/tls":          classAdmin,
@@ -453,7 +457,7 @@ func TestRemoteLoginFailuresDoNotLockHomeLogin(t *testing.T) {
 	}
 	// Default limits: 20 failures per account (any address) in 15 minutes.
 	for i := range 25 {
-		post(funnel, fmt.Sprintf("203.0.113.%d:443", i+1), "wrong password "+fmt.Sprint(i))
+		post(funnel, fmt.Sprintf("203.0.113.%d:443", i+1), "wrong-password "+fmt.Sprint(i))
 	}
 	if got := post(funnel, "198.51.100.200:443", userPassword); got != 429 {
 		t.Fatalf("funnel login after the failures: %d, want 429", got)
