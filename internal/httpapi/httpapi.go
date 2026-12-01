@@ -124,6 +124,7 @@ type Server struct {
 	albums           meta.AlbumManagement
 	invites          meta.InviteLinks
 	accounts         meta.Accounts
+	reports          meta.Reports
 	linkLimit        *ratelimit.Limiter // invite link token lookups
 	socialLimit      *socialLimiter
 	tls              *TLSInfo
@@ -162,6 +163,7 @@ func New(cfg Config) *Server {
 		s.invites, _ = cfg.Meta.(meta.InviteLinks)
 	}
 	s.accounts, _ = cfg.Meta.(meta.Accounts)
+	s.reports, _ = cfg.Meta.(meta.Reports)
 	if s.freeBytes == nil {
 		s.freeBytes = cfg.Volume.FreeBytes
 	}
@@ -244,6 +246,7 @@ func (s *Server) Handler() http.Handler {
 	s.syncRoutes(rt)
 	s.syncStateRoutes(rt)
 	s.socialRoutes(rt)
+	s.reportRoutes(rt)
 	s.memberRoutes(rt)
 	s.albumRoutes(rt)
 	s.adminRoutes(rt)

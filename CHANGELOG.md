@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added (reports and leaving an album, M69)
+- `POST /api/v1/folders/{id}/reports`: a reader reports a photo or comment; the owner lists (`GET .../reports`, without the reporter) and closes them (`POST .../reports/{id}/resolve`). Migration 0022 (`content_reports`).
+- `POST /api/v1/folders/{id}/leave`: a member leaves an album. `server_features` `content_reports`.
+
 ## [0.1.0-alpha.6] — 2026-12-01 (prerelease)
 
 Google 계정을 기본 계정으로, 앱 안 계정 삭제, 보안 보완. 자세한 내용은 `docs/releases/v0.1.0-alpha.6.md`.
