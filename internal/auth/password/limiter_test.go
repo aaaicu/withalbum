@@ -50,7 +50,8 @@ func TestLimiterBoundsConcurrency(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 16 {
 		wg.Go(func() {
-			if err := l.acquire(context.Background()); err != nil {
+			release, err := l.acquire(context.Background())
+			if err != nil {
 				t.Error(err)
 				return
 			}
@@ -63,7 +64,7 @@ func TestLimiterBoundsConcurrency(t *testing.T) {
 			}
 			time.Sleep(2 * time.Millisecond)
 			running.Add(-1)
-			l.release()
+			release()
 		})
 	}
 	wg.Wait()
@@ -77,7 +78,8 @@ func TestLimiterBusy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := l.acquire(context.Background()); err != nil {
+	release, err := l.acquire(context.Background())
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := l.Verify(context.Background(), "x", ""); !errors.Is(err, ErrBusy) {
@@ -86,8 +88,35 @@ func TestLimiterBusy(t *testing.T) {
 	if _, err := l.Hash(context.Background(), "a long enough password"); !errors.Is(err, ErrBusy) {
 		t.Fatalf("Hash with no free slot: %v", err)
 	}
-	l.release()
+	release()
 	if _, err := l.Verify(context.Background(), "x", ""); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Requests from outside the home never hold the last slot.
+func TestLimiterKeepsASlotForHome(t *testing.T) {
+	l, err := NewLimiter(2, 20*time.Millisecond, testParams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	away := Remote(context.Background())
+	r1, err := l.acquire(away)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.acquire(away); !errors.Is(err, ErrBusy) {
+		t.Fatalf("second remote slot: %v", err)
+	}
+	home, err := l.acquire(context.Background())
+	if err != nil {
+		t.Fatalf("home: %v", err)
+	}
+	home()
+	r1()
+	r2, err := l.acquire(away)
+	if err != nil {
+		t.Fatalf("released remote slot: %v", err)
+	}
+	r2()
 }

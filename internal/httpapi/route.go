@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"path"
 	"strings"
+
+	"github.com/aaaicu/withalbum/internal/auth/password"
 )
 
 // Route is how a request reached the server. The listener that accepted
@@ -30,7 +32,11 @@ type routeKey struct{}
 // Wrap the handler of a listener with it, outermost.
 func WithRoute(route Route, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), routeKey{}, route)))
+		ctx := context.WithValue(r.Context(), routeKey{}, route)
+		if route.Remote() {
+			ctx = password.Remote(ctx)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

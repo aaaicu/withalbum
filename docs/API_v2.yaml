@@ -699,6 +699,13 @@ paths:
                   device_id: {type: string}
                   platform: {type: string, enum: [ios, android, macos, web]}
                   settings: {$ref: '#/components/schemas/MySettings'}
+                  has_password:
+                    type: boolean
+                    description: >-
+                      false for an account made by signing up with Google or
+                      Apple: it has no password, so the app offers neither
+                      changing it nor anything that asks for it. Absent on
+                      older servers (treat as true).
                   server_features:
                     type: array
                     items: {type: string}
@@ -722,6 +729,8 @@ paths:
                       include=recent, paging and replace_pending, and 410
                       bodies carry reason. "invite_links": album invite
                       links (create, preview, redeem, landing page).
+                      "account_deletion": GET|POST /me/delete and
+                      has_password.
                       Absent on older servers; clients must ignore unknown
                       values.
                   relay:
@@ -912,6 +921,59 @@ paths:
         '409': {description: 'identity_in_use (linked to another account), provider_linked (unlink the other identity of this provider first)'}
         '429': {description: rate_limited}
         '503': {description: 'busy, provider_unavailable'}
+  /api/v1/me/delete:
+    get:
+      tags: [Me]
+      summary: What deleting the own account would affect (M67)
+      responses:
+        '200':
+          description: Counts, before anything is asked or deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [owned_albums, uploads_elsewhere, last_admin]
+                properties:
+                  owned_albums: {type: integer, description: 'albums the account owns, archived ones included'}
+                  uploads_elsewhere: {type: integer, description: 'photos it uploaded to other people''s albums'}
+                  last_admin: {type: boolean, description: 'true: the deletion would be refused (last_admin)'}
+        '401': {description: unauthorized}
+    post:
+      tags: [Me]
+      summary: Delete the own account (M67)
+      description: >-
+        Permanent. Needs either current_password, or a fresh ID token
+        (provider, id_token, nonce from POST /auth/sign-in/nonce) of an
+        identity this account has linked. Deletes its names, linked
+        identities, device names, sessions, memberships, likes and comments;
+        its login and mentions by others show no name. delete_albums also
+        deletes the albums it owns (nobody can restore them; the server
+        purges them after 30 days). delete_uploads moves the photos it
+        uploaded to other people's albums into those albums' trash; without
+        it they stay, without the uploader's name. The security audit log is
+        kept. The same Google/Apple account may sign up again as a new
+        account. Audited as "account.delete".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: {type: string, format: password}
+                provider: {type: string, enum: [google, apple]}
+                id_token: {type: string}
+                nonce: {type: string}
+                delete_albums: {type: boolean, default: false}
+                delete_uploads: {type: boolean, default: false}
+      responses:
+        '204': {description: Deleted; every session of the account has ended}
+        '400': {description: 'invalid_json, invalid_request (neither or both proofs), provider_disabled, invalid_identity_token'}
+        '401': {description: unauthorized}
+        '403': {description: 'invalid_credentials, identity_not_linked (the token is of another account) or csrf_failed'}
+        '409': {description: 'last_admin, owns_albums (transfer them, or send delete_albums)'}
+        '429': {description: rate_limited}
+        '503': {description: 'busy, provider_unavailable, storage_unavailable'}
   /api/v1/me/sign-ins/{provider}:
     delete:
       tags: [Me]
@@ -930,6 +992,7 @@ paths:
         '401': {description: unauthorized}
         '403': {description: csrf_failed}
         '404': {description: not_found (nothing linked for this provider)}
+        '409': {description: 'last_sign_in (the account has no password and this is its only identity)'}
   /api/v1/admin/users:
     post:
       tags: [Server Admin]

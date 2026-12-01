@@ -99,8 +99,8 @@ func (s *Store) CreateExternal(ctx context.Context, n NewUser, ext External, act
 	}
 	at := now()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO users
-		(user_id, login_name, display_name, password_hash, server_role, can_create_albums, status, created_at)
-		VALUES (?, ?, ?, ?, 'USER', 0, ?, ?)`, id, n.LoginName, n.DisplayName, n.PasswordHash, string(status), at); err != nil {
+		(user_id, login_name, display_name, password_hash, server_role, can_create_albums, status, created_at, has_password)
+		VALUES (?, ?, ?, ?, 'USER', 0, ?, ?, 0)`, id, n.LoginName, n.DisplayName, n.PasswordHash, string(status), at); err != nil {
 		return User{}, err
 	}
 	email := strings.TrimSpace(ext.Email)
@@ -139,7 +139,7 @@ func (s *Store) PendingSignUp(ctx context.Context, id string) (bool, error) {
 // SignUpRequests lists the waiting requests, oldest first.
 func (s *Store) SignUpRequests(ctx context.Context) ([]SignUpRequest, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT r.provider, coalesce(r.email, ''), r.requested_at, u.user_id, u.login_name, u.display_name, u.server_role,
-		u.can_create_albums, u.status, u.created_at, substr(u.password_hash, 1, 1) = '`+password.LockedPrefix+`'
+		u.can_create_albums, u.status, u.created_at, substr(u.password_hash, 1, 1) = '`+password.LockedPrefix+`', u.has_password
 
 		FROM sign_up_requests r JOIN users u ON u.user_id = r.user_id ORDER BY r.requested_at, r.user_id`)
 	if err != nil {
@@ -152,7 +152,7 @@ func (s *Store) SignUpRequests(ctx context.Context) ([]SignUpRequest, error) {
 		var canCreate int
 		u := &r.User
 		if err := rows.Scan(&r.Provider, &r.Email, &r.RequestedAt, &u.ID, &u.LoginName, &u.DisplayName, &u.Role, &canCreate,
-			&u.Status, &u.CreatedAt, &u.PasswordLocked); err != nil {
+			&u.Status, &u.CreatedAt, &u.PasswordLocked, &u.HasPassword); err != nil {
 			return nil, err
 		}
 		u.CanCreateAlbums = canCreate == 1

@@ -72,9 +72,9 @@ marks what is not mitigated or not tested.
 | S | Brute-force logins from the internet | Same limits as E1; PROXY header gives per-client IP | `TestFunnelLoginLimits` |
 | D | **Lock a family member out by failing their password from the internet** | Per-account count kept separately for remote and home logins (M41): remote failures throttle remote logins only | `TestRemoteLoginFailuresDoNotLockHomeLogin`, `TestRemoteFailuresDoNotLockLocal` |
 | D | Without a PROXY header all clients share `funnel-unknown` | Menu app always passes `--proxy-protocol=2`; home logins unaffected (separate keys) | `TestFunnelLoginLimits`; accepted residual |
-| D | **Hold all 128 funnel connection slots** (slowloris, idle keep-alive) | 10 s header/handshake timeout, 60 s idle | **GAP (open)**: no per-client connection cap |
+| D | **Hold all 128 funnel connection slots** (slowloris, idle keep-alive) | 10 s header/handshake timeout, 60 s idle ; 48 connections per client address (IPv6 /64) when Funnel sends the PROXY header | `TestFunnelConnsPerClient` |
 | D | Flood `POST /auth/refresh` with random tokens to hold the SQLite write lock | Unknown tokens are refused by a read-only lookup before any write transaction (M41) | `TestUnknownRefreshTokenTakesNoWriteLock` |
-| D | Saturate the 2 Argon2id slots with login attempts | 503 busy after 5 s; per-IP buckets | **GAP (open, low)**: home logins can see 503 during an attack (signed-in apps are unaffected) |
+| D | Saturate the 2 Argon2id slots with login attempts | 503 busy after 5 s; per-IP buckets ; requests from outside the home share all slots but one | `TestLimiterKeepsASlotForHome` |
 | I | Reach the dashboard, setup or admin API from the internet | `RemoteOnly`: 403 `not_available_via_relay` for every non-app path, also for administrators | `TestAuthzMatrix` (funnel column), `TestFunnelAccessControl`, `TestRelayAllowed` |
 | T | Forge the PROXY header | Trusted only on loopback; only a rate-limit/audit key, never authorization | `FuzzRead` (proxyproto), `TestFunnelTrust` |
 | E | Bind the funnel listener to the LAN or internet | Loopback only, checked before and after bind | `TestCheckFunnel`, `TestFunnelListenerLoopbackOnly` |

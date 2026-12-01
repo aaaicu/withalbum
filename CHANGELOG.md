@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] — 2026-12-01 (prerelease)
+
+Google 계정을 기본 계정으로, 앱 안 계정 삭제, 보안 보완. 자세한 내용은 `docs/releases/v0.1.0-alpha.6.md`.
+
+### Added (Google accounts and account deletion, M66·M67)
+- `GET /api/v1/me` `has_password`: false for accounts made by signing up with Google or Apple. Such an account cannot unlink its only identity (`409 last_sign_in`); an administrator still can.
+- `GET|POST /api/v1/me/delete` (`server_features` `account_deletion`): delete the own account, with the password or a fresh ID token of a linked identity. Names, identities, sessions, memberships, likes and comments go; owned albums only with `delete_albums`, uploads to other albums go to their trash with `delete_uploads`. The last administrator cannot be deleted.
+
+### Security (M41 follow-up)
+- Docker image built with Go 1.27.4 or newer (GO-2026-6859 net/http server crash, GO-2026-6809 crypto/x509).
+- Funnel: at most 48 open connections per client address (IPv6 /64), of 128 in all.
+- Password hashing: requests from outside the home network leave one slot free for logins at home.
+- Audit log: rows of refused requests are pruned after 180 days and bounded to 100,000.
+
+### Database
+- Migration 0021 (`users.has_password`, `users.deleted_at`).
+
 ## [0.1.0-alpha.5] — 2026-11-07 (prerelease)
 
 Google·Apple로 가입(M65). 자세한 내용은 `docs/releases/v0.1.0-alpha.5.md`.

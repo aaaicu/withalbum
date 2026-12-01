@@ -337,6 +337,8 @@ func (s *Server) unlinkSignIn(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		w.WriteHeader(204)
+	case errors.Is(err, identity.ErrLastSignIn):
+		errorReply(w, 409, "last_sign_in")
 	case errors.Is(err, identity.ErrNotFound):
 		errorReply(w, 404, "not_found")
 	default:

@@ -29,6 +29,8 @@ func (s *Server) authRoutes(rt *router) {
 	rt.handle("GET /api/v1/me", s.me)
 	rt.handle("PATCH /api/v1/me/settings", s.updateMySettings)
 	rt.handle("POST /api/v1/me/password", s.changePassword)
+	rt.handle("GET /api/v1/me/delete", s.accountDeletionInfo)
+	rt.handle("POST /api/v1/me/delete", s.deleteAccount)
 	rt.handle("GET /api/v1/me/devices", s.listDevices)
 	rt.handle("DELETE /api/v1/me/devices/{deviceID}", s.revokeDevice)
 	rt.handle("POST /api/v1/me/devices/revoke-others", s.revokeOtherDevices)
@@ -239,8 +241,13 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	u, err := s.auth.Users.Get(r.Context(), id.UserID)
+	if err != nil {
+		s.usersError(w, "get user", err)
+		return
+	}
 	body := map[string]any{"user": identityUser(id), "device_id": id.DeviceID, "platform": id.Platform,
-		"server_features": ServerFeatures, "settings": settings}
+		"server_features": ServerFeatures, "settings": settings, "has_password": u.HasPassword}
 	if s.relay != nil {
 		// Lets an app paired before the relay was enabled learn it over
 		// its pinned connection (docs/RELAY_DESIGN.md).

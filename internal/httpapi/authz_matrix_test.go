@@ -74,6 +74,8 @@ var matrixClasses = map[string]matrixClass{
 	"GET /api/v1/me":                        classSession,
 	"PATCH /api/v1/me/settings":             classSession,
 	"POST /api/v1/me/password":              classSession,
+	"GET /api/v1/me/delete":                 classSession,
+	"POST /api/v1/me/delete":                classSession,
 	"GET /api/v1/me/devices":                classSession,
 	"GET /api/v1/me/sign-ins":               classSession,
 	"POST /api/v1/me/sign-ins":              classSession,

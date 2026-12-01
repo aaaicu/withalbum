@@ -76,6 +76,9 @@ type User struct {
 	// PasswordLocked: the stored password is a locked marker, so the account
 	// cannot log in (the bootstrap administrator before ClaimBootstrap).
 	PasswordLocked bool
+	// HasPassword: false for an account made by signing up with Google or
+	// Apple (nobody knows its password, migration 0021).
+	HasPassword bool
 }
 
 // Actor is who makes a change, for the audit log.
@@ -151,14 +154,14 @@ func newID() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-const userColumns = "user_id, login_name, display_name, server_role, can_create_albums, status, created_at, substr(password_hash, 1, 1) = '" + password.LockedPrefix + "'"
+const userColumns = "user_id, login_name, display_name, server_role, can_create_albums, status, created_at, substr(password_hash, 1, 1) = '" + password.LockedPrefix + "', has_password"
 
 type rowScanner interface{ Scan(...any) error }
 
 func scanUser(r rowScanner) (User, error) {
 	var u User
 	var canCreate int
-	err := r.Scan(&u.ID, &u.LoginName, &u.DisplayName, &u.Role, &canCreate, &u.Status, &u.CreatedAt, &u.PasswordLocked)
+	err := r.Scan(&u.ID, &u.LoginName, &u.DisplayName, &u.Role, &canCreate, &u.Status, &u.CreatedAt, &u.PasswordLocked, &u.HasPassword)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -172,7 +175,7 @@ type querier interface {
 }
 
 func getUser(ctx context.Context, q querier, id string) (User, error) {
-	return scanUser(q.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE user_id = ?", id))
+	return scanUser(q.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE user_id = ? AND deleted_at IS NULL", id))
 }
 
 // Get returns the account with user_id id.
@@ -180,7 +183,7 @@ func (s *Store) Get(ctx context.Context, id string) (User, error) { return getUs
 
 // GetByLogin returns the account with this login name (case-insensitive).
 func (s *Store) GetByLogin(ctx context.Context, login string) (User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE login_name = ?", login))
+	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE login_name = ? AND deleted_at IS NULL", login))
 }
 
 // bootstrapState reads account_bootstrap: the user_id (or "" when there is
@@ -443,7 +446,7 @@ func (s *Store) setPassword(ctx context.Context, id, hash, keepSessionID, action
 		return ErrInvalidHash
 	}
 	return s.change(ctx, id, func(tx *sql.Tx, u User) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE users SET password_hash = ? WHERE user_id = ?", hash, id); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE users SET password_hash = ?, has_password = 1 WHERE user_id = ?", hash, id); err != nil {
 			return err
 		}
 		n, err := session.RevokeUserTx(ctx, tx, id, keepSessionID, reason)
@@ -500,9 +503,9 @@ func (s *Store) SetCanCreateAlbums(ctx context.Context, id string, allowed bool,
 	return s.SetPermissions(ctx, id, Permissions{CanCreateAlbums: &allowed}, actor)
 }
 
-// List returns every account, ordered by login name.
+// List returns every account that is not deleted, ordered by login name.
 func (s *Store) List(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT "+userColumns+" FROM users ORDER BY login_name COLLATE NOCASE, user_id")
+	rows, err := s.db.QueryContext(ctx, "SELECT "+userColumns+" FROM users WHERE deleted_at IS NULL ORDER BY login_name COLLATE NOCASE, user_id")
 	if err != nil {
 		return nil, err
 	}
