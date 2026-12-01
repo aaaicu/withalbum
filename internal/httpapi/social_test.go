@@ -264,7 +264,7 @@ func TestComments(t *testing.T) {
 	e := newACLEnv(t)
 	a := e.assetPath(e.photo)
 	c := e.comment(t, "viewer", "  예쁘다\r\n정말  ")
-	wantKeys(t, "comment", c, "id", "folder_id", "asset_id", "author", "body", "segments", "created_at", "edited_at", "is_mine", "can_edit", "can_delete")
+	wantKeys(t, "comment", c, "id", "folder_id", "asset_id", "author", "body", "segments", "created_at", "edited_at", "is_mine", "can_edit", "can_delete", "parent_id", "deleted", "like_count", "liked_by_me")
 	if c["body"] != "예쁘다\n정말" || c["edited_at"] != nil || c["is_mine"] != true || c["can_edit"] != true || c["can_delete"] != true {
 		t.Fatalf("comment %v", c)
 	}
@@ -588,7 +588,7 @@ func TestActivity(t *testing.T) {
 	var got []string
 	for _, it := range m["items"].([]any) {
 		im := it.(map[string]any)
-		wantKeys(t, "item", im, "id", "type", "folder_id", "folder_name", "asset_id", "actor", "created_at", "comment")
+		wantKeys(t, "item", im, "id", "type", "folder_id", "folder_name", "asset_id", "actor", "created_at", "comment", "reply_to_me")
 		got = append(got, im["type"].(string)+":"+im["actor"].(map[string]any)["display_name"].(string))
 		if im["folder_name"] != "family" {
 			t.Fatalf("item %v", im)
@@ -622,8 +622,13 @@ func TestActivity(t *testing.T) {
 	}
 	// The contributor: a mention on its photo by the viewer is a comment on
 	// its upload... and a mention of the owner, not of it.
-	if items := act("contributor", "")["items"].([]any); len(items) != 1 || items[0].(map[string]any)["type"] != "comment" {
-		t.Fatalf("contributor activity %v", items)
+	// ... and the later comments on the owner's photo it commented on (M74).
+	var kinds []string
+	for _, it := range act("contributor", "")["items"].([]any) {
+		kinds = append(kinds, it.(map[string]any)["type"].(string))
+	}
+	if strings.Join(kinds, ",") != "thread,comment,thread" {
+		t.Fatalf("contributor activity %v", kinds)
 	}
 	for _, login := range []string{"uploader", "outsider", "root"} {
 		if n := len(act(login, "")["items"].([]any)); n != 0 {

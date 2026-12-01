@@ -40,7 +40,7 @@ var (
 type SocialSummary struct {
 	LikeCount    int  // likes of current readers
 	LikedByMe    bool // the reader's own like
-	CommentCount int  // every comment of the asset in this folder
+	CommentCount int  // every comment of the asset in this folder (replies too, not deleted places)
 }
 
 // Like is one current reader's like.
@@ -76,15 +76,27 @@ type Comment struct {
 	Mentions  []Mention
 	CreatedAt string
 	EditedAt  string // "" if never edited
+	// ParentID is the top-level comment this one replies to, "" if it is
+	// a top-level comment itself.
+	ParentID string
+	// Deleted: only the place of a deleted comment that still has replies
+	// (no text, mentions, likes or author).
+	Deleted bool
+	// Likers are the accounts that like the comment and can read the
+	// folder now.
+	Likers []string
 }
 
-// SocialCursor is a position in a list ordered by (At, ID).
+// SocialCursor is a position in a list ordered by (At, ID); in a thread At
+// holds the position of its top-level comment too (threadCursor).
 type SocialCursor struct {
 	At string
 	ID string
 }
 
-// CommentPage is one page of a thread, oldest first.
+// CommentPage is one page of an asset's comments: the threads by their
+// top-level comment, oldest first, each followed by its replies, oldest
+// first.
 type CommentPage struct {
 	Comments []Comment // never nil
 	HasMore  bool
@@ -96,6 +108,10 @@ const (
 	ActivityMention = "mention" // a comment mentioning the reader
 	ActivityComment = "comment" // a comment on the reader's upload
 	ActivityLike    = "like"    // a like on the reader's upload
+	// Not known to apps older than M74, which skip them.
+	ActivityReply       = "reply"        // a reply to the reader's comment on somebody else's upload
+	ActivityThread      = "thread"       // a comment on a photo the reader commented on before
+	ActivityCommentLike = "comment_like" // a like of the reader's comment
 )
 
 // Activity is one item of a reader's activity.
@@ -109,7 +125,9 @@ type Activity struct {
 	// ActorName: as Comment.AuthorName (always set for likes).
 	ActorName string
 	At        string
-	Comment   *Comment // ActivityMention and ActivityComment
+	Comment   *Comment // every kind but ActivityLike
+	// ReplyToMe: Comment replies to the reader's comment (any kind).
+	ReplyToMe bool
 }
 
 // ActivityPage is one page of activity, newest first.
@@ -126,6 +144,10 @@ type CommentChange struct {
 	CommentID string   // edit, delete
 	Body      string   // create, edit: validated source text
 	Mentions  []string // create, edit: the accounts of the body's tokens
+	// ParentID is the comment replied to (create; "" for none), in the
+	// same thread or the same asset of the same folder, else
+	// ErrCommentNotFound.
+	ParentID string
 	// Key is the author's Idempotency-Key (create; "" for none). A key
 	// already used by the author on the same asset of the same folder
 	// returns that comment (replayed) if it still exists; on another asset
@@ -163,10 +185,18 @@ type Social interface {
 	// same. ErrCommentNotFound.
 	EditComment(ctx context.Context, c CommentChange) (Comment, error)
 	// DeleteComment deletes c.CommentID and its mentions
-	// (EventCommentRemoved). ErrCommentNotFound.
+	// (EventCommentRemoved); with replies its empty place stays until the
+	// last of them is deleted. ErrCommentNotFound.
 	DeleteComment(ctx context.Context, c CommentChange) error
+	// SetCommentLike adds or removes c.ActorID's like of c.CommentID and
+	// returns the comment afterwards (EventCommentUpdated when it changed).
+	// ErrCommentNotFound.
+	SetCommentLike(ctx context.Context, c CommentChange, liked bool) (cm Comment, changed bool, err error)
+	// ListCommentLikes lists the current readers' likes of the comment,
+	// oldest first. ErrAssetNotFound, ErrCommentNotFound.
+	ListCommentLikes(ctx context.Context, folderID, assetID, commentID string, view View) ([]Like, error)
 	// ListComments returns up to limit comments of the asset (visible with
-	// view) after the cursor, oldest first. ErrAssetNotFound,
+	// view) after the cursor, in thread order (CommentPage). ErrAssetNotFound,
 	// ErrInvalidLimit.
 	ListComments(ctx context.Context, folderID, assetID string, view View, after SocialCursor, limit int) (CommentPage, error)
 	// Mentionable lists the folder's current readers whose accounts can
@@ -174,7 +204,9 @@ type Social interface {
 	Mentionable(ctx context.Context, folderID string) ([]Member, error)
 	// ListActivity returns, newest first and before the cursor (zero: from
 	// the newest), the comments mentioning userID, the comments and likes
-	// of others on assets userID uploaded, in the folders userID can read
+	// of others on assets userID uploaded, others' replies to and likes of
+	// userID's comments and their later comments on photos userID commented
+	// on, in the folders userID can read
 	// now (not archived or deleted) and on assets still in them that userID
 	// may see (hidden ones only where userID may see hidden assets). A comment that both
 	// mentions userID and is on its upload is one ActivityMention.
