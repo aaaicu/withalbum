@@ -732,6 +732,8 @@ paths:
                       "account_deletion": GET|POST /me/delete and
                       has_password. "content_reports": reports of photos
                       and comments, and leaving an album.
+                      "favorites": one's own favorites. "comment_threads":
+                      replies to and likes of comments.
                       Absent on older servers; clients must ignore unknown
                       values.
                   relay:
@@ -3262,7 +3264,9 @@ paths:
       tags: [Social]
       summary: Delete a comment (its author, or the album owner)
       description: >-
-        The comment and its mentions are deleted (no tombstone);
+        The comment and its mentions are deleted. A comment with replies
+        leaves an empty place (deleted: true, no text, author or likes) until
+        its last reply is deleted;
         comment_removed is appended and comment.delete audited (with the
         author's id, not the text). Cookie sessions need X-CSRF-Token.
       parameters:
@@ -3277,6 +3281,176 @@ paths:
         '429': {description: 'rate_limited (Retry-After: seconds)'}
         '503': {description: 'storage_unavailable, storage_io_error, busy'}
         '507': {description: insufficient_storage}
+  /api/v1/folders/{folder_id}/assets/{asset_id}/comments/{comment_id}/likes:
+    parameters:
+      - $ref: '#/components/parameters/FolderID'
+      - $ref: '#/components/parameters/AssetID'
+      - $ref: '#/components/parameters/CommentID'
+    get:
+      tags: [Social]
+      summary: Current readers who like a comment ("comment_threads", M74)
+      responses:
+        '200':
+          description: Oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [folder_id, asset_id, comment_id, like_count, liked_by_me, likes]
+                properties:
+                  folder_id: {type: string}
+                  asset_id: {type: string}
+                  comment_id: {type: string}
+                  like_count: {type: integer}
+                  liked_by_me: {type: boolean}
+                  likes:
+                    type: array
+                    items:
+                      type: object
+                      required: [user_id, display_name, liked_at]
+                      properties:
+                        user_id: {type: string}
+                        display_name: {type: string}
+                        liked_at: {type: string}
+        '401': {description: unauthorized}
+        '403': {description: forbidden (UPLOADER)}
+        '404': {description: 'folder_not_found, asset_not_found, comment_not_found'}
+        '503': {description: storage_unavailable}
+  /api/v1/folders/{folder_id}/assets/{asset_id}/comments/{comment_id}/likes/me:
+    parameters:
+      - $ref: '#/components/parameters/FolderID'
+      - $ref: '#/components/parameters/AssetID'
+      - $ref: '#/components/parameters/CommentID'
+    put:
+      tags: [Social]
+      summary: Like a comment (idempotent; comment_updated when it changed; "comment_threads", M74)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [folder_id, asset_id, comment_id, like_count, liked_by_me, changed]
+                properties:
+                  folder_id: {type: string}
+                  asset_id: {type: string}
+                  comment_id: {type: string}
+                  like_count: {type: integer}
+                  liked_by_me: {type: boolean}
+                  changed: {type: boolean}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (UPLOADER) or csrf_failed'}
+        '404': {description: 'folder_not_found, asset_not_found, comment_not_found'}
+        '429': {description: 'rate_limited (Retry-After: seconds)'}
+        '503': {description: 'storage_unavailable, storage_io_error, busy'}
+        '507': {description: insufficient_storage}
+    delete:
+      tags: [Social]
+      summary: Take back a like of a comment (idempotent; "comment_threads", M74)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [folder_id, asset_id, comment_id, like_count, liked_by_me, changed]
+                properties:
+                  folder_id: {type: string}
+                  asset_id: {type: string}
+                  comment_id: {type: string}
+                  like_count: {type: integer}
+                  liked_by_me: {type: boolean}
+                  changed: {type: boolean}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (UPLOADER) or csrf_failed'}
+        '404': {description: 'folder_not_found, asset_not_found, comment_not_found'}
+        '429': {description: 'rate_limited (Retry-After: seconds)'}
+        '503': {description: 'storage_unavailable, storage_io_error, busy'}
+        '507': {description: insufficient_storage}
+  /api/v1/folders/{folder_id}/assets/{asset_id}/favorite:
+    parameters:
+      - $ref: '#/components/parameters/FolderID'
+      - $ref: '#/components/parameters/AssetID'
+    put:
+      tags: [Social]
+      summary: Add a photo to one's own favorites (idempotent, nobody else sees it; "favorites", M73)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [folder_id, asset_id, favorite, favorited_at, changed]
+                properties:
+                  folder_id: {type: string}
+                  asset_id: {type: string}
+                  favorite: {type: boolean}
+                  favorited_at: {type: [string, 'null']}
+                  changed: {type: boolean}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (UPLOADER) or csrf_failed'}
+        '404': {description: 'folder_not_found, asset_not_found'}
+        '429': {description: 'rate_limited (Retry-After: seconds)'}
+        '503': {description: 'storage_unavailable, storage_io_error, busy'}
+        '507': {description: insufficient_storage}
+    delete:
+      tags: [Social]
+      summary: Take a photo out of one's own favorites (idempotent; "favorites", M73)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [folder_id, asset_id, favorite, favorited_at, changed]
+                properties:
+                  folder_id: {type: string}
+                  asset_id: {type: string}
+                  favorite: {type: boolean}
+                  favorited_at: {type: [string, 'null']}
+                  changed: {type: boolean}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (UPLOADER) or csrf_failed'}
+        '404': {description: 'folder_not_found, asset_not_found'}
+        '429': {description: 'rate_limited (Retry-After: seconds)'}
+        '503': {description: 'storage_unavailable, storage_io_error, busy'}
+        '507': {description: insufficient_storage}
+  /api/v1/me/favorites:
+    get:
+      tags: [Social]
+      summary: One's own favorites, the latest added first ("favorites", M73)
+      description: >-
+        Only photos the caller can see now. Nothing else lists or counts
+        favorites; they write no event, activity or audit row.
+      parameters:
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 50}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor, has_more]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [folder_id, asset_id, favorited_at]
+                      properties:
+                        folder_id: {type: string}
+                        asset_id: {type: string}
+                        favorited_at: {type: string}
+                  next_cursor: {type: string}
+                  has_more: {type: boolean}
+        '400': {description: 'invalid_cursor, invalid_limit'}
+        '401': {description: unauthorized}
   /api/v1/folders/{folder_id}/reports:
     parameters:
       - $ref: '#/components/parameters/FolderID'
@@ -3900,6 +4074,12 @@ components:
           type: string
           example: '<@0123456789abcdef0123456789abcdef> 여기 어디야?'
           description: Plain text; mentions are "<@user_id>" tokens
+        parent_id:
+          type: string
+          description: >-
+            POST only: the comment replied to ("comment_threads"). A reply to
+            a reply joins the same thread. 404 comment_not_found when it is
+            not on this asset or was deleted.
         mentions:
           type: array
           maxItems: 20
@@ -3907,7 +4087,7 @@ components:
           items: {type: string, pattern: '^[0-9a-f]{32}$'}
     Comment:
       type: object
-      required: [id, folder_id, asset_id, author, body, segments, created_at, edited_at, is_mine, can_edit, can_delete]
+      required: [id, folder_id, asset_id, author, body, segments, created_at, edited_at, is_mine, can_edit, can_delete, parent_id, deleted, like_count, liked_by_me]
       properties:
         id: {type: string, pattern: '^[0-9a-f]{32}$'}
         folder_id: {type: string}
@@ -3943,6 +4123,10 @@ components:
         is_mine: {type: boolean}
         can_edit: {type: boolean, description: 'the author'}
         can_delete: {type: boolean, description: 'the author or the album owner'}
+        parent_id: {type: [string, 'null'], description: 'the top-level comment this one replies to ("comment_threads")'}
+        deleted: {type: boolean, description: 'only the place of a deleted comment that has replies'}
+        like_count: {type: integer, description: likes of people who can read the folder now}
+        liked_by_me: {type: boolean}
     Person:
       type: object
       required: [user_id, display_name]
@@ -3954,7 +4138,16 @@ components:
       required: [id, type, folder_id, folder_name, asset_id, actor, created_at, comment]
       properties:
         id: {type: string, description: opaque and unique; use it to remember what was seen}
-        type: {type: string, enum: [mention, comment, like]}
+        type:
+          type: string
+          enum: [mention, comment, like, reply, thread, comment_like]
+          description: >-
+            mention: a comment mentions the caller; comment, like: on the
+            caller's photo; reply: to the caller's comment on somebody else's
+            photo; thread: a later comment on a photo the caller commented
+            on; comment_like: a like of the caller's comment. Ignore unknown
+            types.
+        reply_to_me: {type: boolean, description: 'the comment replies to a comment of the caller (any type)'}
         folder_id: {type: string}
         folder_name: {type: string}
         asset_id: {type: string, description: 'open GET /folders/{folder_id} and the asset to show it'}
@@ -3968,7 +4161,7 @@ components:
           oneOf:
             - {$ref: '#/components/schemas/Comment'}
             - {type: 'null'}
-          description: mention and comment items (null for likes, or if it was deleted while the page was read)
+          description: every type but like (null for likes, or if it was deleted while the page was read)
     User:
       type: object
       required: [user_id, login_name, display_name, server_role, can_create_albums]
