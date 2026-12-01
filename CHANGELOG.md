@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.9] — 2026-12-02 (prerelease)
+
+관리자 이메일 로그인과 비밀번호 초기화. 자세한 내용은 `docs/releases/v0.1.0-alpha.9.md`.
+
 ### Added (administrator e-mail and password reset, M77)
 - Administrators sign in with an e-mail address they confirm with a mailed 6-digit code (`POST /admin/me/email`, `/confirm`). Until then the old login name keeps working. The setup screen asks for an e-mail address.
 - "Forgot password" on the dashboard mails a temporary password (30 minutes, local network only). Signing in with it ends the old password and every session, and the server refuses everything but setting a new password (`password_change_required`). Asking alone changes nothing.
