@@ -190,6 +190,33 @@ func TestDashboardPasswordRules(t *testing.T) {
 	}
 }
 
+// TestDashboardMailSetup (M78): the first-run mail page exists for
+// administrators, and no page asks for the SMTP password (only the mailer
+// container reads it).
+func TestDashboardMailSetup(t *testing.T) {
+	e := newACLEnv(t)
+	page := string(do(t, e.Raw, "GET", "/", nil, nil).Body)
+	for _, want := range []string{`id="tab-mail"`, `href="#mail"`, `'server', 'mail'];`, `id="mailEnv"`, `WITHALBUM_SMTP_HOST=smtp.gmail.com`, `/api/v1/admin/server/mail`, `id="mailLater"`, `admin reset-password`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("dashboard lacks %q", want)
+		}
+	}
+	setup, err := os.ReadFile("web/setup.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(setup), "메일 연결") {
+		t.Error("setup page does not point to the mail setup")
+	}
+	for _, p := range []string{page, string(setup)} {
+		for _, bad := range []string{`smtp_password`, `id="smtpPassword"`, `"password_file"`} {
+			if strings.Contains(p, bad) {
+				t.Errorf("a page asks for the SMTP password (%q)", bad)
+			}
+		}
+	}
+}
+
 // TestAdminServerStorageUnavailable: with the volume marker gone, the
 // storage state the dashboard shows as "storage stopped" (D-03) comes from
 // the existing APIs, without the path or the volume identifier.
