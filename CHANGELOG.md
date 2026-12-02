@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.10] — 2026-12-03 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.10.md](docs/releases/v0.1.0-alpha.10.md)
+
 ### Added (mail setup on first run, M78)
 - Dashboard "메일 연결" page (`#mail`, administrators): mail connection state with the reason of the last failed send, Gmail app-password steps, the three `.env` lines with the administrator's e-mail filled in (copy button), the 6-digit e-mail confirmation (moved here from "기기 · 내 계정"), and the console recovery command. It opens once after sign-in until the e-mail is confirmed, unless "나중에 하기" was chosen in that browser; until then a notice stays on every page and the menu item shows a dot.
 - The setup page's last step and the Docker install steps (`docs/DOCKER.md`) now include the mail settings. The app password is still never entered in a web page: only the `mailer` container reads it.
