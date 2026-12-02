@@ -91,24 +91,39 @@ hostname -I                 # Linux
 cp docker.env.example .env
 ```
 
-`.env`를 열어 고칩니다(비밀번호·키는 들어가지 않습니다):
+`.env`를 열어 고칩니다:
 
 ```sh
 WITHALBUM_DATA=/Volumes/PhotoDisk/WithAlbum     # 1에서 만든 폴더
 WITHALBUM_LAN_URL=https://192.168.0.10:8787     # 이 컴퓨터의 집 주소:포트
+
+# 비밀번호 초기화 메일 (권장, 처음부터 넣어 두세요)
+WITHALBUM_SMTP_HOST=smtp.gmail.com
+WITHALBUM_SMTP_USER=you@gmail.com               # 관리자 본인 Gmail이면 충분합니다
+WITHALBUM_SMTP_PASSWORD=<앱 비밀번호 16자리>      # Google 계정 → 보안 → 앱 비밀번호 (2단계 인증 필요)
 ```
+
+```sh
+chmod 600 .env    # 앱 비밀번호가 들어 있으므로 나만 읽게. 이 파일은 커밋하지 않습니다.
+```
+
+메일 세 줄은 나중에 넣어도 됩니다. 그 전까지는 비밀번호를 잊으면 서버 콘솔에서만 되찾을 수 있습니다
+(대시보드 "메일 연결" 화면이 같은 안내를 보여 줍니다). 앱 비밀번호는 `mailer` 컨테이너만 읽고, 사진 서버에는
+들어가지 않습니다. 자세한 내용은 [ADMIN_EMAIL.md](ADMIN_EMAIL.md).
 
 ## 3. 처음 한 번 — 저장소 등록 · 관리자 만들기 · 시작
 
 ```sh
 docker compose build
 docker compose run --rm withalbum -init-storage                  # 폴더를 사진 보관소로 등록 (볼륨 ID가 출력됨)
-docker compose run --rm withalbum admin init -login <관리자이름>   # 관리자 비밀번호를 물어봄
+docker compose run --rm withalbum admin init -login <관리자 이메일>  # 관리자 비밀번호를 물어봄 (10자 이상, 특수문자 포함)
 docker compose up -d
 docker compose logs -f withalbum                                 # "listening" 줄과 TLS 지문 확인, Ctrl+C로 빠져나옴
 ```
 
 - 컨테이너에서는 Mac의 **설치 화면(브라우저)을 쓸 수 없습니다.** 위 두 명령이 설치 화면 대신입니다.
+- 관리 화면에 처음 로그인하면 **메일 연결** 화면이 열립니다. 메일이 연결됐는지 보여 주고, 관리자 이메일로 6자리
+  번호를 보내 확인까지 마칩니다. 확인해야 "비밀번호를 잊었어요"로 임시 비밀번호를 받을 수 있습니다.
 - 관리 화면: 같은 와이파이의 컴퓨터 브라우저에서 `https://192.168.0.10:8787/` (자체 서명 인증서라 경고가
   나옵니다 — 주소창의 지문이 아래 `tls` 명령의 지문과 같은지 확인한 뒤 진행).
 - 휴대폰 연결 QR·지문:
