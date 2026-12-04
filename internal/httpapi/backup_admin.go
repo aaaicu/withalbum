@@ -107,7 +107,6 @@ type backupJobs struct {
 	running  *backupRun
 	progress string
 	base     context.Context // RunBackups' context; Background before it
-	done     chan struct{}   // closed when the running job ends (tests)
 }
 
 func newBackupJobs(vol *storage.Volume, db *sql.DB, version string) *backupJobs {
@@ -225,11 +224,8 @@ func (j *backupJobs) start(kind, trigger, snapshot string) (*backupRun, error) {
 			log.Printf("backup settings: cannot save: %v", err)
 		}
 	}
-	done := make(chan struct{})
-	j.done = done
 	ctx := j.base
 	go func() {
-		defer close(done)
 		res := *run
 		w := progressLine{j: j}
 		var err error
@@ -274,16 +270,6 @@ func (j *backupJobs) start(kind, trigger, snapshot string) (*backupRun, error) {
 	}()
 	r := *run
 	return &r, nil
-}
-
-// wait blocks until the running job (if any) ends. Tests only.
-func (j *backupJobs) wait() {
-	j.mu.Lock()
-	d := j.done
-	j.mu.Unlock()
-	if d != nil {
-		<-d
-	}
 }
 
 // progressLine keeps the last progress line of the running job.
