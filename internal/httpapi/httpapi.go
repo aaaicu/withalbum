@@ -9,6 +9,7 @@
 package httpapi
 
 import (
+	"database/sql"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -141,6 +142,7 @@ type Server struct {
 	playbackNow      func() time.Time
 	playbackLimit    func(durMS int64) time.Duration
 	playbackGap      time.Duration // pause between two conversions
+	backups          *backupJobs   // dashboard backups (M89)
 }
 
 // New returns a Server for cfg.
@@ -151,6 +153,11 @@ func New(cfg Config) *Server {
 		captureKick: make(chan struct{}, 1), playbackKick: make(chan struct{}, 1), social: cfg.Social, albums: cfg.Albums, socialLimit: newSocialLimiter(),
 		invites: cfg.Invites, linkLimit: newLinkLimiter()}
 	s.playbackDefaults()
+	var authDB *sql.DB
+	if cfg.Auth != nil {
+		authDB = cfg.Auth.db
+	}
+	s.backups = newBackupJobs(cfg.Volume, authDB, cfg.Version)
 	if s.members == nil {
 		s.members, _ = cfg.Meta.(meta.Memberships)
 	}

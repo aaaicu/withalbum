@@ -121,9 +121,23 @@ WITHALBUM_ROOT=/Volumes/NewSSD/WithAlbum ./withalbum-server restore -from /Volum
 | `restore` | `.system/withalbum.lock` + 루트 `.withalbum-restore.lock` | **불가** |
 | `admin ...`, `migrate-legacy -apply` | `.system/withalbum.lock` | 불가 |
 
+## 관리 화면에서 백업 (M89)
+
+관리 화면 → **백업·복구**에서 같은 백업을 실행하고 자동 일정을 정합니다. 서버가 실행 중이어야 하고, 결과는 `.system/backup.json`(0600)에 남습니다.
+
+- **백업 폴더 지정은 이 Mac에서만**: 서버 컴퓨터에서 `http://127.0.0.1:…`로 연 관리 화면(주 리스너, 루프백 주소)만 폴더를 정하거나 바꿀 수 있습니다. LAN에서 연 관리 화면은 "지금 백업"과 결과·일정 확인만 되고, 경로와 백업 목록은 보이지 않습니다. 중계·Funnel로는 관리 화면 자체가 열리지 않습니다.
+- 폴더는 미리 만들어 둡니다(서버는 만들지 않음 — 디스크가 빠졌을 때 엉뚱한 곳에 쓰지 않도록). 아직 백업 대상이 아니면 화면이 한 번 묻고 `backup -init`과 같이 등록합니다(권한 0700). 저장소 루트와 겹치는 폴더는 거부합니다.
+- **지금 백업**: 백그라운드에서 실행, 진행 줄과 결과(원본 수·새로 복사한 양·같은 디스크 경고·라이브러리 손상 경고·정리한 스냅샷 수)를 보여 줍니다. 한 번에 하나만(백업·검증).
+- **자동 백업**: 끔 / 매일 / 매주(요일), 시각(이 Mac의 현지 시각), 남길 스냅샷 수(`-keep`). 서버가 1분마다 확인하고, Mac이 잠자고 있었거나 서버가 꺼져 있던 시각은 다음 확인 때 한 번 실행합니다(그 시각 이후 이미 백업했으면 건너뜀). 저장소 디스크가 빠져 있으면 다음 시각에 다시 시도합니다.
+- **백업 목록·검증**: 이 Mac에서는 최근 30개 스냅샷과 "검증"(= `restore -from … -check`, 모든 원본 SHA-256 재계산, 아무것도 바꾸지 않음), "복원 명령"(그 스냅샷 경로가 들어간 콘솔 명령)을 보여 줍니다.
+- **복원은 계속 콘솔 명령**입니다. 서버가 쓰는 DB를 통째로 바꾸므로 서버를 멈춰야 합니다.
+- 감사 기록: `server.backup_settings`, `server.backup_run`, `server.backup_check`. 자세한 실패 이유는 서버 로그에 남고, 화면에는 코드(`target_missing`, `backup_damaged` 등)만 갑니다.
+- launchd 예약(아래)과 함께 써도 됩니다. 같은 대상에 동시에 쓰면 나중 것이 `target_busy`로 실패하고 아무것도 바꾸지 않습니다.
+- API: `GET /api/v1/admin/backup`, `PUT /api/v1/admin/backup/settings`, `POST /api/v1/admin/backup/run`, `POST /api/v1/admin/backup/check`(docs/API_v2.yaml).
+
 ## 정기 실행 (macOS launchd)
 
-서버 자체에는 스케줄러가 없고, launchd가 정해진 시각에 `backup` 명령을 실행합니다. `scripts/install-backup-macos.sh`가 사용자 LaunchAgent를 만듭니다(plist는 `plutil`로 생성해 경로의 특수문자도 안전).
+서버를 띄우지 않은 채로도 백업하려면 launchd가 정해진 시각에 `backup` 명령을 실행하게 합니다(서버가 실행 중이면 위의 관리 화면 자동 백업이 더 간단합니다). `scripts/install-backup-macos.sh`가 사용자 LaunchAgent를 만듭니다(plist는 `plutil`로 생성해 경로의 특수문자도 안전).
 
 ```bash
 # 백업 대상은 한 번 등록해 둔다
@@ -154,5 +168,5 @@ bash scripts/install-backup-macos.sh --keep 14 --at 03:00 --verify-weekly "$PWD/
 
 - 실제 외장 디스크 분리·전원 차단 중 백업/복원은 실기기에서 검증하지 않았습니다(테스트는 단계별 장애 주입으로 재현).
 - 백업 대상의 원본 정리(가비지 컬렉션), 원격/클라우드 백업, 점진(분할) scrub과 마지막 검사 시각 기록은 없습니다. 보존 개수(`-keep`)는 스냅샷만 정리합니다.
-- 예약 실행은 launchd/systemd에 맡깁니다(서버 내장 스케줄러·메뉴 막대 앱 설정 화면 없음). `install-backup-macos.sh`는 이 Mac에서 `--print`·`plutil -lint`까지 확인했고, 실제 launchd 등록 후 정해진 시각 실행은 실기기 점검 항목입니다.
+- 관리 화면 자동 백업은 서버가 실행 중일 때만 돕니다. 서버 없이 예약하려면 launchd/systemd(메뉴 막대 앱 설정 화면 없음). `install-backup-macos.sh`는 이 Mac에서 `--print`·`plutil -lint`까지 확인했고, 실제 launchd 등록 후 정해진 시각 실행은 실기기 점검 항목입니다.
 - 백업 대상이 exFAT이면 파일 모드(0600/0400)가 적용되지 않습니다.
