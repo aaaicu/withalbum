@@ -104,3 +104,19 @@ func TestDashboardOTP(t *testing.T) {
 		}
 	}
 }
+
+// TestDashboardPhoneWidth: the rules that keep the page within a phone's
+// width (checked in Chrome at 390px on every tab).
+func TestDashboardPhoneWidth(t *testing.T) {
+	e := newACLEnv(t)
+	page := string(do(t, e.Raw, "GET", "/", nil, nil).Body)
+	for _, want := range []string{
+		".scroll { overflow-x: auto; position: relative; }", // hidden table labels stay inside
+		".card.flush > .rows { margin: 0; }",                // album list in a flush card
+		"#tlsInfo { overflow-wrap: anywhere; }",             // fingerprint
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("dashboard lacks %q", want)
+		}
+	}
+}
