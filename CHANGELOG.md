@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.11] — 2026-12-04 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.11.md](docs/releases/v0.1.0-alpha.11.md)
+
 ### Added (two-step sign-in with an authenticator app, M80)
 - TOTP (RFC 6238; Google Authenticator and the like) for password sign-in, in the dashboard ("기기 · 내 계정") and the API: `GET /api/v1/me/otp`, `POST /api/v1/me/otp/start` (QR code as PNG), `.../confirm` (10 one-time recovery codes), `.../delete`. `POST /api/v1/auth/login` takes `otp` and answers `otp_required` / `otp_invalid`. A code is accepted once; temporary passwords sent by mail need the code too, and a wrong code keeps the old password. Console recovery: `withalbum-server admin disable-otp -login`. Migration 0026. Dependency `rsc.io/qr` (BSD-3-Clause). See docs/TWO_STEP_SIGN_IN.md.
 
