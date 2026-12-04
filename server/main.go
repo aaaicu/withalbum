@@ -562,6 +562,9 @@ func main() {
 		go a.maintain(ctx, maintenanceInterval)
 		go a.api.RunPreviews(ctx)
 		go a.api.RunCaptures(ctx)
+		// Scheduled and dashboard backups (M89). A backup cancelled at
+		// shutdown leaves no snapshot; the next one cleans its partial files.
+		go a.api.RunBackups(ctx)
 		if playbackStarted.CompareAndSwap(false, true) {
 			go func() {
 				defer close(playbackDone)

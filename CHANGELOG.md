@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.13] — 2026-12-05 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.13.md](docs/releases/v0.1.0-alpha.13.md)
+
+### Added (backup from the dashboard, M89)
+- 백업·복구 runs the same backup as `withalbum-server backup -to` in the background, on a daily or weekly schedule (local time, checked every minute while the server runs; a missed slot runs once when the server or Mac wakes up), keeps the newest N snapshots, lists snapshots and verifies one completely (`restore -check`). Restoring stays a console command.
+- Only an administrator on this computer (main listener, loopback address) chooses the backup folder; it must exist, must not overlap the storage root, and is registered like `backup -init` (0700) only after confirming. The LAN dashboard can run a backup and see results but never sees or sets a path. Settings and results in `.system/backup.json`. Routes `GET /api/v1/admin/backup`, `PUT /api/v1/admin/backup/settings`, `POST /api/v1/admin/backup/run`, `POST /api/v1/admin/backup/check`; audit `server.backup_settings`, `server.backup_run`, `server.backup_check`.
+
+### Fixed
+- Dashboard → 사용자 → Google·Apple 로그인 showed the link time of accounts created by Google or Apple sign-up as 0001-01-01 00:00 (stored as RFC 3339, read with another layout).
+
 ## [0.1.0-alpha.12] — 2026-12-04 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.12.md](docs/releases/v0.1.0-alpha.12.md)

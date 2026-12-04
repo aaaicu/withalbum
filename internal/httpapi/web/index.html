@@ -228,6 +228,8 @@
     .alert-actions { display: flex; flex-direction: column; gap: var(--x2); flex: 0 0 auto; }
     .steps { display: flex; flex-direction: column; gap: var(--x3); font-size: 14px; line-height: 19px; }
     .steps li { display: flex; gap: var(--x2_5); }
+    #bkFacts li > .caption:first-child { flex: 0 0 5.5em; }
+    #bkFacts li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
     .num { width: 22px; height: 22px; border-radius: 11px; background: var(--bg-neutral-solid); color: var(--fg-on-neutral-solid); display: grid; place-items: center; flex: none; font-size: 11px; font-weight: 700; }
     .cmd { display: flex; flex-direction: column; gap: var(--x1); }
 
@@ -493,7 +495,7 @@
           </section>
         </div>
         <div class="notices">
-          <div class="notice warn" data-admin="1" hidden><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>백업 · 서버 콘솔에서 실행</strong><span class="caption">이 화면은 백업 여부를 알 수 없어요. 다른 디스크로 <code>withalbum-server backup -to</code>를 정기적으로 실행하세요.</span></div></div>
+          <div class="notice warn" data-admin="1" id="ovBackup" hidden><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>백업</strong><span class="caption" id="ovBackupText">확인 중</span></div></div>
           <div class="notice" data-admin="1" hidden><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg><div><strong>접속 범위</strong><span class="caption" id="ovAccess">확인 중</span></div></div>
           <div class="notice"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg><div><strong>개인 앨범은 보이지 않아요</strong><span class="caption">관리자도 초대받지 않은 앨범의 사진은 볼 수 없어요.</span></div></div>
         </div>
@@ -651,28 +653,47 @@
         </div>
       </div>
 
-      <!-- backup and restore (console commands) -->
+      <!-- backup (dashboard, M89) and restore (console) -->
       <div id="tab-backup" class="pane" data-pane="1" hidden>
-        <div class="page-head"><div><h1 class="t-title" tabindex="-1">백업·복구</h1><p class="note">백업과 복원은 서버 콘솔 명령으로 실행해요. 이 화면에서는 실행하거나 상태를 확인할 수 없어요.</p></div></div>
-        <div class="notice warn"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>원본이 디스크 하나에만 있으면 위험해요</strong><span class="caption">디스크가 고장 나면 되돌릴 수 없어요. 다른 디스크에 정기적으로 백업하세요. 자동 백업 일정은 아직 없어요.</span></div></div>
+        <div class="page-head"><div><h1 class="t-title" tabindex="-1">백업·복구</h1><p class="note">사진 원본과 DB를 다른 디스크에 복사해 둬요. 서버가 실행 중이어도 백업할 수 있어요.</p></div></div>
+        <div class="notice warn" id="bkWarn"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>원본이 디스크 하나에만 있으면 위험해요</strong><span class="caption" id="bkWarnText">디스크가 고장 나면 되돌릴 수 없어요. 다른 디스크를 백업 폴더로 정하고 자동 백업을 켜 두세요.</span></div></div>
         <div class="grid2">
-          <section class="card">
-            <h2 class="t-h2">백업</h2>
-            <p class="note">서버가 실행 중이어도 백업할 수 있어요. DB 스냅샷과 원본 증분 복사, SHA-256 매니페스트를 만듭니다.</p>
-            <ul class="steps">
-              <li class="cmd"><code>withalbum-server backup -init -to &lt;백업 디스크 폴더&gt;</code><span class="caption">처음 한 번: 백업 대상 폴더 등록</span></li>
-              <li class="cmd"><code>withalbum-server backup -to &lt;백업 디스크 폴더&gt;</code><span class="caption">이후 매번: 바뀐 원본만 복사</span></li>
-            </ul>
+          <section class="card" aria-labelledby="bkStatusTitle">
+            <h2 class="t-h2" id="bkStatusTitle">백업 상태</h2>
+            <p class="note" id="bkState" role="status">확인 중</p>
+            <ul class="steps" id="bkFacts"></ul>
+            <div class="copy-row"><button type="button" class="btn btn-solid" id="bkRun" disabled>지금 백업</button></div>
           </section>
-          <section class="card">
-            <h2 class="t-h2">복원</h2>
-            <p class="note">서버를 먼저 중지하세요. 복원하면 모든 기기가 로그아웃되고, 백업 이후에 올린 사진은 기기에서 다시 보내야 해요. 기존 데이터는 지우지 않고 옆에 보존합니다.</p>
-            <ul class="steps">
-              <li class="cmd"><code>withalbum-server restore -from &lt;스냅샷&gt; -check</code><span class="caption">검증만, 아무것도 바꾸지 않음</span></li>
-              <li class="cmd"><code>withalbum-server restore -from &lt;스냅샷&gt;</code><span class="caption">전수 검증 후 원자적으로 교체</span></li>
-            </ul>
+          <section class="card" aria-labelledby="bkSetTitle">
+            <h2 class="t-h2" id="bkSetTitle">백업 폴더와 자동 백업</h2>
+            <p class="note" id="bkLocalNote"></p>
+            <form id="bkForm" class="pw-form" novalidate>
+              <label class="fl"><span>백업 폴더 (다른 디스크)</span><input id="bkTarget" type="text" placeholder="예: /Volumes/백업디스크/WithAlbum-Backup" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+              <p class="note">폴더는 미리 만들어 두세요. 서버는 폴더를 만들지 않아요(디스크가 빠졌을 때 엉뚱한 곳에 쓰지 않도록).</p>
+              <label class="fl"><span>자동 백업</span><select id="bkSchedule"><option value="off">끔</option><option value="daily">매일</option><option value="weekly">매주</option></select></label>
+              <label class="fl" id="bkWeekdayWrap"><span>요일</span><select id="bkWeekday"></select></label>
+              <label class="fl" id="bkHourWrap"><span>시각</span><select id="bkHour"></select></label>
+              <label class="fl"><span>남길 백업 수</span><select id="bkKeep"><option value="0">모두 남김</option><option value="7">최근 7개</option><option value="14">최근 14개</option><option value="30">최근 30개</option><option value="90">최근 90개</option></select></label>
+              <div class="notice" id="bkRegister" hidden><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>이 폴더를 백업 폴더로 등록할까요?</strong><span class="caption">처음 쓰는 폴더예요. 등록하면 표시 파일을 하나 만들고, 이 Mac의 이 계정만 읽을 수 있게 권한을 바꿔요(사진과 비밀번호 해시가 들어가요).</span><span class="copy-row"><button type="button" class="btn btn-solid" id="bkRegisterYes">등록하고 저장</button><button type="button" class="btn btn-weak" id="bkRegisterNo">취소</button></span></div></div>
+              <div class="copy-row"><button class="btn btn-solid" id="bkSave">저장</button></div>
+            </form>
           </section>
         </div>
+        <section class="card" aria-labelledby="bkSnapTitle" id="bkSnapCard" hidden>
+          <h2 class="t-h2" id="bkSnapTitle">백업 목록</h2>
+          <p class="note">백업마다 그 시점의 DB와 원본 전체가 들어 있어요. 원본은 백업끼리 나눠 써서, 매번 바뀐 사진만 복사해요. 검증은 모든 원본의 SHA-256을 다시 계산하고 아무것도 바꾸지 않아요.</p>
+          <p class="note" id="bkCheckState" role="status"></p>
+          <div class="scroll"><table class="utable"><thead><tr><th scope="col">백업 시각</th><th scope="col">이름</th><th scope="col"><span class="sr-only">동작</span></th></tr></thead><tbody id="bkSnaps"></tbody></table></div>
+        </section>
+        <section class="card" aria-labelledby="bkRestoreTitle">
+          <h2 class="t-h2" id="bkRestoreTitle">복원 (서버 콘솔)</h2>
+          <p class="note">복원은 서버가 쓰고 있는 DB를 통째로 바꾸는 일이라, 서버를 먼저 멈추고 터미널에서 해요. 모든 기기가 로그아웃되고, 백업 이후에 올린 사진은 기기에서 다시 보내야 해요. 기존 데이터는 지우지 않고 옆에 보존합니다.</p>
+          <ul class="steps">
+            <li class="cmd"><code id="bkCmdCheck">withalbum-server restore -from &lt;백업 폴더&gt;/snapshots/&lt;이름&gt; -check</code><span class="caption">검증만, 아무것도 바꾸지 않음</span></li>
+            <li class="cmd"><code id="bkCmdRestore">withalbum-server restore -from &lt;백업 폴더&gt;/snapshots/&lt;이름&gt;</code><span class="caption">전수 검증 후 원자적으로 교체</span></li>
+          </ul>
+          <p class="note">백업 목록의 "복원 명령"을 누르면 위 명령에 그 백업의 경로가 들어가요.</p>
+        </section>
       </div>
 
       <!-- server settings -->
@@ -799,6 +820,13 @@
       mail_failed: '메일을 보내지 못했어요. 서버의 메일 설정을 확인해 주세요.', code_invalid: '번호가 맞지 않아요. 다시 확인해 주세요.',
       code_expired: '번호가 만료됐거나 여러 번 틀렸어요. 번호를 다시 받아 주세요.', password_change_required: '새 비밀번호를 먼저 정해 주세요.',
       sign_up_request_not_found: '이미 처리된 가입 요청이에요.',
+      local_only: '백업 폴더는 서버 컴퓨터(이 Mac)에서 연 관리 화면에서만 정할 수 있어요.', target_not_absolute: '폴더 경로는 /로 시작하는 전체 경로로 적어 주세요.',
+      target_missing: '그 폴더가 없어요. 백업 디스크가 연결돼 있는지, 폴더를 만들었는지 확인해 주세요.', target_not_directory: '폴더가 아니에요.',
+      target_overlaps_storage: '사진 보관 폴더 안이나 바깥 폴더는 백업 폴더로 쓸 수 없어요. 다른 디스크를 골라 주세요.', target_unavailable: '그 폴더를 읽을 수 없어요.',
+      target_not_writable: '그 폴더에 쓸 수 없어요. 권한을 확인해 주세요.', target_unset: '먼저 백업 폴더를 정해 주세요.', backup_running: '이미 백업이나 검증이 진행 중이에요.',
+      snapshot_not_found: '그 백업을 찾을 수 없어요.', target_busy: '다른 백업이 그 폴더에 쓰는 중이에요.', source_damaged: '보관 중인 원본 일부가 손상됐거나 없어요. 서버 콘솔에서 verify로 확인해 주세요.',
+      backup_damaged: '백업 사본 일부가 손상됐거나 빠졌어요. 이 백업으로는 복원하지 마세요.', stopped: '서버가 멈추면서 중단됐어요. 다음 백업이 이어서 정리해요.',
+      target_not_registered: '등록되지 않은 백업 폴더예요.', failed: '백업하지 못했어요. 서버 로그를 확인해 주세요.',
       forbidden: '권한이 없습니다.', csrf_failed: '보안 토큰이 맞지 않습니다. 새로고침 후 다시 시도하세요.',
       folder_not_found: '앨범을 찾을 수 없습니다.', user_not_found: '사용자를 찾을 수 없습니다.',
       invitee_not_found: '초대할 수 있는 활성 계정이 아닙니다.', already_member: '이미 멤버입니다.',
@@ -1032,6 +1060,7 @@
       if (name === 'storage') loadStorage(false);
       if (name === 'server') loadServer();
       if (name === 'mail') loadMail();
+      if (name === 'backup') loadBackup();
       $('emailNotice').hidden = name === 'mail';
     }
     function go(name) { if (location.hash === '#' + name) showTab(name, true); else location.hash = name; }
@@ -1088,6 +1117,13 @@
         const t = await api('/api/v1/admin/server/tls');
         $('ovAccess').textContent = t.enabled ? 'TLS 켜짐 · LAN 기기는 지문 확인 후 연결 · 인터넷 공개 안 함' : 'TLS 꺼짐 · 이 컴퓨터(localhost)에서만 접속 · LAN 접속 꺼짐';
       } catch (err) { if (err instanceof ApiError) $('ovAccess').textContent = err.message; }
+      try {
+        const b = await api('/api/v1/admin/backup');
+        const ok = b.last && b.last.ok;
+        $('ovBackup').classList.toggle('warn', !ok || b.schedule === 'off');
+        $('ovBackupText').textContent = (b.last ? (ok ? '마지막 백업 ' + bkWhen(b.last.finished_at) : '마지막 백업 실패 · ' + bkErr(b.last.error)) : '아직 백업한 적이 없어요')
+          + ' · ' + (b.schedule === 'off' ? '자동 백업 꺼짐' : bkPlan(b)) + ' · 백업·복구 탭에서 정해요';
+      } catch (err) { if (err instanceof ApiError) $('ovBackupText').textContent = err.message; }
     }
     function renderInvites(list) {
       $('myInvites').replaceChildren();
@@ -2213,6 +2249,103 @@
         renderMailHow();
       }
     }
+    // ------------------------------------------------------------ backup (M89)
+    const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+    let bkTimer = null;
+    let bkPending = null; // settings waiting for "register this folder?"
+    function bkWhen(s) {
+      const d = new Date(s);
+      if (isNaN(d)) return '-';
+      return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+    const bkErr = code => ERR[code] || '백업하지 못했어요';
+    const bkPlan = b => (b.schedule === 'daily' ? '매일 ' : '매주 ' + WEEKDAYS[b.weekday] + '요일 ') + b.hour + '시 자동 백업';
+    function bkFillSelects() {
+      if ($('bkHour').options.length) return;
+      for (let h = 0; h < 24; h++) $('bkHour').append(el('option', {value: String(h), text: h + '시'}));
+      WEEKDAYS.forEach((w, i) => $('bkWeekday').append(el('option', {value: String(i), text: w + '요일'})));
+    }
+    function bkShowPlanFields() {
+      const sch = $('bkSchedule').value;
+      $('bkHourWrap').hidden = sch === 'off';
+      $('bkWeekdayWrap').hidden = sch !== 'weekly';
+    }
+    async function loadBackup() {
+      clearTimeout(bkTimer);
+      bkFillSelects();
+      let b;
+      try { b = await api('/api/v1/admin/backup'); } catch (err) { if (err instanceof ApiError) $('bkState').textContent = err.message; else fail(err); return; }
+      const facts = [];
+      const fact = (title, text) => facts.push(el('li', {}, el('span', {className: 'caption', text: title}), el('span', {text})));
+      if (b.running) {
+        $('bkState').textContent = (b.running.kind === 'check' ? '백업 검증 중' : '백업 중') + (b.running.progress ? ' · ' + b.running.progress : '') + ' (' + bkWhen(b.running.started_at) + ' 시작)';
+      } else if (!b.configured) {
+        $('bkState').textContent = '아직 백업 폴더를 정하지 않았어요.';
+      } else if (b.last) {
+        $('bkState').textContent = b.last.ok ? '마지막 백업 ' + bkWhen(b.last.finished_at) + ' · 정상' : '마지막 백업 실패 · ' + bkErr(b.last.error);
+      } else {
+        $('bkState').textContent = '아직 백업한 적이 없어요. 지금 백업을 눌러 시작하세요.';
+      }
+      if (b.last && b.last.ok) {
+        fact('원본', b.last.originals + '개 · ' + fmtBytes(b.last.bytes) + ' (이번에 새로 복사 ' + b.last.copied + '개 · ' + fmtBytes(b.last.copied_bytes) + ')');
+        if (b.last.warnings) fact('주의', '보관 중인 원본 ' + b.last.warnings + '개가 손상됐거나 없어요. 서버 콘솔에서 verify로 확인해 주세요.');
+        if (b.last.same_device) fact('주의', '백업 폴더가 사진 보관 디스크와 같은 디스크에 있어요. 디스크 고장에는 소용없으니 다른 디스크를 쓰세요.');
+        if (b.last.pruned) fact('정리', '오래된 백업 ' + b.last.pruned + '개를 지웠어요(원본은 남은 백업이 나눠 씀).');
+      }
+      fact('자동 백업', b.schedule === 'off' ? '꺼짐' : bkPlan(b) + (b.next_run ? ' · 다음 ' + bkWhen(b.next_run) : ''));
+      if (b.local && b.target) fact('백업 폴더', b.target + (b.target_state === 'missing' ? ' (지금 없음 — 디스크 연결을 확인하세요)' : b.target_state === 'not_registered' ? ' (등록 안 됨)' : ''));
+      $('bkFacts').replaceChildren(...facts);
+      $('bkWarn').hidden = !!(b.last && b.last.ok && b.schedule !== 'off' && !b.last.same_device);
+      $('bkRun').disabled = !b.configured || !!b.running;
+      // Settings: only on this Mac.
+      $('bkForm').hidden = !b.local;
+      $('bkLocalNote').textContent = b.local ? '서버가 실행 중이어도 정해진 시각에 백업해요. 서버 컴퓨터가 잠자기 중이면 깨어난 뒤 이어서 해요.'
+        : '백업 폴더와 일정은 서버 컴퓨터(이 Mac)에서 관리 화면을 열어야 바꿀 수 있어요. 여기서는 지금 백업과 결과 확인만 할 수 있어요.';
+      if (b.local && document.activeElement && !$('bkForm').contains(document.activeElement)) {
+        $('bkTarget').value = b.target || '';
+        $('bkSchedule').value = b.schedule; $('bkHour').value = String(b.hour); $('bkWeekday').value = String(b.weekday);
+        $('bkKeep').value = [0, 7, 14, 30, 90].includes(b.keep) ? String(b.keep) : '0';
+        bkShowPlanFields();
+      }
+      // Snapshots (this Mac only: they are paths).
+      const snaps = b.snapshots || [];
+      $('bkSnapCard').hidden = !b.local || !snaps.length;
+      $('bkSnaps').replaceChildren(...snaps.map(sn => el('tr', {},
+        el('td', {text: bkWhen(sn.created_at)}), el('td', {}, el('code', {text: sn.id})),
+        el('td', {}, el('span', {className: 'copy-row'},
+          button('검증', async () => { try { await api('/api/v1/admin/backup/check', json('POST', {snapshot: sn.id})); say('백업 ' + sn.id + ' 검증을 시작했어요.'); loadBackup(); } catch (err) { if (err instanceof ApiError) say(err.message, true); else fail(err); } }),
+          button('복원 명령', () => {
+            $('bkCmdCheck').textContent = 'withalbum-server restore -from ' + sn.path + ' -check';
+            $('bkCmdRestore').textContent = 'withalbum-server restore -from ' + sn.path;
+            $('bkRestoreTitle').scrollIntoView({block: 'start'});
+          }))))));
+      const lc = b.last_check;
+      $('bkCheckState').textContent = !lc ? '' : lc.ok ? '마지막 검증: 백업 ' + lc.snapshot + ' · 원본 ' + lc.originals + '개 모두 SHA-256 일치 (' + bkWhen(lc.finished_at) + ')'
+        : '마지막 검증 실패: 백업 ' + lc.snapshot + ' · ' + bkErr(lc.error);
+      if (b.running && !$('tab-backup').hidden) bkTimer = setTimeout(loadBackup, 2000);
+    }
+    async function bkSave(register) {
+      const body = bkPending || {target: $('bkTarget').value.trim(), schedule: $('bkSchedule').value, hour: Number($('bkHour').value), weekday: Number($('bkWeekday').value), keep: Number($('bkKeep').value)};
+      try {
+        const r = await api('/api/v1/admin/backup/settings', json('PUT', {...body, register: !!register}));
+        bkPending = null;
+        $('bkRegister').hidden = true;
+        say(r.registered ? '백업 폴더를 등록하고 저장했어요.' : '저장했어요.');
+        loadBackup();
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'target_not_registered') { bkPending = body; $('bkRegister').hidden = false; $('bkRegisterYes').focus(); return; }
+        if (err instanceof ApiError) say(err.message, true); else fail(err);
+      }
+    }
+    $('bkSchedule').addEventListener('change', bkShowPlanFields);
+    $('bkForm').addEventListener('submit', e => { e.preventDefault(); bkPending = null; bkSave(false); });
+    $('bkRegisterYes').addEventListener('click', () => bkSave(true));
+    $('bkRegisterNo').addEventListener('click', () => { bkPending = null; $('bkRegister').hidden = true; });
+    $('bkRun').addEventListener('click', async () => {
+      try { await api('/api/v1/admin/backup/run', json('POST', {})); say('백업을 시작했어요. 이 화면을 닫아도 서버에서 계속돼요.'); loadBackup(); }
+      catch (err) { if (err instanceof ApiError) say(err.message, true); else fail(err); }
+    });
+
     async function loadMail() {
       $('mailEnv').textContent = mailEnvText();
       $('mailLaterRow').hidden = !!(me && me.email_verified);

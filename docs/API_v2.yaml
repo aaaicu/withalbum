@@ -1675,6 +1675,144 @@ paths:
         '409': {description: mail_not_configurable}
         '415': {description: json_required}
         '429': {description: rate_limited}
+  /api/v1/admin/backup:
+    get:
+      tags: [Server Admin]
+      summary: Dashboard backup state, schedule, last results (SERVER_ADMIN only)
+      description: >-
+        The same backup as "withalbum-server backup -to DIR" (M89), started
+        from the dashboard or on a schedule while the server runs. target,
+        target_state and snapshots (paths) are present only for an
+        administrator on this computer (local true: the main listener from a
+        loopback address). Restoring stays a console command (the server must
+        stop).
+      responses:
+        '200':
+          description: Backup state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [local, configured, schedule, hour, weekday, keep, running, last, last_check, next_run]
+                properties:
+                  local: {type: boolean, description: 'The caller is on this computer: it may choose the folder and sees paths'}
+                  configured: {type: boolean, description: A backup folder is set}
+                  schedule: {type: string, enum: ['off', daily, weekly]}
+                  hour: {type: integer, minimum: 0, maximum: 23, description: Local hour of a scheduled backup}
+                  weekday: {type: integer, minimum: 0, maximum: 6, description: 0 Sunday … 6 Saturday (weekly)}
+                  keep: {type: integer, minimum: 0, description: 'Keep the newest N snapshots (0: all); shared originals stay'}
+                  running:
+                    type: [object, 'null']
+                    properties:
+                      kind: {type: string, enum: [backup, check]}
+                      trigger: {type: string, enum: [manual, schedule]}
+                      started_at: {type: string, format: date-time}
+                      progress: {type: string, description: Last progress line (may be empty)}
+                  last: {$ref: '#/components/schemas/BackupRun'}
+                  last_check: {$ref: '#/components/schemas/BackupRun'}
+                  next_run: {type: [string, 'null'], format: date-time, description: Next scheduled backup}
+                  target: {type: string, description: 'Backup folder (local only; empty: none)'}
+                  target_state: {type: string, enum: [unset, ok, missing, not_registered, unavailable], description: local only}
+                  snapshots:
+                    type: array
+                    description: Finished snapshots, newest first, at most 30 (local only)
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        created_at: {type: string, format: date-time}
+                        path: {type: string, description: For withalbum-server restore -from}
+        '401': {description: unauthorized}
+        '403': {description: forbidden (not a SERVER_ADMIN)}
+  /api/v1/admin/backup/settings:
+    put:
+      tags: [Server Admin]
+      summary: Choose the backup folder and schedule (SERVER_ADMIN on this computer)
+      description: >-
+        The folder must exist (a mounted backup disk; never created) and must
+        not overlap the storage root. A folder that is not a backup target
+        yet is registered (like backup -init, mode 0700) only with
+        register true; otherwise 409 target_not_registered. Omit target to
+        keep the current folder, "" to clear it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [schedule]
+              properties:
+                target: {type: string, description: Absolute path}
+                register: {type: boolean}
+                schedule: {type: string, enum: ['off', daily, weekly]}
+                hour: {type: integer, minimum: 0, maximum: 23}
+                weekday: {type: integer, minimum: 0, maximum: 6}
+                keep: {type: integer, minimum: 0, maximum: 365}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  target: {type: string}
+                  target_state: {type: string}
+                  registered: {type: boolean, description: The folder was registered now}
+        '400': {description: 'invalid_request, target_not_absolute, target_missing, target_not_directory, target_overlaps_storage, target_unavailable, target_not_writable'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed, local_only (not on this computer)'}
+        '409': {description: 'target_not_registered, target_unset (a schedule needs a folder), backup_running'}
+        '415': {description: json_required}
+  /api/v1/admin/backup/run:
+    post:
+      tags: [Server Admin]
+      summary: Back up now to the chosen folder (SERVER_ADMIN only)
+      description: Starts in the background; GET /api/v1/admin/backup shows progress and the result.
+      responses:
+        '202':
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kind: {type: string, enum: [backup]}
+                  started_at: {type: string, format: date-time}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed'}
+        '409': {description: 'backup_running, target_unset'}
+        '503': {description: storage_unavailable}
+  /api/v1/admin/backup/check:
+    post:
+      tags: [Server Admin]
+      summary: Verify one snapshot completely (SERVER_ADMIN only)
+      description: Like restore -from SNAPSHOT -check, every original hashed; changes nothing. Runs in the background.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [snapshot]
+              properties:
+                snapshot: {type: string, description: Snapshot id}
+      responses:
+        '202':
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kind: {type: string, enum: [check]}
+                  started_at: {type: string, format: date-time}
+        '400': {description: invalid_request}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed'}
+        '404': {description: snapshot_not_found}
+        '409': {description: 'backup_running, target_unset'}
+        '415': {description: json_required}
   /api/v1/admin/server/storage:
     get:
       tags: [Server Admin]
@@ -4051,6 +4189,24 @@ components:
       description: '"true" when this is the stored result of an earlier request with the same Idempotency-Key'
       schema: {type: string, enum: ['true']}
   schemas:
+    BackupRun:
+      type: [object, 'null']
+      description: Result of a dashboard backup or snapshot check (M89)
+      properties:
+        kind: {type: string, enum: [backup, check]}
+        trigger: {type: string, enum: [manual, schedule]}
+        started_at: {type: string, format: date-time}
+        finished_at: {type: string, format: date-time}
+        ok: {type: boolean}
+        error: {type: string, description: 'target_missing, target_not_registered, target_busy, target_overlaps_storage, target_not_writable, source_damaged, backup_damaged, stopped, failed'}
+        snapshot: {type: string}
+        originals: {type: integer}
+        bytes: {type: integer}
+        copied: {type: integer}
+        copied_bytes: {type: integer}
+        warnings: {type: integer, description: 'Backup: originals missing or damaged in the library. Check: previews that did not verify'}
+        same_device: {type: boolean, description: The backup folder is on the storage disk (no protection against a failed disk)}
+        pruned: {type: integer}
     Folder:
       type: object
       required: [id, name, created_at, role, can_read, can_upload]
