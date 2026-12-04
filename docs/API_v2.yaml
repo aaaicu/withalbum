@@ -1435,13 +1435,91 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [configured, last_sent_at, last_error]
+                required: [configured, last_sent_at, last_error, account, source, configurable, request, providers]
                 properties:
                   configured: {type: boolean}
                   last_sent_at: {type: [string, 'null'], format: date-time}
                   last_error: {type: string, description: 'smtp_connect, smtp_tls, smtp_auth, smtp_refused, smtp_failed, or empty'}
+                  account: {type: [string, 'null'], description: 'Sending address (never the password)'}
+                  source: {type: [string, 'null'], enum: [web, env, null], description: 'web = set in the dashboard, env = WITHALBUM_SMTP_*'}
+                  configurable: {type: boolean, description: 'The account can be set with PUT /admin/server/mail/account (a mailer that keeps it is running)'}
+                  request:
+                    type: [object, 'null']
+                    description: How the mailer handled the last account request
+                    properties:
+                      id: {type: string}
+                      result: {type: string, description: 'ok, smtp_connect, smtp_tls, smtp_auth, save_failed, not_configurable, ...'}
+                      at: {type: string, format: date-time}
+                  providers: {type: array, items: {type: string}, description: 'Providers the account can use (gmail, naver, daum, icloud)'}
         '401': {description: unauthorized}
         '403': {description: forbidden}
+  /api/v1/admin/server/mail/account:
+    put:
+      tags: [Server Admin]
+      summary: Hand an SMTP account to the mailer (M79)
+      description: >-
+        The server keeps nothing: it writes the request for the mailer, which
+        signs in once without sending, keeps the account where the server
+        cannot read it, and reports the result in GET /admin/server/mail
+        (request.id). The host comes from the provider, never from the
+        request. Not available through the relay or Funnel.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, user, password, current_password]
+              properties:
+                provider: {type: string, enum: [gmail, naver, daum, icloud]}
+                user: {type: string, format: email}
+                password: {type: string, description: 'App password (spaces are removed)'}
+                current_password: {type: string}
+      responses:
+        '202':
+          description: Handed to the mailer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request_id]
+                properties:
+                  request_id: {type: string}
+        '400': {description: 'invalid_json, unknown_provider, invalid_email, invalid_app_password'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed, invalid_credentials'}
+        '409': {description: 'mail_not_configurable (no mailer that keeps accounts is running)'}
+        '415': {description: json_required}
+        '429': {description: rate_limited}
+  /api/v1/admin/server/mail/account/delete:
+    post:
+      tags: [Server Admin]
+      summary: Remove the account set in the dashboard (WITHALBUM_SMTP_* is used again)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password]
+              properties:
+                current_password: {type: string}
+      responses:
+        '202':
+          description: Handed to the mailer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request_id]
+                properties:
+                  request_id: {type: string}
+        '400': {description: invalid_json}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed, invalid_credentials'}
+        '409': {description: mail_not_configurable}
+        '415': {description: json_required}
+        '429': {description: rate_limited}
   /api/v1/admin/server/storage:
     get:
       tags: [Server Admin]

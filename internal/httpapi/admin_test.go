@@ -196,7 +196,7 @@ func TestDashboardPasswordRules(t *testing.T) {
 func TestDashboardMailSetup(t *testing.T) {
 	e := newACLEnv(t)
 	page := string(do(t, e.Raw, "GET", "/", nil, nil).Body)
-	for _, want := range []string{`id="tab-mail"`, `href="#mail"`, `'server', 'mail'];`, `id="mailEnv"`, `WITHALBUM_SMTP_HOST=smtp.gmail.com`, `/api/v1/admin/server/mail`, `id="mailLater"`, `admin reset-password`} {
+	for _, want := range []string{`id="tab-mail"`, `href="#mail"`, `'server', 'mail'];`, `id="mailEnv"`, `WITHALBUM_SMTP_HOST=smtp.gmail.com`, `/api/v1/admin/server/mail`, `id="mailLater"`, `admin reset-password`, `id="mailAppPw"`, `/api/v1/admin/server/mail/account`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("dashboard lacks %q", want)
 		}

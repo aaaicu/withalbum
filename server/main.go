@@ -513,7 +513,7 @@ func main() {
 	opts.Auth.SignIn = signInConfig(*googleIDsFlag, *appleIDsFlag)
 	opts.Auth.SignIn.KeysDir = oidcKeysDir(*oidcKeysFlag)
 	opts.Auth.NoSignUpRequests = signUpRequestsOff()
-	if opts.Auth.Mail, err = mailSender(os.Getenv); err != nil {
+	if opts.Auth.Mail, err = mailSender(ctx, os.Getenv); err != nil {
 		log.Fatal(err)
 	}
 	if d := opts.Auth.SignIn.KeysDir; d != "" && len(opts.Auth.SignIn.GoogleAudiences)+len(opts.Auth.SignIn.AppleAudiences) > 0 {

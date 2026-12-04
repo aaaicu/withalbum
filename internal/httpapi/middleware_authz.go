@@ -87,6 +87,8 @@ var routePolicies = []RoutePolicy{
 	{"POST /api/v1/admin/me/email", AccessServer, authz.ManageServer},
 	{"POST /api/v1/admin/me/email/confirm", AccessServer, authz.ManageServer},
 	{"GET /api/v1/admin/server/mail", AccessServer, authz.ManageServer},
+	{"PUT /api/v1/admin/server/mail/account", AccessServer, authz.ManageServer},
+	{"POST /api/v1/admin/server/mail/account/delete", AccessServer, authz.ManageServer},
 	{"GET /api/v1/admin/users", AccessServer, authz.ManageAccounts},
 	{"POST /api/v1/admin/users", AccessServer, authz.ManageAccounts},
 	{"GET /api/v1/admin/users/{userID}", AccessServer, authz.ManageAccounts},

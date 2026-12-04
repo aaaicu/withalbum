@@ -545,7 +545,7 @@
       csrf = '';
       $('doneLead').textContent = login ? '방금 만든 관리자 계정(' + login + ')으로 로그인하세요. 설치 화면은 이제 열리지 않아요.' : '이 저장소에는 관리자 계정이 이미 있어요. 그 계정으로 로그인하세요. 설치 화면은 이제 열리지 않아요.';
       $('doneChecks').replaceChildren(
-        checkLine('info', '메일 연결: 대시보드에 처음 로그인하면 "메일 연결" 화면이 열려요. Gmail 앱 비밀번호를 서버의 .env에 넣고 관리자 이메일을 확인해야 비밀번호를 잊었을 때 메일로 되찾을 수 있어요.'),
+        checkLine('info', '메일 연결: 대시보드에 처음 로그인하면 "메일 연결" 화면이 열려요. Gmail 주소와 앱 비밀번호를 넣고 관리자 이메일을 확인해야 비밀번호를 잊었을 때 메일로 되찾을 수 있어요.'),
         checkLine('info', '자동 시작: 로그인할 때 서버를 켜려면 INSTALL_MACOS.md의 LaunchAgent 안내를 따르세요.'),
         checkLine('info', '가족 기기 연결: 같은 집 LAN에서는 -tls -allow-lan 으로 다시 시작하고 지문을 확인하세요.'),
         checkLine('bad', '백업: 원본이 디스크 1개에만 있어요. withalbum-server backup -to 로 다른 디스크에 백업하세요.'));

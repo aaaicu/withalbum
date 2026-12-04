@@ -51,7 +51,7 @@ Tailscale Funnel ──▶ 이 컴퓨터 127.0.0.1:8788 ─┤
 
 Google·Apple 로그인은 **켜져 있습니다**(M62). 서버 대신 `keys` 컨테이너가 Google·Apple의 공개 서명 키를 받습니다:
 
-- `mailer`는 관리자 확인 번호와 임시 비밀번호 메일만 보냅니다([ADMIN_EMAIL.md](ADMIN_EMAIL.md)). 서버와 네트워크가 아니라 `mail` 볼륨만 나눠 씁니다. SMTP 설정이 없으면 아무것도 보내지 않습니다.
+- `mailer`는 관리자 확인 번호와 임시 비밀번호 메일만 보냅니다([ADMIN_EMAIL.md](ADMIN_EMAIL.md)). 서버와 네트워크가 아니라 `mail` 볼륨만 나눠 씁니다. 관리 화면에서 넣은 메일 계정은 mailer만 마운트하는 `mail-account` 볼륨에 둡니다. 계정이 없으면 아무것도 보내지 않습니다.
 - `keys`는 `withalbum-server oidc-keys`만 돌립니다. 정해진 두 주소(`https://www.googleapis.com/oauth2/v3/certs`,
   `https://appleid.apple.com/auth/keys`)에서 6시간마다 키를 받아 검사한 뒤 `oidc-keys` 볼륨에 씁니다. 다른 주소로
   가지 않고(전달(redirect)도 따라가지 않음), 아무 포트도 열지 않습니다.
@@ -96,20 +96,11 @@ cp docker.env.example .env
 ```sh
 WITHALBUM_DATA=/Volumes/PhotoDisk/WithAlbum     # 1에서 만든 폴더
 WITHALBUM_LAN_URL=https://192.168.0.10:8787     # 이 컴퓨터의 집 주소:포트
-
-# 비밀번호 초기화 메일 (권장, 처음부터 넣어 두세요)
-WITHALBUM_SMTP_HOST=smtp.gmail.com
-WITHALBUM_SMTP_USER=you@gmail.com               # 관리자 본인 Gmail이면 충분합니다
-WITHALBUM_SMTP_PASSWORD=<앱 비밀번호 16자리>      # Google 계정 → 보안 → 앱 비밀번호 (2단계 인증 필요)
 ```
 
-```sh
-chmod 600 .env    # 앱 비밀번호가 들어 있으므로 나만 읽게. 이 파일은 커밋하지 않습니다.
-```
-
-메일 세 줄은 나중에 넣어도 됩니다. 그 전까지는 비밀번호를 잊으면 서버 콘솔에서만 되찾을 수 있습니다
-(대시보드 "메일 연결" 화면이 같은 안내를 보여 줍니다). 앱 비밀번호는 `mailer` 컨테이너만 읽고, 사진 서버에는
-들어가지 않습니다. 자세한 내용은 [ADMIN_EMAIL.md](ADMIN_EMAIL.md).
+비밀번호 초기화 메일은 설치 뒤 관리 화면의 **메일 연결**에서 Gmail 주소와 앱 비밀번호를 넣으면 됩니다(`.env` 수정·재시작
+필요 없음). 앱 비밀번호는 `mailer` 컨테이너만 보관하고 사진 서버에는 남지 않습니다. `.env`의 `WITHALBUM_SMTP_*`로 해도
+됩니다(그때는 `chmod 600 .env`). 자세한 내용은 [ADMIN_EMAIL.md](ADMIN_EMAIL.md).
 
 ## 3. 처음 한 번 — 저장소 등록 · 관리자 만들기 · 시작
 
@@ -122,7 +113,7 @@ docker compose logs -f withalbum                                 # "listening" �
 ```
 
 - 컨테이너에서는 Mac의 **설치 화면(브라우저)을 쓸 수 없습니다.** 위 두 명령이 설치 화면 대신입니다.
-- 관리 화면에 처음 로그인하면 **메일 연결** 화면이 열립니다. 메일이 연결됐는지 보여 주고, 관리자 이메일로 6자리
+- 관리 화면에 처음 로그인하면 **메일 연결** 화면이 열립니다. 메일 주소와 앱 비밀번호를 넣어 연결을 확인하고, 관리자 이메일로 6자리
   번호를 보내 확인까지 마칩니다. 확인해야 "비밀번호를 잊었어요"로 임시 비밀번호를 받을 수 있습니다.
 - 관리 화면: 같은 와이파이의 컴퓨터 브라우저에서 `https://192.168.0.10:8787/` (자체 서명 인증서라 경고가
   나옵니다 — 주소창의 지문이 아래 `tls` 명령의 지문과 같은지 확인한 뒤 진행).

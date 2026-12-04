@@ -38,6 +38,8 @@ func (s *Server) authRoutes(rt *router) {
 	rt.handle("POST /api/v1/admin/me/email", s.startEmail)
 	rt.handle("POST /api/v1/admin/me/email/confirm", s.confirmEmail)
 	rt.handle("GET /api/v1/admin/server/mail", s.mailStatus)
+	rt.handle("PUT /api/v1/admin/server/mail/account", s.setMailAccount)
+	rt.handle("POST /api/v1/admin/server/mail/account/delete", s.clearMailAccount)
 	rt.handle("GET /api/v1/admin/users", s.adminListUsers)
 	rt.handle("POST /api/v1/admin/users", s.adminCreateUser)
 	rt.handle("GET /api/v1/admin/users/{userID}", s.adminGetUser)
