@@ -48,12 +48,20 @@ func New(db *sql.DB) *Store { return &Store{db: db, now: time.Now} }
 
 const timeLayout = "2006-01-02T15:04:05.000000Z"
 
+// parse reads a stored time. Links written here use timeLayout; links made
+// while signing up (internal/users CreateExternal) were written with
+// RFC 3339 and a varying number of fraction digits, so both are accepted —
+// otherwise their linked_at read as the zero time (0001-01-01 on the
+// dashboard). An unreadable value is the zero time.
 func parse(s sql.NullString) time.Time {
 	if !s.Valid {
 		return time.Time{}
 	}
-	t, _ := time.Parse(timeLayout, s.String)
-	return t
+	if t, err := time.Parse(timeLayout, s.String); err == nil {
+		return t
+	}
+	t, _ := time.Parse(time.RFC3339Nano, s.String)
+	return t.UTC()
 }
 
 // List returns the account's links in provider order (google, apple).
