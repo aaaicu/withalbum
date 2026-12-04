@@ -12,6 +12,7 @@ import (
 	"os"
 
 	"github.com/aaaicu/withalbum/internal/auth/password"
+	"github.com/aaaicu/withalbum/internal/auth/totp"
 	"github.com/aaaicu/withalbum/internal/meta"
 	"github.com/aaaicu/withalbum/internal/storage"
 	"github.com/aaaicu/withalbum/internal/users"
@@ -58,6 +59,8 @@ Commands (run at the server console, with the server stopped):
   create-user     create an account (USER by default)
   reset-password  set a new password for an account (console recovery);
                   signs out every device of the account
+  disable-otp     turn off two-step sign-in (authenticator app) of an account,
+                  when its phone and recovery codes are lost
 
 The password is typed twice without echo, or read as one line from stdin when
 stdin is not a terminal (for example: withalbum-server admin init -login alice < file).
@@ -85,7 +88,7 @@ func runAdmin(args []string, aio adminIO) int {
 		displayName = fs.String("display-name", "", "display name (default: the login name)")
 		role = fs.String("role", string(users.RoleUser), "server role: USER or SERVER_ADMIN")
 		canCreate = fs.Bool("can-create-albums", false, "allow a USER to create albums")
-	case "reset-password":
+	case "reset-password", "disable-otp":
 	case "-h", "-help", "--help", "help":
 		fmt.Fprint(aio.stderr, adminUsage)
 		return 0
@@ -115,7 +118,7 @@ func runAdmin(args []string, aio adminIO) int {
 		return 1
 	}
 	ctx := context.Background()
-	store, closeStore, err := openAccounts(ctx)
+	store, db, closeStore, err := openAccounts(ctx)
 	if err != nil {
 		return fail(err)
 	}
@@ -126,6 +129,8 @@ func runAdmin(args []string, aio adminIO) int {
 	case "create-user":
 		return adminCreateUser(ctx, store, aio, users.NewUser{LoginName: *login, DisplayName: *displayName,
 			Role: users.Role(*role), CanCreateAlbums: *canCreate}, fail)
+	case "disable-otp":
+		return adminDisableOTP(ctx, store, totp.New(db, nil), aio, *login, fail)
 	default:
 		return adminResetPassword(ctx, store, aio, *login, fail)
 	}
@@ -134,34 +139,34 @@ func runAdmin(args []string, aio adminIO) int {
 // openAccounts opens the storage like the server does (volume check,
 // instance lock, metadata with the legacy-state refusal) and returns the
 // account store and a function that releases everything.
-func openAccounts(ctx context.Context) (*users.Store, func(), error) {
+func openAccounts(ctx context.Context) (*users.Store, *sql.DB, func(), error) {
 	root, err := storageRoot()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	vol, err := storage.Open(root, storage.OpenOptions{ExpectedVolumeID: expectedVolumeID(), UnreadableDiskOK: containerSetting(os.Getenv)})
 	if err != nil {
-		return nil, nil, fmt.Errorf("STORAGE: %s (%w)", openStorageHint(root, err), err)
+		return nil, nil, nil, fmt.Errorf("STORAGE: %s (%w)", openStorageHint(root, err), err)
 	}
 	lock, err := vol.Lock()
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s (%w)", lockHint(root, err), err)
+		return nil, nil, nil, fmt.Errorf("%s (%w)", lockHint(root, err), err)
 	}
 	m, err := openMetadata(ctx, vol)
 	if err != nil {
 		lock.Release()
 		if errors.Is(err, errUnmigratedState) {
-			return nil, nil, fmt.Errorf("METADATA: %q holds metadata from an earlier version (.system/state.json) that has not been migrated. Run withalbum-server migrate-legacy -apply first. (%w)", root, err)
+			return nil, nil, nil, fmt.Errorf("METADATA: %q holds metadata from an earlier version (.system/state.json) that has not been migrated. Run withalbum-server migrate-legacy -apply first. (%w)", root, err)
 		}
-		return nil, nil, fmt.Errorf("METADATA: %w", err)
+		return nil, nil, nil, fmt.Errorf("METADATA: %w", err)
 	}
 	dbm, ok := m.(interface{ DB() *sql.DB })
 	if !ok {
 		m.Close()
 		lock.Release()
-		return nil, nil, fmt.Errorf("metadata store %T has no account database", m)
+		return nil, nil, nil, fmt.Errorf("metadata store %T has no account database", m)
 	}
-	return users.New(dbm.DB()), func() { closeAll(m, lock) }, nil
+	return users.New(dbm.DB()), dbm.DB(), func() { closeAll(m, lock) }, nil
 }
 
 func closeAll(m meta.MetadataStore, lock *storage.InstanceLock) {
@@ -278,6 +283,23 @@ func adminCreateUser(ctx context.Context, store *users.Store, aio adminIO, n use
 		return fail(err)
 	}
 	fmt.Fprintf(aio.stdout, "Account created: login=%s user_id=%s role=%s can_create_albums=%t\n", u.LoginName, u.ID, u.Role, u.CanCreateAlbums)
+	return 0
+}
+
+func adminDisableOTP(ctx context.Context, store *users.Store, otp *totp.Store, aio adminIO, login string, fail func(error) int) int {
+	u, err := store.GetByLogin(ctx, login)
+	if errors.Is(err, users.ErrNotFound) {
+		return fail(fmt.Errorf("no account with login %q", login))
+	} else if err != nil {
+		return fail(err)
+	}
+	if err := otp.Disable(ctx, "", u.ID); errors.Is(err, totp.ErrDisabled) {
+		return fail(fmt.Errorf("two-step sign-in is not on for %q", login))
+	} else if err != nil {
+		return fail(err)
+	}
+	fmt.Fprintf(aio.stdout, "Two-step sign-in turned off: login=%s user_id=%s\n", u.LoginName, u.ID)
+	fmt.Fprintln(aio.stdout, "Sign in with the password, then turn it on again with a new QR code.")
 	return 0
 }
 
