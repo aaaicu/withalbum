@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (two-step sign-in with an authenticator app, M80)
+- TOTP (RFC 6238; Google Authenticator and the like) for password sign-in, in the dashboard ("기기 · 내 계정") and the API: `GET /api/v1/me/otp`, `POST /api/v1/me/otp/start` (QR code as PNG), `.../confirm` (10 one-time recovery codes), `.../delete`. `POST /api/v1/auth/login` takes `otp` and answers `otp_required` / `otp_invalid`. A code is accepted once; temporary passwords sent by mail need the code too, and a wrong code keeps the old password. Console recovery: `withalbum-server admin disable-otp -login`. Migration 0026. Dependency `rsc.io/qr` (BSD-3-Clause). See docs/TWO_STEP_SIGN_IN.md.
+
 ### Added (mail account in the dashboard, M79)
 - "메일 연결" takes the mail service (Gmail, Naver, Daum, iCloud), the sending address and the app password, with the administrator's password. The mailer signs in once without sending and reports the result; a refused account is not kept. New routes `PUT /api/v1/admin/server/mail/account` and `POST /api/v1/admin/server/mail/account/delete`; `GET /api/v1/admin/server/mail` adds `account`, `source`, `configurable`, `request` and `providers`.
 - The server keeps nothing: it hands the account to the mailer through the outbox, and the mailer keeps it in its own `mail-account` volume (compose `-account`). The SMTP host comes from the provider name, never from the request. An account set in the dashboard overrides `WITHALBUM_SMTP_*`.

@@ -286,8 +286,13 @@ type LoginRequest struct {
 	Method string
 	// Temporary lets a temporary password sent by mail (M77) open a session
 	// that can only set a new password. Set for the dashboard only.
-	Temporary  func(ctx context.Context, userID, pw string) (bool, error)
-	mustChange bool
+	Temporary func(ctx context.Context, userID, pw string) (bool, error)
+	// SecondFactor is the second step of two-step sign-in (M80), called
+	// once the password (or temporary password) is right and the account
+	// is active: nil to go on, ErrSecondFactorRequired or
+	// ErrSecondFactorInvalid to refuse. Nil: none.
+	SecondFactor func(ctx context.Context, userID string) error
+	mustChange   bool
 }
 
 // FailureReason is why a login failed, for the audit log only.
@@ -298,6 +303,14 @@ const (
 	FailWrongPassword  FailureReason = "wrong_password"
 	FailDisabled       FailureReason = "account_disabled"
 	FailLocked         FailureReason = "password_locked"
+	FailOTPRequired    FailureReason = "otp_required"
+	FailOTPInvalid     FailureReason = "otp_invalid"
+)
+
+// Second-step refusals (M80). Only returned after a right password.
+var (
+	ErrSecondFactorRequired = errors.New("session: second step required")
+	ErrSecondFactorInvalid  = errors.New("session: second step invalid")
 )
 
 // auditLoginLen bounds the typed login name kept in a failure entry.
@@ -338,17 +351,34 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (Tokens, Identity
 		return Tokens{}, Identity{}, err
 	}
 	var reason FailureReason
+	temporary := false
 	if !ok && req.Temporary != nil && userID != "" && status == "active" && !password.IsLocked(hash) {
 		if ok, err = req.Temporary(ctx, userID, req.Password); err != nil {
 			return Tokens{}, Identity{}, err
 		}
-		if ok {
-			// The mailbox is proven: the old password ends now.
-			if err := s.endPassword(ctx, userID, hash); err != nil {
-				return Tokens{}, Identity{}, err
+		temporary = ok
+	}
+	if ok && req.SecondFactor != nil && userID != "" && status == "active" && !password.IsLocked(hash) {
+		switch err := req.SecondFactor(ctx, userID); {
+		case errors.Is(err, ErrSecondFactorRequired), errors.Is(err, ErrSecondFactorInvalid):
+			r := FailOTPInvalid
+			if errors.Is(err, ErrSecondFactorRequired) {
+				r = FailOTPRequired
 			}
-			req.mustChange, req.Method = true, "temporary_password"
+			if aerr := s.auditFailure(ctx, userID, req, r); aerr != nil {
+				return Tokens{}, Identity{}, aerr
+			}
+			return Tokens{}, Identity{}, err
+		case err != nil:
+			return Tokens{}, Identity{}, err
 		}
+	}
+	if temporary {
+		// The mailbox (and the second step) is proven: the old password ends now.
+		if err := s.endPassword(ctx, userID, hash); err != nil {
+			return Tokens{}, Identity{}, err
+		}
+		req.mustChange, req.Method = true, "temporary_password"
 	}
 	switch {
 	case userID == "":

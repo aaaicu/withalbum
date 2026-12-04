@@ -16,6 +16,7 @@ import (
 	"github.com/aaaicu/withalbum/internal/auth/ratelimit"
 	"github.com/aaaicu/withalbum/internal/auth/recovery"
 	"github.com/aaaicu/withalbum/internal/auth/session"
+	"github.com/aaaicu/withalbum/internal/auth/totp"
 	"github.com/aaaicu/withalbum/internal/authz"
 	"github.com/aaaicu/withalbum/internal/mail"
 	"github.com/aaaicu/withalbum/internal/users"
@@ -62,6 +63,8 @@ type Auth struct {
 	// administrators (M77).
 	Recovery *recovery.Store
 	Mail     mail.Sender
+	// TOTP: two-step sign-in with an authenticator app (M80).
+	TOTP *totp.Store
 	// noSignUpRequests: refuse sign-ups without an invite link (M65).
 	noSignUpRequests bool
 	nonces           *nonceStore
@@ -101,7 +104,7 @@ func NewAuth(db *sql.DB, o AuthOptions) (*Auth, error) {
 	if o.Mail == nil {
 		o.Mail = mail.Off{}
 	}
-	return &Auth{Recovery: recovery.New(db, o.Session.Now), Mail: o.Mail, Sessions: session.New(db, pw, o.Session), Users: users.New(db), Passwords: pw, Limiter: ratelimit.New(o.RateLimit),
+	return &Auth{Recovery: recovery.New(db, o.Session.Now), Mail: o.Mail, TOTP: totp.New(db, o.Session.Now), Sessions: session.New(db, pw, o.Session), Users: users.New(db), Passwords: pw, Limiter: ratelimit.New(o.RateLimit),
 		SignIn: oidc.New(o.SignIn), Identities: identity.New(db), noSignUpRequests: o.NoSignUpRequests, nonces: newNonceStore(), db: db}, nil
 }
 
