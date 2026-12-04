@@ -5,8 +5,6 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"net"
-	"net/smtp"
 	"net/textproto"
 	"os"
 	"strconv"
@@ -69,6 +67,15 @@ func FromEnv(getenv func(string) string) (*SMTP, error) {
 	return s, nil
 }
 
+// authError never carries the server's text: some echo the credentials.
+func authError(err error) error {
+	var te *textproto.Error
+	if errors.As(err, &te) {
+		return codedError{"smtp_auth", fmt.Errorf("sign-in refused (%d)", te.Code)}
+	}
+	return codedError{"smtp_auth", errors.New("sign-in failed")}
+}
+
 type codedError struct {
 	code string
 	err  error
@@ -115,39 +122,11 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 func (s *SMTP) send(ctx context.Context, m Message) error {
 	ctx, cancel := context.WithTimeout(ctx, smtpTimeout)
 	defer cancel()
-	conf := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
-	if s.tls != nil {
-		conf = s.tls
-	}
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.Host, strconv.Itoa(s.Port)))
+	c, closeFn, err := s.signIn(ctx)
 	if err != nil {
-		return codedError{"smtp_connect", err}
+		return err
 	}
-	defer conn.Close()
-	deadline, _ := ctx.Deadline()
-	_ = conn.SetDeadline(deadline)
-	implicit := s.Port == 465
-	if implicit {
-		conn = tls.Client(conn, conf)
-	}
-	c, err := smtp.NewClient(conn, s.Host)
-	if err != nil {
-		return codedError{"smtp_connect", err}
-	}
-	defer c.Close()
-	if !implicit {
-		if err := c.StartTLS(conf); err != nil {
-			return codedError{"smtp_tls", err}
-		}
-	}
-	if err := c.Auth(smtp.PlainAuth("", s.User, s.Password, s.Host)); err != nil {
-		var te *textproto.Error
-		if errors.As(err, &te) {
-			// Never the server's text: some echo the credentials.
-			return codedError{"smtp_auth", fmt.Errorf("sign-in refused (%d)", te.Code)}
-		}
-		return codedError{"smtp_auth", errors.New("sign-in failed")}
-	}
+	defer closeFn()
 	if err := c.Mail(s.From); err != nil {
 		return codedError{"smtp_refused", err}
 	}

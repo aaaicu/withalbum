@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/aaaicu/withalbum/internal/auth/password"
 	"github.com/aaaicu/withalbum/internal/auth/session"
+	"github.com/aaaicu/withalbum/internal/auth/totp"
 	"github.com/aaaicu/withalbum/internal/users"
 )
 
@@ -37,7 +39,13 @@ func (s *Server) authRoutes(rt *router) {
 	rt.handle("POST /api/v1/admin/password-reset", s.passwordReset)
 	rt.handle("POST /api/v1/admin/me/email", s.startEmail)
 	rt.handle("POST /api/v1/admin/me/email/confirm", s.confirmEmail)
+	rt.handle("GET /api/v1/me/otp", s.otpState)
+	rt.handle("POST /api/v1/me/otp/start", s.otpStart)
+	rt.handle("POST /api/v1/me/otp/confirm", s.otpConfirm)
+	rt.handle("POST /api/v1/me/otp/delete", s.otpDisable)
 	rt.handle("GET /api/v1/admin/server/mail", s.mailStatus)
+	rt.handle("PUT /api/v1/admin/server/mail/account", s.setMailAccount)
+	rt.handle("POST /api/v1/admin/server/mail/account/delete", s.clearMailAccount)
 	rt.handle("GET /api/v1/admin/users", s.adminListUsers)
 	rt.handle("POST /api/v1/admin/users", s.adminCreateUser)
 	rt.handle("GET /api/v1/admin/users/{userID}", s.adminGetUser)
@@ -160,6 +168,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		Password   string `json:"password"`
 		DeviceName string `json:"device_name"`
 		Platform   string `json:"platform"`
+		// OTP: the authenticator code or a recovery code (M80).
+		OTP string `json:"otp"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -183,19 +193,37 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		// Only the dashboard can set the new password that must follow.
 		lr.Temporary = s.auth.Recovery.CheckTemp
 	}
+	lr.SecondFactor = func(ctx context.Context, userID string) error {
+		switch err := s.auth.TOTP.Check(ctx, userID, req.OTP); {
+		case errors.Is(err, totp.ErrRequired):
+			return session.ErrSecondFactorRequired
+		case errors.Is(err, totp.ErrInvalid):
+			return session.ErrSecondFactorInvalid
+		default:
+			return err
+		}
+	}
 	t, id, err := s.auth.Sessions.Login(r.Context(), lr)
 	switch {
 	case err == nil:
 		s.auth.Limiter.Success(rateKey(c.IP), req.LoginName)
 		s.tokenReply(w, r, t, id)
-	case errors.Is(err, session.ErrInvalidCredentials):
+	case errors.Is(err, session.ErrInvalidCredentials), errors.Is(err, session.ErrSecondFactorRequired), errors.Is(err, session.ErrSecondFactorInvalid):
 		if s.auth.Limiter.FailureIn(sc, rateKey(c.IP), req.LoginName) {
 			if err := s.auth.Sessions.AuditThrottled(r.Context(), req.LoginName, c); err != nil {
 				internalError(w, "audit login throttle", err)
 				return
 			}
 		}
-		errorReply(w, 401, "invalid_credentials")
+		switch {
+		case errors.Is(err, session.ErrSecondFactorRequired):
+			// The password was right; the authenticator code is missing.
+			errorReply(w, 401, "otp_required")
+		case errors.Is(err, session.ErrSecondFactorInvalid):
+			errorReply(w, 401, "otp_invalid")
+		default:
+			errorReply(w, 401, "invalid_credentials")
+		}
 	case errors.Is(err, password.ErrBusy):
 		busy(w)
 	default:

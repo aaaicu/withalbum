@@ -2,6 +2,8 @@ package httpapi_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -211,4 +213,64 @@ func TestPasswordResetLimits(t *testing.T) {
 	}
 	m.off = true
 	wantStatus(t, "mail off", reset(t, e, "other@example.com"), 503, "mail_unavailable")
+}
+
+// TestMailAccountFromDashboard (M79): the account goes to the mailer's
+// outbox once, after the administrator's password; the status shows the
+// address only.
+func TestMailAccountFromDashboard(t *testing.T) {
+	dir := t.TempDir()
+	mailer := &mail.Mailer{Dir: dir, SMTP: mail.Off{}, ConfigDir: t.TempDir()}
+	if err := mailer.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e := newAuthEnvOpts(t, httpapi.AuthOptions{Mail: mail.Outbox{Dir: dir}, RateLimit: ratelimit.Config{IPBurst: 100}})
+	tok, _ := e.mustLogin(t, "root", adminPassword)
+	set := func(body map[string]string) resp {
+		return e.call(t, "PUT", "/api/v1/admin/server/mail/account", body, bearer(tok))
+	}
+	acct := func(pw string) map[string]string {
+		return map[string]string{"provider": "gmail", "user": "Boss@Gmail.com", "password": "abcd efgh ijkl mnop", "current_password": pw}
+	}
+	st := e.call(t, "GET", "/api/v1/admin/server/mail", nil, bearer(tok))
+	wantStatus(t, "status", st, 200, "")
+	if !strings.Contains(st.raw, `"configurable":true`) || !strings.Contains(st.raw, `"gmail"`) {
+		t.Fatalf("%s", st.body)
+	}
+	bad := acct(adminPassword)
+	bad["provider"] = "smtp.evil.example"
+	wantStatus(t, "provider", set(bad), 400, "unknown_provider")
+	bad = acct(adminPassword)
+	bad["password"] = "x"
+	wantStatus(t, "app password", set(bad), 400, "invalid_app_password")
+	wantStatus(t, "wrong password", set(acct("nope nope")), 403, "invalid_credentials")
+	if l, _ := filepath.Glob(filepath.Join(dir, "c-*")); len(l) != 0 {
+		t.Fatal("handed over without the password")
+	}
+	r := set(acct(adminPassword))
+	wantStatus(t, "set", r, 202, "")
+	l, _ := filepath.Glob(filepath.Join(dir, "c-*"))
+	if len(l) != 1 {
+		t.Fatalf("%v", l)
+	}
+	b, _ := os.ReadFile(l[0])
+	if !strings.Contains(string(b), `"user":"boss@gmail.com"`) || !strings.Contains(string(b), "abcdefghijklmnop") {
+		t.Fatalf("%s", b)
+	}
+	wantStatus(t, "clear", e.call(t, "POST", "/api/v1/admin/server/mail/account/delete", map[string]string{"current_password": adminPassword}, bearer(tok)), 202, "")
+	if l, _ := filepath.Glob(filepath.Join(dir, "c-*")); len(l) != 1 {
+		t.Fatalf("only the newest request is kept: %v", l)
+	}
+	// The mailer handles it; the status never carries the password.
+	if err := mailer.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	st = e.call(t, "GET", "/api/v1/admin/server/mail", nil, bearer(tok))
+	if strings.Contains(st.raw, "abcdefghijklmnop") || !strings.Contains(st.raw, `"result":"ok"`) {
+		t.Fatalf("%s", st.body)
+	}
+	// A sender that cannot keep an account.
+	e2, _ := newMailEnv(t)
+	tok2, _ := e2.mustLogin(t, "root", adminPassword)
+	wantStatus(t, "not configurable", e2.call(t, "PUT", "/api/v1/admin/server/mail/account", acct(adminPassword), bearer(tok2)), 409, "mail_not_configurable")
 }

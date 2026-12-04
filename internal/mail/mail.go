@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"mime"
 	"os"
 	"path/filepath"
@@ -114,6 +115,14 @@ type Status struct {
 	// LastError is a short code ("smtp_auth", "smtp_connect", "smtp_refused"),
 	// empty when the last message was sent.
 	LastError string `json:"last_error,omitempty"`
+	// Account is the sending address (never the password) and Source where
+	// it was set: SourceWeb (dashboard) or SourceEnv (WITHALBUM_SMTP_*).
+	Account string `json:"account,omitempty"`
+	Source  string `json:"source,omitempty"`
+	// Configurable: the account can be set from the dashboard (M79).
+	Configurable bool `json:"configurable,omitempty"`
+	// Request is how the last dashboard request went.
+	Request *RequestResult `json:"request,omitempty"`
 }
 
 // Sender sends messages.
@@ -171,15 +180,20 @@ func (o Outbox) Send(_ context.Context, m Message) error {
 
 // Status is what the mailer last wrote; not configured when it is not running.
 func (o Outbox) Status() Status {
+	s, _ := o.read()
+	return s
+}
+
+func (o Outbox) read() (Status, bool) {
 	b, err := os.ReadFile(filepath.Join(o.Dir, statusFile)) // #nosec G304 -- operator-configured directory
 	if err != nil {
-		return Status{}
+		return Status{}, false
 	}
 	var s outboxStatus
 	if json.Unmarshal(b, &s) != nil || time.Since(s.At) > statusFresh {
-		return Status{}
+		return Status{}, false
 	}
-	return s.Status
+	return s.Status, true
 }
 
 func randomName() string {
@@ -203,14 +217,122 @@ func writeFile(dir, name string, b []byte) error {
 
 // Mailer sends what an Outbox queues.
 type Mailer struct {
-	Dir  string
+	Dir string
+	// SMTP is the account of WITHALBUM_SMTP_* (Off without one).
 	SMTP Sender
+	// ConfigDir keeps the account set from the dashboard, which replaces
+	// SMTP while it is set (M79). It must not be shared with the server.
+	// Empty: the account cannot be set from the dashboard.
+	ConfigDir string
 	// PerHour bounds the messages sent in one hour; 0: 30.
 	PerHour int
+	// check signs in to an account before it is kept (tests replace it).
+	check func(context.Context, *SMTP) error
 
 	sent   []time.Time
 	status Status
 	retry  map[string]time.Time
+	loaded bool
+	web    *SMTP
+}
+
+func (m *Mailer) active() Sender {
+	if m.web != nil {
+		return m.web
+	}
+	return m.SMTP
+}
+
+// load reads the dashboard account once.
+func (m *Mailer) load() {
+	if m.loaded {
+		return
+	}
+	m.loaded = true
+	a, err := loadAccount(m.ConfigDir)
+	if err != nil {
+		log.Printf("mailer: dashboard account: %v; using WITHALBUM_SMTP_*", err)
+		return
+	}
+	if a != nil {
+		m.web = a.SMTP()
+	}
+}
+
+// requests applies the newest dashboard request and deletes them all.
+func (m *Mailer) requests(ctx context.Context) {
+	files, _ := filepath.Glob(filepath.Join(m.Dir, requestPrefix+"*.json"))
+	var newest string
+	var at time.Time
+	for _, f := range files {
+		st, err := os.Lstat(f)
+		if err == nil && st.Mode().IsRegular() && st.Size() <= 4096 && time.Since(st.ModTime()) < maxAge && (newest == "" || st.ModTime().After(at)) {
+			newest, at = f, st.ModTime()
+		}
+	}
+	var r Request
+	ok := false
+	if newest != "" {
+		b, err := os.ReadFile(newest) // #nosec G304 -- listed above
+		ok = err == nil && json.Unmarshal(b, &r) == nil && secretRE.MatchString(r.ID)
+	}
+	for _, f := range files {
+		_ = os.Remove(f)
+	}
+	if !ok {
+		return
+	}
+	result := m.apply(ctx, r)
+	m.status.Request = &RequestResult{ID: r.ID, Result: result, At: time.Now().UTC()}
+	log.Printf("mailer: dashboard request: %s", result)
+}
+
+func (m *Mailer) apply(ctx context.Context, r Request) string {
+	if m.ConfigDir == "" {
+		return "not_configurable"
+	}
+	if r.Clear {
+		if err := saveAccount(m.ConfigDir, nil); err != nil {
+			log.Printf("mailer: %v", err)
+			return "save_failed"
+		}
+		m.web, m.status.LastError = nil, ""
+		return "ok"
+	}
+	if r.Account == nil {
+		return "invalid"
+	}
+	a, err := r.Account.Normalize()
+	if err != nil {
+		return err.Error()
+	}
+	s := a.SMTP()
+	check := m.check
+	if check == nil {
+		check = func(ctx context.Context, s *SMTP) error { return s.Check(ctx) }
+	}
+	if err := check(ctx, s); err != nil {
+		return ErrorCode(err)
+	}
+	if err := saveAccount(m.ConfigDir, &a); err != nil {
+		log.Printf("mailer: %v", err)
+		return "save_failed"
+	}
+	m.web, m.status.LastError = s, ""
+	return "ok"
+}
+
+func (m *Mailer) describe() {
+	m.status.Configurable = m.ConfigDir != ""
+	m.status.Account, m.status.Source = "", ""
+	switch {
+	case m.web != nil:
+		m.status.Account, m.status.Source = m.web.From, SourceWeb
+	default:
+		if s, ok := m.SMTP.(*SMTP); ok && s != nil {
+			m.status.Account, m.status.Source = s.From, SourceEnv
+		}
+	}
 }
 
 // Once sends what is queued and writes the status. Messages older than
@@ -223,7 +345,11 @@ func (m *Mailer) Once(ctx context.Context) error {
 	if limit == 0 {
 		limit = 30
 	}
-	m.status.Configured = m.SMTP.Status().Configured
+	m.load()
+	m.requests(ctx)
+	m.describe()
+	sender := m.active()
+	m.status.Configured = sender.Status().Configured
 	now := time.Now()
 	for len(m.sent) > 0 && now.Sub(m.sent[0]) > time.Hour {
 		m.sent = m.sent[1:]
@@ -254,7 +380,7 @@ func (m *Mailer) Once(ctx context.Context) error {
 			drop()
 			continue
 		}
-		if err := m.SMTP.Send(ctx, msg); err != nil {
+		if err := sender.Send(ctx, msg); err != nil {
 			m.status.LastError = ErrorCode(err)
 			m.retry[f] = now.Add(30 * time.Second)
 			continue

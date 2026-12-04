@@ -472,6 +472,7 @@ paths:
               properties:
                 login_name: {type: string, description: case-insensitive}
                 password: {type: string, format: password}
+                otp: {type: string, description: 'Authenticator code or recovery code, when two-step sign-in is on (M80)'}
                 device_name: {type: string, minLength: 1, maxLength: 64, description: 'shown in the device list; no control characters or surrounding spaces'}
                 platform: {type: string, enum: [ios, android, macos, web]}
       responses:
@@ -481,7 +482,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/TokenResponse'}
         '400': {description: 'invalid_json, invalid_request (empty login or password), invalid_device'}
-        '401': {description: invalid_credentials}
+        '401': {description: 'invalid_credentials; otp_required (the password is right, two-step sign-in is on, no otp) or otp_invalid'}
         '415': {description: json_required}
         '429':
           description: >-
@@ -1424,6 +1425,106 @@ paths:
         '409': {description: login_taken}
         '410': {description: code_expired}
         '415': {description: json_required}
+  /api/v1/me/otp:
+    get:
+      tags: [Account]
+      summary: Two-step sign-in state (authenticator app, M80)
+      responses:
+        '200':
+          description: State
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, enabled_at, recovery_codes_left]
+                properties:
+                  enabled: {type: boolean}
+                  enabled_at: {type: [string, 'null'], format: date-time}
+                  recovery_codes_left: {type: integer}
+        '401': {description: unauthorized}
+  /api/v1/me/otp/start:
+    post:
+      tags: [Account]
+      summary: New authenticator secret as text and QR code (PNG), to confirm within 10 minutes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password]
+              properties:
+                current_password: {type: string}
+      responses:
+        '200':
+          description: Secret to add to the authenticator app
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secret, otpauth_uri, qr_png, expires_at]
+                properties:
+                  secret: {type: string, description: Base32}
+                  otpauth_uri: {type: string}
+                  qr_png: {type: string, format: byte, description: 'PNG of the QR code of otpauth_uri, base64'}
+                  expires_at: {type: string, format: date-time}
+        '400': {description: invalid_json}
+        '401': {description: unauthorized}
+        '403': {description: 'csrf_failed, invalid_credentials'}
+        '409': {description: otp_enabled}
+        '415': {description: json_required}
+        '429': {description: rate_limited}
+  /api/v1/me/otp/confirm:
+    post:
+      tags: [Account]
+      summary: Turn two-step sign-in on with a code from the app; returns 10 one-time recovery codes once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string}
+      responses:
+        '200':
+          description: On
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recovery_codes]
+                properties:
+                  recovery_codes: {type: array, items: {type: string}}
+        '400': {description: 'invalid_json, otp_invalid'}
+        '401': {description: unauthorized}
+        '403': {description: csrf_failed}
+        '410': {description: otp_setup_expired}
+        '415': {description: json_required}
+        '429': {description: rate_limited}
+  /api/v1/me/otp/delete:
+    post:
+      tags: [Account]
+      summary: Turn two-step sign-in off (password and a code or recovery code)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, code]
+              properties:
+                current_password: {type: string}
+                code: {type: string}
+      responses:
+        '204': {description: Off}
+        '400': {description: 'invalid_json, otp_invalid'}
+        '401': {description: unauthorized}
+        '403': {description: 'csrf_failed, invalid_credentials'}
+        '409': {description: otp_disabled}
+        '415': {description: json_required}
+        '429': {description: rate_limited}
   /api/v1/admin/server/mail:
     get:
       tags: [Server Admin]
@@ -1435,13 +1536,91 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [configured, last_sent_at, last_error]
+                required: [configured, last_sent_at, last_error, account, source, configurable, request, providers]
                 properties:
                   configured: {type: boolean}
                   last_sent_at: {type: [string, 'null'], format: date-time}
                   last_error: {type: string, description: 'smtp_connect, smtp_tls, smtp_auth, smtp_refused, smtp_failed, or empty'}
+                  account: {type: [string, 'null'], description: 'Sending address (never the password)'}
+                  source: {type: [string, 'null'], enum: [web, env, null], description: 'web = set in the dashboard, env = WITHALBUM_SMTP_*'}
+                  configurable: {type: boolean, description: 'The account can be set with PUT /admin/server/mail/account (a mailer that keeps it is running)'}
+                  request:
+                    type: [object, 'null']
+                    description: How the mailer handled the last account request
+                    properties:
+                      id: {type: string}
+                      result: {type: string, description: 'ok, smtp_connect, smtp_tls, smtp_auth, save_failed, not_configurable, ...'}
+                      at: {type: string, format: date-time}
+                  providers: {type: array, items: {type: string}, description: 'Providers the account can use (gmail, naver, daum, icloud)'}
         '401': {description: unauthorized}
         '403': {description: forbidden}
+  /api/v1/admin/server/mail/account:
+    put:
+      tags: [Server Admin]
+      summary: Hand an SMTP account to the mailer (M79)
+      description: >-
+        The server keeps nothing: it writes the request for the mailer, which
+        signs in once without sending, keeps the account where the server
+        cannot read it, and reports the result in GET /admin/server/mail
+        (request.id). The host comes from the provider, never from the
+        request. Not available through the relay or Funnel.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, user, password, current_password]
+              properties:
+                provider: {type: string, enum: [gmail, naver, daum, icloud]}
+                user: {type: string, format: email}
+                password: {type: string, description: 'App password (spaces are removed)'}
+                current_password: {type: string}
+      responses:
+        '202':
+          description: Handed to the mailer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request_id]
+                properties:
+                  request_id: {type: string}
+        '400': {description: 'invalid_json, unknown_provider, invalid_email, invalid_app_password'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed, invalid_credentials'}
+        '409': {description: 'mail_not_configurable (no mailer that keeps accounts is running)'}
+        '415': {description: json_required}
+        '429': {description: rate_limited}
+  /api/v1/admin/server/mail/account/delete:
+    post:
+      tags: [Server Admin]
+      summary: Remove the account set in the dashboard (WITHALBUM_SMTP_* is used again)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password]
+              properties:
+                current_password: {type: string}
+      responses:
+        '202':
+          description: Handed to the mailer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request_id]
+                properties:
+                  request_id: {type: string}
+        '400': {description: invalid_json}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed, invalid_credentials'}
+        '409': {description: mail_not_configurable}
+        '415': {description: json_required}
+        '429': {description: rate_limited}
   /api/v1/admin/server/storage:
     get:
       tags: [Server Admin]

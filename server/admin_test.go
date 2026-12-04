@@ -142,6 +142,33 @@ func TestAdminCommandsEndToEnd(t *testing.T) {
 	if r := runAdminPipe("new bob-password\n", "reset-password", "-login", "nobody"); r.code != 1 || !strings.Contains(r.stderr, "no account") {
 		t.Fatalf("reset unknown: %+v", r)
 	}
+	// disable-otp (M80).
+	if r := runAdminPipe("", "disable-otp", "-login", "bob"); r.code != 1 || !strings.Contains(r.stderr, "not on") {
+		t.Fatalf("disable-otp off: %+v", r)
+	}
+	setOTP(t, root, "bob")
+	if r := runAdminPipe("", "disable-otp", "-login", "bob"); r.code != 0 || !strings.Contains(r.stdout, "turned off") {
+		t.Fatalf("disable-otp: %+v", r)
+	}
+	if r := runAdminPipe("", "disable-otp", "-login", "nobody"); r.code != 1 || !strings.Contains(r.stderr, "no account") {
+		t.Fatalf("disable-otp unknown: %+v", r)
+	}
+}
+
+func setOTP(t *testing.T, root, login string) {
+	t.Helper()
+	vol, err := storage.Open(root, storage.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := sqlitestore.Open(t.Context(), vol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.DB().Exec("UPDATE users SET totp_secret = 'ABCDEFGH', totp_enabled_at = '2026-12-04T00:00:00Z' WHERE login_name = ?", login); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAdminPasswordInputRules(t *testing.T) {

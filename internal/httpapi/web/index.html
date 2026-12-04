@@ -351,8 +351,10 @@
     .mrow .tools { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--x1_5); padding-left: 48px; }
     .mrow .tools select, .mrow .tools .btn { font-size: 13px; }
     .copy-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--x2); }
+    .otp-qr { width: 240px; height: 240px; max-width: 100%; image-rendering: pixelated; background: #fff; border-radius: var(--r2); }
     .how { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: var(--x1_5); font-size: 14px; line-height: 20px; }
-    #mailHow { display: flex; flex-direction: column; gap: var(--x3); }
+    #mailHow { display: flex; flex-direction: column; gap: var(--x3); padding-top: var(--x3); }
+    #mailEnvBox summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--fg-neutral-muted); }
     .env-block { margin: 0; padding: var(--x3) var(--x4); background: var(--bg-neutral-weak); border-radius: var(--r2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 20px; white-space: pre; overflow-x: auto; }
 
     @media (max-width: 760px) {
@@ -407,6 +409,7 @@
       <form id="login" class="pane">
         <label class="fl"><span>이메일 (또는 아이디)</span><input id="loginName" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
         <label class="fl"><span>비밀번호</span><input id="password" type="password" autocomplete="current-password" required></label>
+        <label class="fl" id="otpRow" hidden><span>OTP 앱의 6자리 번호 (또는 복구 코드)</span><input id="loginOtp" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="11"></label>
         <button class="btn btn-solid btn-lg">로그인</button>
         <button type="button" class="btn btn-weak" id="forgotOpen">비밀번호를 잊었어요</button>
       </form>
@@ -544,6 +547,34 @@
           <p class="note">앨범 초대를 받으려면 이 ID를 앨범 오너에게 알려 주세요. 서버는 다른 사용자 목록을 일반 사용자에게 보여주지 않아요.</p>
           <div class="copy-row"><code id="myID">-</code><button type="button" class="btn btn-weak" id="copyID">복사</button></div>
         </section>
+        <section class="card" id="otpCard">
+          <h2 class="t-h2">2단계 인증 (Google OTP)</h2>
+          <p class="note" id="otpState">확인 중</p>
+          <form id="otpStartForm" class="pw-form" novalidate hidden>
+            <p class="note">Google OTP(Google Authenticator) 같은 앱을 휴대폰에 설치해 두세요. 켜면 비밀번호로 로그인할 때마다 앱의 6자리 번호도 넣어야 해요(관리 화면과 앱 모두). 메일로 받은 임시 비밀번호로 로그인할 때도 필요해요.</p>
+            <label class="fl"><span>현재 비밀번호</span><input id="otpStartPw" type="password" autocomplete="current-password"></label>
+            <button class="btn btn-solid" id="otpStart">QR 코드 만들기</button>
+          </form>
+          <form id="otpConfirmForm" class="pw-form" novalidate hidden>
+            <p class="note">앱에서 + → QR 코드 스캔을 누르고 아래 코드를 비추세요. 스캔이 안 되면 "설정 키 입력"에 아래 키를 넣으세요(시간 기준). 10분 안에 앱에 나온 6자리 번호를 넣어야 켜져요.</p>
+            <div id="otpQR"></div>
+            <div class="copy-row"><code id="otpSecret"></code><button type="button" class="btn btn-weak" id="otpSecretCopy">키 복사</button></div>
+            <label class="fl"><span>앱에 나온 6자리 번호</span><input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+            <div class="copy-row"><button class="btn btn-solid" id="otpConfirm">켜기</button><button type="button" class="btn btn-weak" id="otpCancel">취소</button></div>
+          </form>
+          <div id="otpRecoveryBox" hidden>
+            <p class="note"><strong>복구 코드를 지금 안전한 곳에 적어 두세요.</strong> 휴대폰을 잃어버렸을 때 6자리 번호 대신 한 번씩 쓸 수 있어요. 이 화면을 닫으면 다시 볼 수 없어요.</p>
+            <pre class="env-block" id="otpRecovery"></pre>
+            <div class="copy-row"><button type="button" class="btn btn-weak" id="otpRecoveryCopy">복구 코드 복사</button><button type="button" class="btn btn-solid" id="otpRecoveryDone">적어 뒀어요</button></div>
+          </div>
+          <form id="otpOffForm" class="pw-form" novalidate hidden>
+            <label class="fl"><span>현재 비밀번호</span><input id="otpOffPw" type="password" autocomplete="current-password"></label>
+            <label class="fl"><span>OTP 앱의 6자리 번호 (또는 복구 코드)</span><input id="otpOffCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="11"></label>
+            <button class="btn btn-weak" id="otpOff">2단계 인증 끄기</button>
+          </form>
+          <p class="note" id="otpLost" hidden>휴대폰과 복구 코드를 모두 잃어버렸다면 서버 컴퓨터에서 <code>withalbum-server admin disable-otp -login &lt;이메일&gt;</code>(Docker는 <code>docker compose stop withalbum</code> 후 <code>docker compose run --rm withalbum admin disable-otp -login &lt;이메일&gt;</code>)로 끌 수 있어요.</p>
+          <div class="feedback" id="otpFeedback" role="alert"></div>
+        </section>
         <section class="card">
           <h2 class="t-h2">비밀번호 변경</h2>
           <p class="note">변경하면 이 브라우저를 제외한 모든 기기가 로그아웃됩니다.</p>
@@ -644,21 +675,35 @@
         <section class="card" id="mailServerCard">
           <h2 class="t-h2">1. 보내는 메일 계정</h2>
           <p class="note" id="mailServerState">확인 중</p>
-          <div id="mailHow" hidden>
-            <ol class="how">
-              <li>메일을 보낼 Google 계정에서 <strong>2단계 인증</strong>을 켜요. 관리자 본인의 Gmail이면 충분해요(보내는 사람과 받는 사람이 같아도 돼요).</li>
-              <li>Google 계정 → 보안 → <strong>앱 비밀번호</strong>(<code>myaccount.google.com/apppasswords</code>)에서 16자리 비밀번호를 만들어요. 무료예요. 이 비밀번호는 누구에게도 보내지 마세요.</li>
-              <li>서버 폴더의 <code>.env</code> 파일에 아래 세 줄을 넣고 앱 비밀번호 자리를 바꾼 뒤 <code>chmod 600 .env</code> 해요.</li>
-            </ol>
-            <pre class="env-block" id="mailEnv"></pre>
-            <div class="copy-row"><button type="button" class="btn btn-weak" id="mailEnvCopy">세 줄 복사</button></div>
-            <ol class="how" start="4">
-              <li>Docker는 <code>docker compose up -d</code>를 다시 실행해요(메일 전용 <code>mailer</code> 컨테이너가 켜져요). 직접 실행하는 서버는 같은 값을 환경 변수로 주고 다시 시작해요.</li>
-              <li>아래 <strong>다시 확인</strong>을 눌러요.</li>
-            </ol>
-            <p class="note">앱 비밀번호는 이 화면에서 받지 않아요. 사진 서버가 메일 비밀번호를 갖지 않도록 메일 컨테이너만 읽어요.</p>
+          <div class="copy-row" id="mailAcctActions" hidden>
+            <button type="button" class="btn btn-weak" id="mailChange">계정 바꾸기</button>
+            <button type="button" class="btn btn-weak" id="mailClearOpen">연결 끊기</button>
           </div>
-          <div class="copy-row"><button type="button" class="btn btn-weak" id="mailRecheck">다시 확인</button></div>
+          <form id="mailAcctForm" class="pw-form" novalidate hidden>
+            <label class="fl"><span>메일 서비스</span><select id="mailProvider">
+              <option value="gmail">Gmail</option><option value="naver">네이버 메일</option><option value="daum">다음·카카오 메일</option><option value="icloud">iCloud 메일</option>
+            </select></label>
+            <ol class="how" id="mailProviderHow"></ol>
+            <label class="fl"><span>보내는 메일 주소</span><input id="mailUser" type="email" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            <label class="fl"><span id="mailAppPwLabel">앱 비밀번호</span><input id="mailAppPw" type="password" autocomplete="off" spellcheck="false"></label>
+            <label class="fl"><span>이 서버의 관리자 비밀번호</span><input id="mailAdminPw" type="password" autocomplete="current-password"></label>
+            <p class="note">앱 비밀번호는 서버에 저장되지 않고 메일 발송 담당(mailer)에게 한 번 넘겨진 뒤, 다시 화면에 나오지 않아요. 집 안에서 연결했을 때만 바꿀 수 있어요.</p>
+            <div class="copy-row"><button class="btn btn-solid" id="mailSave">저장하고 연결 확인</button><button type="button" class="btn btn-weak" id="mailCancel" hidden>취소</button></div>
+          </form>
+          <form id="mailClearForm" class="pw-form" novalidate hidden>
+            <p class="note">연결을 끊으면 비밀번호를 잊었을 때 메일로 되찾을 수 없어요.</p>
+            <label class="fl"><span>관리자 비밀번호</span><input id="mailClearPw" type="password" autocomplete="current-password"></label>
+            <div class="copy-row"><button class="btn btn-solid" id="mailClear">연결 끊기</button><button type="button" class="btn btn-weak" id="mailClearCancel">취소</button></div>
+          </form>
+          <div class="feedback" id="mailFeedback" role="alert"></div>
+          <details id="mailEnvBox">
+            <summary>서버 설정 파일(.env)로 하기</summary>
+            <div id="mailHow">
+              <p class="note">화면에서 넣을 수 없을 때(메일 발송 컨테이너가 옛 버전이거나 다른 메일 서버를 쓸 때) 서버 폴더의 <code>.env</code>에 넣고 <code>chmod 600 .env</code> 후 <code>docker compose up -d</code>를 다시 실행해요. 화면에서 넣은 계정이 있으면 그 계정이 먼저 쓰여요.</p>
+              <pre class="env-block" id="mailEnv"></pre>
+              <div class="copy-row"><button type="button" class="btn btn-weak" id="mailEnvCopy">세 줄 복사</button></div>
+            </div>
+          </details>
         </section>
         <section class="card" id="emailCard" data-admin="1" hidden>
           <h2 class="t-h2">2. 관리자 이메일 확인</h2>
@@ -744,7 +789,7 @@
     const INVITE_ROLES = ['CONTRIBUTOR', 'VIEWER', 'UPLOADER'];
     const SERVER_ROLE = {SERVER_ADMIN: '서버 관리자', USER: '일반 사용자'};
     const ERR = {
-      invalid_email: '이메일 주소 형식이 올바르지 않아요.', mail_unavailable: '이 서버에 메일이 연결되지 않았어요. 서버 컴퓨터에서 admin reset-password로 되찾을 수 있어요(docs/ADMIN_EMAIL.md).',
+      invalid_email: '이메일 주소 형식이 올바르지 않아요.', mail_unavailable: '이 서버에 메일이 연결되지 않았어요. 서버 컴퓨터에서 admin reset-password로 되찾을 수 있어요(docs/ADMIN_EMAIL.md).', unknown_provider: '지원하지 않는 메일 서비스예요.', otp_invalid: '번호가 맞지 않거나 이미 쓴 번호예요. 앱에 새로 나온 번호를 넣어 주세요.', otp_setup_expired: '10분이 지났거나 여러 번 틀렸어요. QR 코드를 다시 만들어 주세요.', otp_enabled: '2단계 인증이 이미 켜져 있어요.', otp_disabled: '2단계 인증이 꺼져 있어요.', invalid_app_password: '앱 비밀번호 형식이 올바르지 않아요(띄어쓰기 없이 8자 이상, 영문·숫자·기호).', mail_not_configurable: '메일 발송 담당(mailer)이 응답하지 않거나 화면 설정을 지원하지 않아요.',
       mail_failed: '메일을 보내지 못했어요. 서버의 메일 설정을 확인해 주세요.', code_invalid: '번호가 맞지 않아요. 다시 확인해 주세요.',
       code_expired: '번호가 만료됐거나 여러 번 틀렸어요. 번호를 다시 받아 주세요.', password_change_required: '새 비밀번호를 먼저 정해 주세요.',
       sign_up_request_not_found: '이미 처리된 가입 요청이에요.',
@@ -976,7 +1021,7 @@
       if (name !== 'album') { revokeThumbs(); album = null; inviteCtx = null; }
       if (focus) { (focusAfter && $(focusAfter) || $('tab-' + name).querySelector('h1')).focus(); focusAfter = null; }
       if (name === 'album') loadAlbum(hashAlbumID());
-      if (name === 'devices') loadDevices();
+      if (name === 'devices') { loadDevices(); loadOtp(); }
       if (name === 'users') loadUsers();
       if (name === 'storage') loadStorage(false);
       if (name === 'server') loadServer();
@@ -1978,6 +2023,84 @@
       } finally { $('mustSubmit').disabled = false; }
     });
 
+    // ---- two-step sign-in (M80) ----
+    let otpQRURL = '';
+    function otpSay(text, isError) {
+      $('otpFeedback').textContent = text || '';
+      $('otpFeedback').className = isError ? 'feedback error' : 'feedback';
+    }
+    function otpForms(which) {
+      ['otpStartForm', 'otpConfirmForm', 'otpRecoveryBox', 'otpOffForm'].forEach(id => { $(id).hidden = id !== which; });
+      if (which !== 'otpConfirmForm' && otpQRURL) { URL.revokeObjectURL(otpQRURL); otpQRURL = ''; $('otpQR').replaceChildren(); $('otpSecret').textContent = ''; }
+    }
+    async function loadOtp() {
+      try {
+        const st = await api('/api/v1/me/otp');
+        $('otpState').textContent = st.enabled ? '켜져 있어요 · ' + fmtTime(st.enabled_at) + '부터 · 남은 복구 코드 ' + st.recovery_codes_left + '개'
+          : '꺼져 있어요. 켜면 비밀번호가 새어 나가도 휴대폰 없이는 로그인할 수 없어요.';
+        $('otpLost').hidden = !st.enabled;
+        if ($('otpRecoveryBox').hidden && $('otpConfirmForm').hidden) otpForms(st.enabled ? 'otpOffForm' : 'otpStartForm');
+      } catch (err) { $('otpState').textContent = '상태를 읽지 못했어요: ' + err.message; }
+    }
+    $('otpStartForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!$('otpStartPw').value) { otpSay('현재 비밀번호를 입력해 주세요.', true); $('otpStartPw').focus(); return; }
+      $('otpStart').disabled = true;
+      try {
+        const r = await api('/api/v1/me/otp/start', json('POST', {current_password: $('otpStartPw').value}));
+        $('otpStartPw').value = '';
+        const bin = atob(r.qr_png), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        otpForms('otpConfirmForm');
+        otpQRURL = URL.createObjectURL(new Blob([bytes], {type: 'image/png'}));
+        $('otpQR').replaceChildren(el('img', {src: otpQRURL, alt: 'OTP 앱에 추가할 QR 코드', className: 'otp-qr', width: 240, height: 240}));
+        $('otpSecret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim();
+        $('otpCode').value = '';
+        otpSay('');
+        $('otpCode').focus();
+      } catch (err) { if (err instanceof ApiError) otpSay(err.message, true); else fail(err); }
+      finally { $('otpStart').disabled = false; }
+    });
+    $('otpSecretCopy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText($('otpSecret').textContent.replace(/ /g, '')); otpSay('키를 복사했어요.'); }
+      catch (e) { otpSay('복사하지 못했어요. 키를 직접 선택해 복사하세요.', true); }
+    });
+    $('otpCancel').addEventListener('click', () => { otpForms('otpStartForm'); otpSay(''); });
+    $('otpConfirmForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const code = $('otpCode').value.replace(/\s/g, '');
+      if (!/^[0-9]{6}$/.test(code)) { otpSay('숫자 6자리를 입력해 주세요.', true); $('otpCode').focus(); return; }
+      $('otpConfirm').disabled = true;
+      try {
+        const r = await api('/api/v1/me/otp/confirm', json('POST', {code}));
+        otpForms('otpRecoveryBox');
+        $('otpRecovery').textContent = r.recovery_codes.join('\n');
+        otpSay('2단계 인증을 켰어요. 다음 로그인부터 OTP 앱의 번호가 필요해요.');
+        loadOtp();
+      } catch (err) {
+        if (!(err instanceof ApiError)) { fail(err); return; }
+        if (err.code === 'otp_setup_expired') otpForms('otpStartForm');
+        otpSay(err.message, true);
+      } finally { $('otpConfirm').disabled = false; }
+    });
+    $('otpRecoveryCopy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText($('otpRecovery').textContent); otpSay('복구 코드를 복사했어요. 안전한 곳에 붙여 두세요.'); }
+      catch (e) { otpSay('복사하지 못했어요. 코드를 직접 선택해 복사하세요.', true); }
+    });
+    $('otpRecoveryDone').addEventListener('click', () => { $('otpRecovery').textContent = ''; otpForms('otpOffForm'); otpSay(''); loadOtp(); });
+    $('otpOffForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!$('otpOffPw').value || !$('otpOffCode').value.trim()) { otpSay('현재 비밀번호와 OTP 번호(또는 복구 코드)를 입력해 주세요.', true); return; }
+      $('otpOff').disabled = true;
+      try {
+        await api('/api/v1/me/otp/delete', json('POST', {current_password: $('otpOffPw').value, code: $('otpOffCode').value.trim()}));
+        $('otpOffPw').value = ''; $('otpOffCode').value = '';
+        otpForms('otpStartForm');
+        otpSay('2단계 인증을 껐어요.');
+        loadOtp();
+      } catch (err) { if (err instanceof ApiError) otpSay(err.message, true); else fail(err); }
+      finally { $('otpOff').disabled = false; }
+    });
     // ---- administrator e-mail ----
     function emailSay(text, isError) {
       $('emailFeedback').textContent = text || '';
@@ -2023,21 +2146,110 @@
       const user = me && me.user.login_name.includes('@') ? me.user.login_name : 'you@gmail.com';
       return 'WITHALBUM_SMTP_HOST=smtp.gmail.com\nWITHALBUM_SMTP_USER=' + user + '\nWITHALBUM_SMTP_PASSWORD=앱비밀번호16자리';
     }
+    const MAIL_HOW = {
+      gmail: ['Google 계정에서 2단계 인증을 켜요.', 'Google 계정 → 보안 → 앱 비밀번호(myaccount.google.com/apppasswords)에서 16자리를 만들어요. 무료예요.'],
+      naver: ['네이버 메일 → 환경설정 → POP3/IMAP 설정에서 IMAP/SMTP 사용을 켜요.', '네이버 2단계 인증을 쓰면 네이버 ID → 보안설정 → 애플리케이션 비밀번호를 만들어 넣고, 아니면 네이버 비밀번호를 넣어요.'],
+      daum: ['다음 메일 → 환경설정 → IMAP/SMTP 사용을 켜요.', '카카오 2단계 인증을 쓰면 카카오 계정의 앱 비밀번호를 만들어 넣어요.'],
+      icloud: ['Apple 계정에서 2단계 인증을 켜요.', 'Apple 계정(account.apple.com) → 로그인 및 보안 → 앱 암호를 만들어요.']
+    };
+    const MAIL_RESULT = Object.assign({}, SMTP_ERR, {
+      smtp_auth: '메일 주소나 앱 비밀번호가 맞지 않아요. 일반 비밀번호가 아니라 앱 비밀번호인지, 2단계 인증이 켜져 있는지 확인해 주세요.',
+      save_failed: '메일 발송 담당이 계정을 저장하지 못했어요. 서버 로그(mailer)를 확인해 주세요.',
+      not_configurable: '메일 발송 담당이 화면 설정을 지원하지 않아요. 서버를 최신 버전으로 업데이트해 주세요.'});
+    function mailSay(text, isError) {
+      $('mailFeedback').textContent = text || '';
+      $('mailFeedback').className = isError ? 'feedback error' : 'feedback';
+    }
+    function renderMailHow() {
+      const steps = MAIL_HOW[$('mailProvider').value] || [];
+      $('mailProviderHow').replaceChildren(...steps.map(x => el('li', {text: x})));
+      $('mailAppPwLabel').textContent = $('mailProvider').value === 'gmail' || $('mailProvider').value === 'icloud' ? '앱 비밀번호' : '앱 비밀번호(또는 메일 비밀번호)';
+    }
+    function guessProvider(addr) {
+      const d = (addr.split('@')[1] || '').toLowerCase();
+      return d === 'naver.com' ? 'naver' : (d === 'daum.net' || d === 'hanmail.net' || d === 'kakao.com') ? 'daum' : (d === 'icloud.com' || d === 'me.com' || d === 'mac.com') ? 'icloud' : 'gmail';
+    }
+    let mailState = null;
+    function showMailForm(open) {
+      $('mailAcctForm').hidden = !open;
+      $('mailClearForm').hidden = true;
+      $('mailCancel').hidden = !(mailState && mailState.configured);
+      if (open) {
+        const addr = (mailState && mailState.account) || (me && me.user.login_name.includes('@') ? me.user.login_name : '');
+        if (!$('mailUser').value) { $('mailUser').value = addr; $('mailProvider').value = guessProvider(addr); }
+        renderMailHow();
+      }
+    }
     async function loadMail() {
       $('mailEnv').textContent = mailEnvText();
       $('mailLaterRow').hidden = !!(me && me.email_verified);
       $('mailServerState').textContent = '확인 중';
       try {
-        const st = await api('/api/v1/admin/server/mail');
+        const st = mailState = await api('/api/v1/admin/server/mail');
         me.mail_configured = st.configured;
         showEmailState();
-        $('mailHow').hidden = st.configured && !st.last_error;
-        $('mailServerState').textContent = !st.configured ? '아직 연결되지 않았어요. 아래 순서대로 하면 5분 정도 걸려요.'
-          : st.last_error ? '연결은 됐지만 마지막 메일을 보내지 못했어요. ' + (SMTP_ERR[st.last_error] || st.last_error)
-          : '연결됐어요.' + (st.last_sent_at ? ' 마지막으로 보낸 때: ' + fmtTime(st.last_sent_at) : '') + (me.email_verified ? '' : ' 이제 아래에서 관리자 이메일을 확인해 주세요.');
+        const origin = st.source === 'web' ? '이 화면에서 설정' : '서버 설정 파일(.env)';
+        $('mailServerState').textContent = !st.configured
+          ? (st.configurable ? '아직 연결되지 않았어요. 메일 주소와 앱 비밀번호를 넣으면 바로 연결을 확인해요.' : '메일 발송 담당(mailer)이 응답하지 않아요. Docker는 docker compose up -d로 mailer 컨테이너를 켜 주세요. 켜는 동안에는 아래 설정 파일 방법도 쓸 수 있어요.')
+          : '연결됐어요 · ' + (st.account || '') + ' (' + origin + ')' + (st.last_error ? ' · 마지막 발송 실패: ' + (SMTP_ERR[st.last_error] || st.last_error) : st.last_sent_at ? ' · 마지막 발송 ' + fmtTime(st.last_sent_at) : '') + (me.email_verified ? '' : ' · 이제 아래에서 관리자 이메일을 확인해 주세요.');
+        $('mailAcctActions').hidden = !(st.configured && st.configurable);
+        $('mailClearOpen').hidden = st.source !== 'web';
+        $('mailEnvBox').hidden = st.configured && st.configurable;
+        if (!st.configurable) $('mailEnvBox').open = true;
+        showMailForm(!st.configured && st.configurable);
       } catch (err) { $('mailServerState').textContent = '메일 상태를 읽지 못했어요: ' + err.message; }
     }
-    $('mailRecheck').addEventListener('click', () => loadMail());
+    // The mailer signs in once and answers through the status.
+    async function waitMailRequest(id) {
+      for (let i = 0; i < 30; i++) {
+        await new Promise(r => setTimeout(r, 1500));
+        try {
+          const st = await api('/api/v1/admin/server/mail');
+          if (st.request && st.request.id === id) return st.request.result;
+        } catch (err) {}
+      }
+      return 'timeout';
+    }
+    $('mailProvider').addEventListener('change', renderMailHow);
+    $('mailUser').addEventListener('change', () => { $('mailProvider').value = guessProvider($('mailUser').value); renderMailHow(); });
+    $('mailChange').addEventListener('click', () => { $('mailUser').value = ''; showMailForm(true); mailSay(''); $('mailAppPw').focus(); });
+    $('mailCancel').addEventListener('click', () => { showMailForm(false); mailSay(''); });
+    $('mailClearOpen').addEventListener('click', () => { $('mailAcctForm').hidden = true; $('mailClearForm').hidden = false; mailSay(''); $('mailClearPw').focus(); });
+    $('mailClearCancel').addEventListener('click', () => { $('mailClearForm').hidden = true; mailSay(''); });
+    async function mailSubmit(path, method, body, button, done) {
+      button.disabled = true;
+      mailSay('메일 서버에 로그인해 보는 중이에요…');
+      try {
+        const r = await api(path, json(method, body));
+        const result = await waitMailRequest(r.request_id);
+        if (result === 'ok') { await done(); return; }
+        mailSay(result === 'timeout' ? '메일 발송 담당이 응답하지 않아요. mailer 컨테이너가 켜져 있는지 확인해 주세요.' : (MAIL_RESULT[result] || result), true);
+      } catch (err) {
+        if (!(err instanceof ApiError)) { mailSay(); fail(err); return; }
+        mailSay(err.code === 'rate_limited' ? '조금 뒤에 다시 해 주세요(' + waitText(err.retryAfter) + ').' : err.message, true);
+      } finally { button.disabled = false; }
+    }
+    $('mailAcctForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!$('mailUser').value.trim()) { mailSay('보내는 메일 주소를 입력해 주세요.', true); $('mailUser').focus(); return; }
+      if (!$('mailAppPw').value.trim()) { mailSay('앱 비밀번호를 입력해 주세요.', true); $('mailAppPw').focus(); return; }
+      if (!$('mailAdminPw').value) { mailSay('이 서버의 관리자 비밀번호를 입력해 주세요.', true); $('mailAdminPw').focus(); return; }
+      const body = {provider: $('mailProvider').value, user: $('mailUser').value.trim(), password: $('mailAppPw').value, current_password: $('mailAdminPw').value};
+      $('mailAppPw').value = ''; $('mailAdminPw').value = '';
+      await mailSubmit('/api/v1/admin/server/mail/account', 'PUT', body, $('mailSave'), async () => {
+        $('mailUser').value = '';
+        await loadMail();
+        mailSay('연결됐어요. ' + (me.email_verified ? '' : '아래에서 관리자 이메일로 확인 번호를 보내 실제로 메일이 오는지 확인해 주세요.'));
+        if (!me.email_verified) { if (!$('emailNew').value) $('emailNew').value = body.user; $('emailPw').focus(); }
+      });
+    });
+    $('mailClearForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!$('mailClearPw').value) { mailSay('관리자 비밀번호를 입력해 주세요.', true); $('mailClearPw').focus(); return; }
+      const body = {current_password: $('mailClearPw').value};
+      $('mailClearPw').value = '';
+      await mailSubmit('/api/v1/admin/server/mail/account/delete', 'POST', body, $('mailClear'), async () => { await loadMail(); mailSay('연결을 끊었어요.'); });
+    });
     $('mailEnvCopy').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(mailEnvText()); say('세 줄을 복사했어요. 앱 비밀번호 자리를 바꿔 넣어 주세요.'); }
       catch (e) { say('복사하지 못했어요. 위 세 줄을 직접 선택해 복사하세요.', true); }
@@ -2091,14 +2303,39 @@
         emailSay(err.message, true);
       } finally { $('codeSubmit').disabled = false; }
     });
+    // Two-step sign-in (M80): after "otp_required" the password is kept in
+    // memory until the code is sent or the form is reset.
+    let pendingLogin = null;
+    // The password field is emptied after each attempt, so it is not
+    // required while the code is asked for.
+    function resetOtpStep() { pendingLogin = null; $('otpRow').hidden = true; $('loginOtp').value = ''; $('password').required = true; }
+    $('loginName').addEventListener('input', resetOtpStep);
     $('login').addEventListener('submit', async e => {
       e.preventDefault();
+      const name = $('loginName').value.trim(), pw = $('password').value || (pendingLogin && pendingLogin.pw) || '';
+      const otp = $('otpRow').hidden ? '' : $('loginOtp').value.trim();
+      if (!$('otpRow').hidden && !otp) { loginSay('OTP 앱의 6자리 번호를 입력해 주세요.', true); $('loginOtp').focus(); return; }
       try {
         const r = await send('/api/v1/auth/login', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({login_name: $('loginName').value.trim(), password: $('password').value, device_name: 'Web dashboard', platform: 'web'})});
+          body: JSON.stringify({login_name: name, password: pw, device_name: 'Web dashboard', platform: 'web', otp})});
         $('password').value = '';
-        if (r.status === 429) { showLogin('시도가 너무 많습니다. 잠시 후 다시 시도하세요.'); return; }
-        if (!r.ok) { showLogin('이메일(아이디) 또는 비밀번호가 올바르지 않습니다.'); return; }
+        if (r.status === 429) { resetOtpStep(); showLogin('시도가 너무 많습니다. 잠시 후 다시 시도하세요.'); return; }
+        if (!r.ok) {
+          let code = '';
+          try { code = (await r.json()).error || ''; } catch (err) {}
+          if (code === 'otp_required' || code === 'otp_invalid') {
+            pendingLogin = {pw};
+            $('otpRow').hidden = false; $('loginOtp').value = ''; $('password').required = false;
+            loginSay(code === 'otp_required' ? '2단계 인증이 켜져 있어요. OTP 앱(Google OTP)의 6자리 번호를 입력해 주세요. 휴대폰이 없으면 복구 코드를 넣으세요.'
+              : '번호가 맞지 않거나 이미 쓴 번호예요. 앱에 새로 나온 번호를 넣어 주세요.', code === 'otp_invalid');
+            $('loginOtp').focus();
+            return;
+          }
+          resetOtpStep();
+          showLogin('이메일(아이디) 또는 비밀번호가 올바르지 않습니다.');
+          return;
+        }
+        resetOtpStep();
         await reload();
       } catch (err) { if (err instanceof Offline) showOffline(); else showLogin(err.message); }
     });
