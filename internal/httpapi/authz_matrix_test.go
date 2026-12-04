@@ -113,6 +113,8 @@ var matrixClasses = map[string]matrixClass{
 	"GET /api/v1/admin/users/{userID}/devices":                classAdmin,
 	"DELETE /api/v1/admin/users/{userID}/devices/{deviceID}":  classAdmin,
 	"GET /api/v1/admin/users/{userID}/folders":                classAdmin,
+	"GET /api/v1/admin/users/{userID}/delete":                 classAdmin,
+	"POST /api/v1/admin/users/{userID}/delete":                classAdmin,
 	"GET /api/v1/admin/users/{userID}/sign-ins":               classAdmin,
 	"DELETE /api/v1/admin/users/{userID}/sign-ins/{provider}": classAdmin,
 	"GET /api/v1/admin/sign-up-requests":                      classAdmin,

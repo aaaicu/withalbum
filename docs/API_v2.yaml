@@ -1249,6 +1249,60 @@ paths:
         '401': {description: unauthorized}
         '403': {description: 'forbidden (not SERVER_ADMIN) or csrf_failed'}
         '404': {description: sign_up_request_not_found}
+  /api/v1/admin/users/{user_id}/delete:
+    get:
+      tags: [Server Admin]
+      summary: What deleting this account would affect (SERVER_ADMIN only, M83)
+      parameters:
+        - $ref: '#/components/parameters/UserID'
+      responses:
+        '200':
+          description: Counts only (never album names or contents)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [owned_albums, uploads_elsewhere, last_admin, self]
+                properties:
+                  owned_albums: {type: integer, minimum: 0}
+                  uploads_elsewhere: {type: integer, minimum: 0, description: Photos the account uploaded to other people's albums}
+                  last_admin: {type: boolean, description: 'The account is the last administrator who can sign in; it cannot be deleted'}
+                  self: {type: boolean, description: 'The caller itself (use POST /api/v1/me/delete)'}
+        '401': {description: unauthorized}
+        '403': {description: forbidden}
+        '404': {description: not_found}
+    post:
+      tags: [Server Admin]
+      summary: Delete another account (SERVER_ADMIN only, M83)
+      description: >-
+        The same deletion as POST /api/v1/me/delete, confirmed with the
+        administrator's password: sessions end, sign-ins and memberships go,
+        the account row stays without a name. Owned albums are deleted (30
+        days in the trash, then purged) only with delete_albums; photos in
+        other people's albums stay without a name unless delete_uploads.
+      parameters:
+        - $ref: '#/components/parameters/UserID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password]
+              properties:
+                current_password: {type: string, description: "The administrator's own password"}
+                delete_albums: {type: boolean, default: false}
+                delete_uploads: {type: boolean, default: false}
+      responses:
+        '204': {description: Deleted}
+        '400': {description: 'invalid_json, invalid_request'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed, invalid_credentials'}
+        '404': {description: not_found}
+        '409': {description: 'cannot_delete_self, last_admin, owns_albums'}
+        '415': {description: json_required}
+        '429': {description: rate_limited}
+        '503': {description: storage_unavailable}
   /api/v1/admin/users/{user_id}/folders:
     get:
       tags: [Server Admin]

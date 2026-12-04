@@ -6,6 +6,7 @@ import (
 
 	"github.com/aaaicu/withalbum/internal/auth/password"
 	"github.com/aaaicu/withalbum/internal/auth/session"
+	"github.com/aaaicu/withalbum/internal/authz"
 	"github.com/aaaicu/withalbum/internal/meta"
 )
 
@@ -64,12 +65,34 @@ func (s *Store) deleteAccount(ctx context.Context, d meta.AccountDeletion) error
 		return err
 	}
 	defer tx.Rollback()
-	p, err := principalTx(ctx, tx, d.UserID, d.SessionID)
-	if err != nil {
-		return err
-	}
-	if !p.Active || d.SessionID == "" {
-		return meta.ErrAccountGone
+	action, actor := "account.delete", d.UserID
+	if d.ActorUserID != "" && d.ActorUserID != d.UserID {
+		// An administrator deletes another account (M83): the
+		// administrator's session must still be valid, the target may be
+		// disabled.
+		a, err := principalTx(ctx, tx, d.ActorUserID, d.SessionID)
+		if err != nil {
+			return err
+		}
+		if !a.Active || d.SessionID == "" || a.ServerRole != authz.ServerAdmin {
+			return meta.ErrAccountGone
+		}
+		var exists bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE user_id = ? AND deleted_at IS NULL)", d.UserID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return meta.ErrNoAccount
+		}
+		action, actor = "account.delete_by_admin", d.ActorUserID
+	} else {
+		p, err := principalTx(ctx, tx, d.UserID, d.SessionID)
+		if err != nil {
+			return err
+		}
+		if !p.Active || d.SessionID == "" {
+			return meta.ErrAccountGone
+		}
 	}
 	if err := requireOtherAdmin(ctx, tx, d.UserID); err != nil {
 		return err
@@ -106,6 +129,8 @@ func (s *Store) deleteAccount(ctx context.Context, d meta.AccountDeletion) error
 		{"DELETE FROM sign_up_requests WHERE user_id = ?", []any{d.UserID}},
 		{"DELETE FROM email_codes WHERE user_id = ?", []any{d.UserID}},
 		{"DELETE FROM password_resets WHERE user_id = ?", []any{d.UserID}},
+		{"DELETE FROM totp_pending WHERE user_id = ?", []any{d.UserID}},
+		{"DELETE FROM totp_recovery_codes WHERE user_id = ?", []any{d.UserID}},
 	} {
 		if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
 			return err
@@ -119,11 +144,12 @@ func (s *Store) deleteAccount(ctx context.Context, d meta.AccountDeletion) error
 	}
 	// The user ID is random, so the freed login name says nothing.
 	if _, err := tx.ExecContext(ctx, `UPDATE users SET login_name = ?, display_name = ?, password_hash = ?, has_password = 0, email_verified_at = NULL,
+		totp_secret = NULL, totp_enabled_at = NULL,
 		server_role = 'USER', can_create_albums = 0, status = 'disabled', deleted_at = ? WHERE user_id = ?`,
 		"deleted-"+d.UserID[:min(24, len(d.UserID))], deletedName, password.LockedPrefix+"deleted", ts, d.UserID); err != nil {
 		return err
 	}
-	if err := recordAlbum(ctx, tx, d.UserID, "account.delete", "user", d.UserID, map[string]any{
+	if err := recordAlbum(ctx, tx, actor, action, "user", d.UserID, map[string]any{
 		"albums_deleted": h.Albums, "uploads": h.Uploads, "uploads_to_trash": d.DeleteUploads}); err != nil {
 		return err
 	}
