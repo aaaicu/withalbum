@@ -190,7 +190,9 @@
     .feedback:empty { display: none; }
 
     /* tables */
-    .scroll { overflow-x: auto; }
+    /* position: hidden labels (.sr-only) inside a scrolled table stay in it
+       instead of widening the page on a phone. */
+    .scroll { overflow-x: auto; position: relative; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 19px; }
     th, td { text-align: left; padding: var(--x2) var(--x1_5); border-bottom: 1px solid var(--stroke-neutral-weak); vertical-align: middle; }
     th { color: var(--fg-neutral-muted); font-weight: 700; font-size: 13px; }
@@ -256,6 +258,10 @@
     .notices.wide { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
     .card.flush { padding: var(--x5) 0 var(--x2); }
     .card.flush > .card-head { padding: 0 var(--x5); }
+    /* rows reach the card edge by themselves in a flush card (no negative margin past it) */
+    .card.flush > .rows { margin: 0; }
+    /* the TLS fingerprint is one long word */
+    #tlsInfo { overflow-wrap: anywhere; }
     .card.flush > .scroll { padding: 0 var(--x5); }
     .card.flush > .panel { margin: 0 var(--x5) var(--x3); }
     .who { display: flex; align-items: center; gap: var(--x2_5); min-width: 0; }
