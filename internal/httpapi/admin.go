@@ -19,6 +19,8 @@ func (s *Server) adminRoutes(rt *router) {
 	rt.handle("GET /api/v1/admin/server/tls", s.serverTLS)
 	rt.handle("GET /api/v1/admin/server/storage", s.serverStorage)
 	rt.handle("GET /api/v1/admin/users/{userID}/folders", s.adminOwnedFolders)
+	rt.handle("GET /api/v1/admin/users/{userID}/delete", s.adminDeletionInfo)
+	rt.handle("POST /api/v1/admin/users/{userID}/delete", s.adminDeleteUser)
 	rt.handle("POST /api/v1/admin/folders/{folderID}/owner", s.adminReassignArchivedOwner)
 }
 

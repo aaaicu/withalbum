@@ -153,3 +153,67 @@ func TestDeleteAccountLastAdminAndPassword(t *testing.T) {
 	wantStatus(t, "member", e.call(t, "POST", "/api/v1/me/delete", map[string]any{"current_password": userPassword}, bearer(m)), 204, "")
 	wantStatus(t, "login", e.login(t, "member", userPassword, "ios"), 401, "invalid_credentials")
 }
+
+// TestAdminDeletesUser (M83): an administrator deletes another account with
+// its own password; owned albums only when asked; never itself or the last
+// administrator; a USER cannot.
+func TestAdminDeletesUser(t *testing.T) {
+	e, _ := newSignInEnv(t, true, ratelimit.Config{IPBurst: 1000, PairFailures: 100, AccountFailures: 100})
+	admin, _ := e.mustLogin(t, "root", adminPassword)
+	m, _ := e.mustLogin(t, "member", userPassword)
+	me := e.call(t, "GET", "/api/v1/me", nil, bearer(m))
+	id := me.body["user"].(map[string]any)["user_id"].(string)
+	del := func(tok, uid string, body map[string]any) resp {
+		t.Helper()
+		return e.call(t, "POST", "/api/v1/admin/users/"+uid+"/delete", body, bearer(tok))
+	}
+	wantStatus(t, "by a user", del(m, e.admin.ID, map[string]any{"current_password": userPassword}), 403, "")
+	wantStatus(t, "self", del(admin, e.admin.ID, map[string]any{"current_password": adminPassword}), 409, "cannot_delete_self")
+	wantStatus(t, "unknown", del(admin, strings.Repeat("0", 32), map[string]any{"current_password": adminPassword}), 404, "")
+	wantStatus(t, "no password", del(admin, id, map[string]any{}), 400, "invalid_request")
+
+	if _, err := e.db.Exec("UPDATE users SET can_create_albums = 1 WHERE user_id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, "own album", e.call(t, "POST", "/api/v1/folders", map[string]string{"name": "멤버 앨범"}, bearer(m)), 201, "")
+	info := e.call(t, "GET", "/api/v1/admin/users/"+id+"/delete", nil, bearer(admin))
+	wantStatus(t, "info", info, 200, "")
+	if info.body["owned_albums"] != float64(1) || info.body["last_admin"] != false || info.body["self"] != false {
+		t.Fatalf("info %s", info.raw)
+	}
+	wantStatus(t, "owns albums", del(admin, id, map[string]any{"current_password": adminPassword}), 409, "owns_albums")
+	wantStatus(t, "wrong password", del(admin, id, map[string]any{"current_password": "not it", "delete_albums": true}), 403, "invalid_credentials")
+	r := del(admin, id, map[string]any{"current_password": adminPassword, "delete_albums": true})
+	if r.status != 204 {
+		t.Fatalf("delete: %d %s", r.status, r.raw)
+	}
+	wantStatus(t, "session ended", e.call(t, "GET", "/api/v1/me", nil, bearer(m)), 401, "unauthorized")
+	wantStatus(t, "login", e.login(t, "member", userPassword, "ios"), 401, "invalid_credentials")
+	wantStatus(t, "gone", e.call(t, "GET", "/api/v1/admin/users/"+id, nil, bearer(admin)), 404, "")
+	wantStatus(t, "again", del(admin, id, map[string]any{"current_password": adminPassword}), 404, "")
+	var n int
+	if err := e.db.QueryRow("SELECT count(*) FROM folders WHERE owner_user_id = ? AND deleted_at IS NULL", id).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("albums %d %v", n, err)
+	}
+	if err := e.db.QueryRow("SELECT count(*) FROM audit_log WHERE action = 'account.delete_by_admin' AND actor_user_id = ?", e.admin.ID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("audit %d %v", n, err)
+	}
+	// The administrator still works.
+	wantStatus(t, "admin still in", e.call(t, "GET", "/api/v1/me", nil, bearer(admin)), 200, "")
+}
+
+// One administrator may delete another while one remains; the deleted
+// administrator's sessions end.
+func TestAdminDeletesAdmin(t *testing.T) {
+	e, _ := newSignInEnv(t, true, ratelimit.Config{IPBurst: 1000, PairFailures: 100, AccountFailures: 100})
+	admin, _ := e.mustLogin(t, "root", adminPassword)
+	m, _ := e.mustLogin(t, "member", userPassword)
+	me := e.call(t, "GET", "/api/v1/me", nil, bearer(m))
+	id := me.body["user"].(map[string]any)["user_id"].(string)
+	if _, err := e.db.Exec("UPDATE users SET server_role = 'SERVER_ADMIN' WHERE user_id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = e.mustLogin(t, "member", userPassword)
+	wantStatus(t, "other admin", e.call(t, "POST", "/api/v1/admin/users/"+e.admin.ID+"/delete", map[string]any{"current_password": userPassword}, bearer(m)), 204, "")
+	wantStatus(t, "deleted admin's session", e.call(t, "GET", "/api/v1/me", nil, bearer(admin)), 401, "unauthorized")
+}

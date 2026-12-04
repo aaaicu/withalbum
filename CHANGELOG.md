@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (administrators delete accounts, M83)
+- Dashboard → 사용자 → a user → "계정 삭제": the same deletion as an account's own (M67), confirmed with the administrator's own password. Owned albums go (30 days in the trash, then purged) only when chosen; photos in other people's albums stay without a name unless moved to the trash. Never one's own account or the last administrator who can sign in. Routes `GET|POST /api/v1/admin/users/{user_id}/delete`; audit `account.delete_by_admin`. Deleting an account also clears its two-step sign-in.
+
 ## [0.1.0-alpha.11] — 2026-12-04 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.11.md](docs/releases/v0.1.0-alpha.11.md)
