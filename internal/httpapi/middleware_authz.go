@@ -113,6 +113,12 @@ var routePolicies = []RoutePolicy{
 	{"POST /api/v1/admin/folders/{folderID}/owner", AccessServer, authz.ManageAccounts},
 	{"GET /api/v1/admin/server/tls", AccessServer, authz.ManageServer},
 	{"GET /api/v1/admin/server/storage", AccessServer, authz.ManageServer},
+	// Backup from the dashboard (backup_admin.go, M89): choosing the folder
+	// is for an administrator on this Mac only (checked in the handler).
+	{"GET /api/v1/admin/backup", AccessServer, authz.ManageServer},
+	{"PUT /api/v1/admin/backup/settings", AccessServer, authz.ManageServer},
+	{"POST /api/v1/admin/backup/run", AccessServer, authz.ManageServer},
+	{"POST /api/v1/admin/backup/check", AccessServer, authz.ManageServer},
 	// One state for all the caller's folders (sync_state.go): each one
 	// listed only as authz allows (GetAlbumMetadata, ListAlbumAssets).
 	{"GET /api/v1/sync/state", AccessSession, ""},
