@@ -87,7 +87,10 @@ services:
   mailer:
     <<: *hardening
     image: withalbum-server:local
-    command: ["mailer", "-outbox", "/mail"]
+    # -account: where the account set in the dashboard is kept (M79). Only
+    # this container mounts it; the server hands the account over once
+    # through /mail and cannot read it back.
+    command: ["mailer", "-outbox", "/mail", "-account", "/mail-account"]
     environment:
       # Empty host = mail off.
       WITHALBUM_SMTP_HOST: ${WITHALBUM_SMTP_HOST:-}
@@ -97,6 +100,7 @@ services:
       WITHALBUM_SMTP_FROM: ${WITHALBUM_SMTP_FROM:-}
     volumes:
       - mail:/mail
+      - mail-account:/mail-account
     networks: [mailer]
     pids_limit: 32
     mem_limit: 64m
@@ -113,3 +117,5 @@ volumes:
   oidc-keys: {}
   # Mails waiting a few seconds to be sent; deleted once sent.
   mail: {}
+  # The SMTP account set in the dashboard (app password). The mailer only.
+  mail-account: {}

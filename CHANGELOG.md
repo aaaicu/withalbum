@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added (mail account in the dashboard, M79)
+- "메일 연결" takes the mail service (Gmail, Naver, Daum, iCloud), the sending address and the app password, with the administrator's password. The mailer signs in once without sending and reports the result; a refused account is not kept. New routes `PUT /api/v1/admin/server/mail/account` and `POST /api/v1/admin/server/mail/account/delete`; `GET /api/v1/admin/server/mail` adds `account`, `source`, `configurable`, `request` and `providers`.
+- The server keeps nothing: it hands the account to the mailer through the outbox, and the mailer keeps it in its own `mail-account` volume (compose `-account`). The SMTP host comes from the provider name, never from the request. An account set in the dashboard overrides `WITHALBUM_SMTP_*`.
+- A server that runs directly (no `WITHALBUM_MAIL_OUTBOX`) now runs the same mailer in-process, with its queue and account next to the config file (`mail/`, 0700).
+
 ## [0.1.0-alpha.10] — 2026-12-03 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.10.md](docs/releases/v0.1.0-alpha.10.md)
