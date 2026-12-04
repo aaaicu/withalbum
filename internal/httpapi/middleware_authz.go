@@ -101,6 +101,8 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/admin/users/{userID}/devices", AccessServer, authz.ManageAccounts},
 	{"DELETE /api/v1/admin/users/{userID}/devices/{deviceID}", AccessServer, authz.ManageAccounts},
 	{"GET /api/v1/admin/users/{userID}/folders", AccessServer, authz.ManageAccounts},
+	{"GET /api/v1/admin/users/{userID}/delete", AccessServer, authz.ManageAccounts},
+	{"POST /api/v1/admin/users/{userID}/delete", AccessServer, authz.ManageAccounts},
 	{"GET /api/v1/admin/users/{userID}/sign-ins", AccessServer, authz.ManageAccounts},
 	{"DELETE /api/v1/admin/users/{userID}/sign-ins/{provider}", AccessServer, authz.ManageAccounts},
 	{"GET /api/v1/admin/sign-up-requests", AccessServer, authz.ManageAccounts},

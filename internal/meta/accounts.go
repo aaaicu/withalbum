@@ -10,6 +10,10 @@ import (
 type AccountDeletion struct {
 	UserID    string
 	SessionID string
+	// ActorUserID: an administrator deleting another account (M83);
+	// SessionID is then the administrator's session. Empty: the account
+	// deletes itself.
+	ActorUserID string
 	// DeleteAlbums also deletes the albums the account owns (30 days in
 	// the trash, then purged). Without it, owning albums is an error.
 	DeleteAlbums bool
@@ -32,6 +36,8 @@ var (
 	ErrOwnsAlbums = errors.New("account owns albums")
 	// ErrLastAdmin: no other administrator with a password would remain.
 	ErrLastAdmin = errors.New("last administrator")
+	// ErrNoAccount: the account to delete does not exist or is deleted.
+	ErrNoAccount = errors.New("no such account")
 )
 
 // Accounts deletes accounts.

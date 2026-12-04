@@ -798,7 +798,7 @@
       invitee_not_found: '초대할 수 있는 활성 계정이 아닙니다.', already_member: '이미 멤버입니다.',
       invitation_pending: '이미 대기 중인 초대가 있습니다.', invitation_gone: '이미 처리되었거나 만료된 초대입니다.',
       member_not_found: '멤버가 아닙니다.', target_is_owner: '이미 오너입니다.', user_inactive: '활성 계정이 아닙니다.',
-      last_admin: '마지막 관리자는 비활성화·강등할 수 없습니다.', owns_albums: '이 사용자가 소유한 앨범이 있어 비활성화할 수 없습니다.',
+      last_admin: '마지막 관리자는 비활성화·강등할 수 없습니다.', owns_albums: '이 사용자가 소유한 앨범이 있어 비활성화·삭제할 수 없습니다(삭제는 앨범도 함께 지우기를 고르세요).', cannot_delete_self: '내 계정은 앱의 계정 삭제로 지워 주세요.',
       login_taken: '이미 쓰는 아이디입니다.', invalid_login_name: '아이디 형식이 올바르지 않습니다.',
       invalid_display_name: '표시 이름이 올바르지 않습니다.', invalid_password: '새 비밀번호는 10자 이상이고 특수문자가 있어야 해요.',
       invalid_credentials: '현재 비밀번호가 올바르지 않습니다.', rate_limited: '시도가 너무 많습니다. 잠시 후 다시 시도하세요.',
@@ -1783,10 +1783,10 @@
       const box = $('userDetail');
       box.hidden = false;
       box.replaceChildren(el('p', {className: 'note', text: '불러오는 중...'}));
-      let u, devices, owned, signIns;
+      let u, devices, owned, signIns, holdings;
       try {
-        [u, devices, owned, signIns] = await Promise.all([api('/api/v1/admin/users/' + enc(userID)), api('/api/v1/admin/users/' + enc(userID) + '/devices'), api('/api/v1/admin/users/' + enc(userID) + '/folders'),
-          api('/api/v1/admin/users/' + enc(userID) + '/sign-ins')]);
+        [u, devices, owned, signIns, holdings] = await Promise.all([api('/api/v1/admin/users/' + enc(userID)), api('/api/v1/admin/users/' + enc(userID) + '/devices'), api('/api/v1/admin/users/' + enc(userID) + '/folders'),
+          api('/api/v1/admin/users/' + enc(userID) + '/sign-ins'), api('/api/v1/admin/users/' + enc(userID) + '/delete')]);
       } catch (err) { box.replaceChildren(el('p', {className: 'error', text: err.message})); fail(err); return; }
       const reopen = async () => { await fetchUsers(); renderUsers(); await openUser(userID); };
       activity[userID] = devices.devices;
@@ -1840,6 +1840,32 @@
             }, 'btn btn-danger')));
         }
       }
+      // M83: delete the account (the administrator's own password confirms).
+      const delArea = el('div', {className: 'pane'});
+      if (holdings.self) {
+        delArea.append(el('p', {className: 'caption', text: '내 계정은 여기서 삭제할 수 없어요. 앱의 설정 → 계정 삭제를 쓰세요.'}));
+      } else if (holdings.last_admin) {
+        delArea.append(el('p', {className: 'caption', text: '로그인할 수 있는 마지막 관리자는 삭제할 수 없어요.'}));
+      } else {
+        const delAlbums = el('input', {type: 'checkbox'});
+        const delUploads = el('input', {type: 'checkbox'});
+        const delPw = el('input', {type: 'password', autocomplete: 'current-password'});
+        delArea.append(el('p', {className: 'caption', text: '삭제하면 모든 기기에서 로그아웃되고, 이 계정으로 다시 로그인할 수 없어요(Google·Apple 연결도 끊겨요). 앨범 멤버에서 빠지고, 좋아요·댓글은 지워져요. 되돌릴 수 없어요.'}));
+        if (holdings.owned_albums > 0) delArea.append(el('label', {className: 'check'}, delAlbums, ' 이 사용자가 만든 앨범 ' + holdings.owned_albums + '개도 삭제(30일 뒤 완전히 지워져요, 다른 멤버도 볼 수 없게 돼요)'));
+        if (holdings.uploads_elsewhere > 0) delArea.append(el('label', {className: 'check'}, delUploads, ' 다른 사람 앨범에 올린 사진 ' + holdings.uploads_elsewhere + '장을 휴지통으로(안 고르면 이름 없이 남아요)'));
+        delArea.append(el('div', {className: 'form-row'}, el('label', {className: 'fl narrow'}, el('span', {text: '내 관리자 비밀번호'}), delPw), button('계정 삭제', () => {
+          if (holdings.owned_albums > 0 && !delAlbums.checked) { say('이 사용자가 만든 앨범이 있어요. 앨범도 삭제하려면 위 항목을 고르세요(또는 오너가 먼저 다른 멤버에게 넘기게 하세요).', true); return; }
+          if (!delPw.value) { say('내 관리자 비밀번호를 입력하세요.', true); delPw.focus(); return; }
+          if (!confirm(u.login_name + ' (' + u.display_name + ') 계정을 삭제할까요? 되돌릴 수 없어요.')) return;
+          const body = {current_password: delPw.value, delete_albums: delAlbums.checked, delete_uploads: delUploads.checked};
+          delPw.value = '';
+          run(async () => {
+            await api('/api/v1/admin/users/' + enc(userID) + '/delete', json('POST', body));
+            box.hidden = true;
+            await fetchUsers(); renderUsers();
+          }, '계정을 삭제했어요.');
+        }, 'btn btn-danger')));
+      }
       box.replaceChildren(
         el('div', {className: 'card-head'}, el('strong', {className: 't-h2', text: u.display_name + ' (' + u.login_name + ')' + (self ? ' · 나' : '')}), button('닫기', () => { box.hidden = true; })),
         el('p', {className: 'note'}, '사용자 ID: ', el('code', {text: u.user_id}), ' · 생성 ' + fmtTime(u.created_at)),
@@ -1852,7 +1878,8 @@
         el('h3', {className: 't-h3', text: 'Google·Apple 로그인'}),
         el('p', {className: 'caption', text: '잃어버리거나 남이 쓰게 된 Google·Apple 계정의 연결을 끊을 수 있어요. 연결은 본인이 앱에서 비밀번호를 확인한 뒤에만 할 수 있어요.'}),
         el('div', {className: 'scroll'}, el('table', {}, el('thead', {}, el('tr', {}, el('th', {text: '제공자'}), el('th', {text: '이메일'}), el('th', {text: '연결'}), el('th', {text: '마지막 로그인'}), el('th', {}, el('span', {className: 'sr-only', text: '동작'})))), signInBody)),
-        el('h3', {className: 't-h3', text: '기기'}), el('div', {className: 'scroll'}, el('table', {}, el('thead', {}, el('tr', {}, el('th', {text: '기기'}), el('th', {text: '플랫폼'}), el('th', {text: '마지막 사용'}), el('th', {}, el('span', {className: 'sr-only', text: '동작'})))), devBody)));
+        el('h3', {className: 't-h3', text: '기기'}), el('div', {className: 'scroll'}, el('table', {}, el('thead', {}, el('tr', {}, el('th', {text: '기기'}), el('th', {text: '플랫폼'}), el('th', {text: '마지막 사용'}), el('th', {}, el('span', {className: 'sr-only', text: '동작'})))), devBody)),
+        el('h3', {className: 't-h3', text: '계정 삭제'}), delArea);
     }
 
     // ---- storage (SERVER_ADMIN, D-03) ----
