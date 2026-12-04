@@ -52,6 +52,7 @@ SQLite 스키마와 YAML API 문서는 목표 규격으로만 분류할 것. 결
 | Mac 메뉴 막대 앱 DMG | `WithAlbumServer_<버전>.dmg`(서명·공증본)은 관리자가 macOS에서 만들어 Release에 직접 올림([`docs/RELEASING.md`](docs/RELEASING.md#macos-dmg)) | **미게시** — 지금은 `scripts/build-macos-app.sh`로 서명 없는 DMG만 |
 | [Linux·Raspberry Pi 설치](docs/INSTALL_LINUX.md) | Linux AMD64/ARM64/ARMv7, systemd | 개발자용 |
 | [배포 파이프라인](docs/RELEASING.md) | GitHub Actions · GoReleaser · checksum · `scripts/release-dryrun.sh` | prerelease(초안)만, dry-run 검증 |
+| [v0.1.0-alpha.12 릴리스 노트](docs/releases/v0.1.0-alpha.12.md) | 관리자가 사용자 계정 삭제, 휴대폰 너비 관리 화면 | prerelease |
 | [v0.1.0-alpha.11 릴리스 노트](docs/releases/v0.1.0-alpha.11.md) | 관리 화면에서 메일 계정 설정, 2단계 인증(Google OTP) | prerelease |
 | [v0.1.0-alpha.10 릴리스 노트](docs/releases/v0.1.0-alpha.10.md) | 관리 화면 메일 연결(처음 설정 안내·이메일 확인) | prerelease |
 | [v0.1.0-alpha.9 릴리스 노트](docs/releases/v0.1.0-alpha.9.md) | 관리자 이메일 로그인, 비밀번호 초기화 메일, 비밀번호 화면 | prerelease |

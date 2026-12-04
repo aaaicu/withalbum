@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.12] — 2026-12-04 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.12.md](docs/releases/v0.1.0-alpha.12.md)
+
 ### Fixed (dashboard on a phone)
 - The users, albums and server settings pages no longer scroll sideways at phone width: hidden table labels stay inside their table, the album list keeps to its card, and the TLS fingerprint wraps.
 
