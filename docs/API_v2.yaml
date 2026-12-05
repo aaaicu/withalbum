@@ -744,6 +744,7 @@ paths:
                       /folders/{id} name) and invitation proposals.
                       "album_folders": folders inside an album
                       (subfolders, asset subfolder_id, POST .../move).
+                      "album_transfer": POST /folders/{id}/transfer.
                       Absent on older servers; clients must ignore unknown
                       values.
                   relay:
@@ -2387,6 +2388,59 @@ paths:
         '403': {description: 'forbidden (VIEWER, UPLOADER) or csrf_failed'}
         '404': {description: 'folder_not_found, asset_not_found, subfolder_not_found'}
         '409': {description: 'subfolder_exists, subfolder_cycle, subfolder_too_deep'}
+        '415': {description: json_required}
+  /api/v1/folders/{folder_id}/transfer:
+    post:
+      tags: [Albums]
+      summary: Copy or move photos and folders into another album ("album_transfer")
+      description: >-
+        One transaction over both albums (M96). "copy" needs to read this
+        album; "move" to organize it (OWNER, MANAGER, CONTRIBUTOR), and then
+        sends the photos and folders to this album's trash (restorable 30
+        days). The target takes them from those who may upload there; a
+        move into an album where the caller only uploads is refused. Each
+        copy is a new asset of the target with the same originals (nothing
+        is stored twice), uploaded by the caller, with asset_added there; a
+        photo the target already holds is counted present. Folders are
+        recreated with their photos (an existing folder of the same name in
+        the same place is reused) when the caller may organize the target,
+        else their photos go to the target's top. Likes and comments stay
+        with the source. Audited asset.transfer and asset.transfer_in. An
+        upload-only caller in the target gets 202 without counts.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to_folder_id, mode]
+              properties:
+                asset_ids: {type: array, items: {type: string}}
+                subfolder_ids: {type: array, items: {type: string}}
+                to_folder_id: {type: string}
+                to_subfolder_id: {type: [string, 'null'], description: a folder of the target (needs to organize it); null = its top}
+                mode: {type: string, enum: [copy, move]}
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assets_copied, assets_present, subfolders_copied, assets_moved]
+                properties:
+                  assets_copied: {type: integer}
+                  assets_present: {type: integer}
+                  subfolders_copied: {type: integer}
+                  assets_moved: {type: integer}
+        '202': {description: 'Accepted (the caller only uploads to the target): {"status":"accepted"}'}
+        '400': {description: 'invalid_json, invalid_request, same_album'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (UPLOADER here, or a move without organizing), target_forbidden, csrf_failed'}
+        '404': {description: 'folder_not_found, target_not_found, asset_not_found, subfolder_not_found'}
+        '409': {description: 'too_many_items (over 5000 photos), subfolder_too_deep'}
         '415': {description: json_required}
   /api/v1/folders/{folder_id}/invite-proposals:
     post:
