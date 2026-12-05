@@ -370,13 +370,24 @@ func (rt *router) finish() *http.ServeMux {
 	return rt.mux
 }
 
-// role names the caller's relation to a folder.
+// role names the caller's relation to a folder. A manager is CONTRIBUTOR
+// on the wire with is_manager (M94): clients that predate managers refuse
+// a role they do not know, so they keep seeing a contributor.
 func role(userID string, a authz.AlbumAccess) string {
 	if a.OwnerID == userID {
 		return "OWNER"
 	}
 	if a.HasMembership {
-		return string(a.MemberRole)
+		return wireRole(string(a.MemberRole))
 	}
 	return ""
+}
+
+// wireRole is the role as clients see it: MANAGER is sent as CONTRIBUTOR
+// (with is_manager true).
+func wireRole(r string) string {
+	if r == string(authz.Manager) {
+		return string(authz.Contributor)
+	}
+	return r
 }

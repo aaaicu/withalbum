@@ -2613,7 +2613,8 @@ paths:
         its likes in this album (likes_updated events); its comments stay,
         shown without author. MANAGER ("album_managers"): only the owner
         makes, changes or unmakes a manager; a manager changing a manager
-        or giving MANAGER gets 403 owner_only.
+        or giving MANAGER gets 403 owner_only. The reply (and every later
+        view) shows a manager as role CONTRIBUTOR with is_manager true.
       requestBody:
         required: true
         content:
@@ -4338,7 +4339,8 @@ components:
         id: {type: string}
         name: {type: string}
         created_at: {type: string}
-        role: {type: string, enum: [OWNER, MANAGER, CONTRIBUTOR, VIEWER, UPLOADER], description: 'MANAGER ("album_managers" servers): a CONTRIBUTOR who may also rename the album, change the roles of the other members (never the owner or a manager), invite named accounts and decide proposals'}
+        role: {type: string, enum: [OWNER, CONTRIBUTOR, VIEWER, UPLOADER], description: 'a MANAGER is sent as CONTRIBUTOR with is_manager true (clients that predate managers refuse unknown roles)'}
+        is_manager: {type: boolean, description: '"album_managers" servers, only when true: the caller is a MANAGER (role CONTRIBUTOR) and may also rename the album, change the roles of the other members (never the owner or a manager), invite named accounts and decide proposals'}
         can_read: {type: boolean, description: 'may list, sync and download'}
         can_upload: {type: boolean}
         member_count:
@@ -4887,10 +4889,11 @@ components:
       properties:
         user_id: {type: string}
         display_name: {type: string}
-        role: {type: string, enum: [OWNER, MANAGER, CONTRIBUTOR, VIEWER, UPLOADER], description: 'MANAGER ("album_managers" servers): a CONTRIBUTOR who may also rename the album, change the roles of the other members (never the owner or a manager), invite named accounts and decide proposals'}
+        role: {type: string, enum: [OWNER, CONTRIBUTOR, VIEWER, UPLOADER], description: 'a MANAGER is sent as CONTRIBUTOR with is_manager true (clients that predate managers refuse unknown roles)'}
         active: {type: boolean, description: 'the account can log in (only the OWNER is shown members for whom it is false)'}
         joined_at: {type: string, description: 'album creation time for the owner'}
         is_me: {type: boolean, description: 'the caller ("album_management" servers)'}
+        is_manager: {type: boolean, description: 'the member is a MANAGER, its role CONTRIBUTOR ("album_managers" servers)'}
         is_owner: {type: boolean, description: 'the album''s owner, role OWNER ("album_management" servers)'}
     SignInLink:
       type: object

@@ -288,12 +288,16 @@ type folderJSON struct {
 	// CanManageAssets (readers only): the caller may remove and restore
 	// any asset, see the trash and hide assets (OWNER, CONTRIBUTOR).
 	CanManageAssets *bool `json:"can_manage_assets,omitempty"`
+	// IsManager (M94): the caller is a manager of the album (role is then
+	// CONTRIBUTOR, which older clients understand). Absent otherwise.
+	IsManager bool `json:"is_manager,omitempty"`
 }
 
 func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
 	v := folderJSON{ID: fa.Folder.ID, Name: fa.Folder.Name, CreatedAt: fa.Folder.CreatedAt, Role: role(p.UserID, fa.Access),
 		CanRead:   authz.Allowed(p, authz.ListAlbumAssets, &fa.Access),
-		CanUpload: authz.Allowed(p, authz.UploadAsset, &fa.Access)}
+		CanUpload: authz.Allowed(p, authz.UploadAsset, &fa.Access),
+		IsManager: fa.Access.OwnerID != p.UserID && fa.Access.HasMembership && fa.Access.MemberRole == authz.Manager}
 	if v.CanRead {
 		n, hide, manage := fa.MemberCount, fa.Folder.HideLocation, authz.Allowed(p, authz.DeleteAsset, &fa.Access)
 		v.MemberCount, v.HideLocation, v.CanManageAssets = &n, &hide, &manage
