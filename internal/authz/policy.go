@@ -17,6 +17,13 @@ const (
 	Contributor AlbumRole = "CONTRIBUTOR" // read, upload, and manage the album's assets (delete, restore, hide); cannot manage members
 	Viewer      AlbumRole = "VIEWER"      // read only
 	Uploader    AlbumRole = "UPLOADER"    // upload only; cannot list or download even its own uploads remotely
+	// Manager (M94): everything a CONTRIBUTOR may do, and rename the album,
+	// change the roles of members who are not the owner or a manager,
+	// invite, and approve or reject proposals. Only the owner makes or
+	// unmakes managers (decided in the store); deleting the album,
+	// transferring it, removing members, moderation and reports stay the
+	// owner's. Stored as a CONTRIBUTOR row with the manager flag.
+	Manager AlbumRole = "MANAGER"
 )
 
 // Action is a server-side operation, never a UI visibility hint.
@@ -67,6 +74,18 @@ const (
 	ReviewReports Action = "review_reports"
 	// LeaveAlbum: end one's own membership (every member, never the OWNER).
 	LeaveAlbum Action = "leave_album"
+	// ManageInviteLinks: create, list and revoke the album's invite links
+	// (OWNER). Managers invite named accounts instead (M94).
+	ManageInviteLinks Action = "manage_invite_links"
+	// OrganizeAlbum: make, rename, move and remove the album's subfolders
+	// and move its photos between them (OWNER, MANAGER, CONTRIBUTOR; M95).
+	// Removing a subfolder sends its photos to the trash, like DeleteAsset.
+	OrganizeAlbum Action = "organize_album"
+	// RenameAlbum: change the album's name (OWNER, MANAGER; M94).
+	RenameAlbum Action = "rename_album"
+	// ProposeInvite: propose someone for the album; nothing is granted
+	// until the OWNER or a MANAGER approves it (every member; M94).
+	ProposeInvite Action = "propose_invite"
 )
 
 // Principal is derived from the authenticated session and database, never request body fields.
@@ -106,7 +125,7 @@ func Allowed(user Principal, action Action, album *AlbumAccess) bool {
 			DeleteAsset, InviteMember, RevokeMember, ChangeMemberRole,
 			ListMembers, ListInvitations, TransferOwner, DeleteAlbum, UpdateAlbumSettings,
 			ReactToAsset, ModerateComments, HideAsset, SeeHiddenAssets,
-			ReportContent, ReviewReports:
+			ReportContent, ReviewReports, RenameAlbum, ProposeInvite, ManageInviteLinks, OrganizeAlbum:
 			return true
 		default:
 			return false
@@ -115,15 +134,20 @@ func Allowed(user Principal, action Action, album *AlbumAccess) bool {
 	if !album.HasMembership {
 		return false
 	}
+	role := album.MemberRole
+	manager := role == Manager
+	contributor := role == Contributor || manager
 	switch action {
-	case GetAlbumMetadata, LeaveAlbum:
-		return album.MemberRole == Contributor || album.MemberRole == Viewer || album.MemberRole == Uploader
+	case GetAlbumMetadata, LeaveAlbum, ProposeInvite:
+		return contributor || role == Viewer || role == Uploader
 	case ListAlbumAssets, DownloadAsset, ReactToAsset, ListMembers, ReportContent:
-		return album.MemberRole == Contributor || album.MemberRole == Viewer
+		return contributor || role == Viewer
 	case UploadAsset:
-		return album.MemberRole == Contributor || album.MemberRole == Uploader
-	case DeleteAsset, HideAsset, SeeHiddenAssets:
-		return album.MemberRole == Contributor
+		return contributor || role == Uploader
+	case DeleteAsset, HideAsset, SeeHiddenAssets, OrganizeAlbum:
+		return contributor
+	case RenameAlbum, InviteMember, ChangeMemberRole, ListInvitations:
+		return manager
 	default:
 		return false
 	}

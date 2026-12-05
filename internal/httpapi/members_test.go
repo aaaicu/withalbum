@@ -244,7 +244,7 @@ func TestRoleChangeAndRemovalOverHTTP(t *testing.T) {
 	if len(list) != 4 || list[0].(map[string]any)["role"] != "OWNER" || list[0].(map[string]any)["user_id"] != e.ids["owner"] {
 		t.Fatalf("members %v", list)
 	}
-	wantKeys(t, "member", list[1].(map[string]any), "user_id", "display_name", "role", "active", "joined_at", "is_me", "is_owner")
+	wantKeys(t, "member", list[1].(map[string]any), "user_id", "display_name", "role", "active", "joined_at", "is_me", "is_owner", "is_manager")
 	if r := e.as(t, "viewer", "GET", f+"/sync", nil, nil); r.Status != 200 {
 		t.Fatalf("viewer sync %d", r.Status)
 	}

@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.14] — 2026-12-06 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.14.md](docs/releases/v0.1.0-alpha.14.md)
+
+### Added (copy and move into another album, M96)
+- `POST /folders/{id}/transfer` `{mode: copy|move, asset_ids, subfolder_ids, to_folder_id, to_subfolder_id}`: one transaction over both albums. Copy needs to read the source, move to organize it (the moved photos and folders go to the source's trash). The target takes them from those who may upload there; a move into an album where the caller only uploads is refused, and an upload-only caller gets 202 without counts. Copies are new assets of the target with the same originals (no extra storage), uploaded by the caller; folders are recreated (same-name folders reused) when the caller may organize the target, else flattened to its top. Likes and comments stay with the source. Audit `asset.transfer`, `asset.transfer_in`. `server_features` adds `album_transfer`.
+
+### Added (folders inside an album, M95)
+- An album holds a tree of folders (`album_subfolders`, migration 0028; up to 8 levels, 1000 per album, names unique among siblings). Each photo sits in one folder or at the top (`subfolder_id` on assets, absent at the top). `GET|POST /folders/{id}/subfolders`, `PATCH|DELETE /folders/{id}/subfolders/{sid}`, `POST /folders/{id}/move` (photos and folders into a folder, one transaction, `asset_updated` per moved photo). Folders change `subfolders_rev` on the folder (readers), so the `albums_tag` of `GET /sync/state` changes.
+- Organizing is for OWNER, MANAGER and CONTRIBUTOR (`organize_album`); VIEWER sees the tree, UPLOADER nothing. Removing a folder sends its photos and those of its subfolders to the album's trash; a restored photo comes back at the top when its folder is gone. Audit `subfolder.create|update|remove|move_items`. `server_features` adds `album_folders`.
+
+### Added (album managers, renaming, invitation proposals, M94)
+- New album role **MANAGER**: a member the owner trusts with the album. A manager does everything a CONTRIBUTOR does and may rename the album, change the roles of the other members (never the owner's or a manager's, never to MANAGER — 403 `owner_only`), invite named accounts and approve or reject proposals. Only the owner makes or unmakes managers; deleting, transferring, archiving, removing members, location hiding, invite links, moderation and reports stay the owner's. Stored as a CONTRIBUTOR row with `folder_members.manager` (migration 0027). On the wire a manager is `role: CONTRIBUTOR` with `is_manager: true` (folder and member views), so apps that predate managers keep working; `PATCH .../members/{uid}` takes `MANAGER`.
+- `PATCH /api/v1/folders/{id}` takes `{"name": "..."}` (OWNER, MANAGER; trimmed, 1–80 characters, audited `folder.rename`).
+- Invitation proposals: every member may propose a registered account (`POST /folders/{id}/invite-proposals`); nothing is granted until the owner or a manager approves it (`.../{pid}/approve`, optional role), which creates an ordinary invitation from the proposer that the invitee still accepts, or rejects it (`.../reject`). The owner and managers see open proposals in `GET /folders/{id}/members` (`proposals`) and `GET .../invite-proposals`. One open proposal per account and album, 50 per album. Audit `invitation.propose`, `invitation.proposal_reject`.
+- `server_features` adds `album_managers`.
+
+### Changed
+- An invitation stays answerable while the album keeps the owner it had when the invitation was written (`folder_invitations.owner_user_id`), instead of while its inviter is the owner — invitations from managers and approved proposals work; older rows behave as before.
+
 ## [0.1.0-alpha.13] — 2026-12-05 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.13.md](docs/releases/v0.1.0-alpha.13.md)

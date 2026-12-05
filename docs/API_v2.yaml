@@ -739,7 +739,12 @@ paths:
                       has_password. "content_reports": reports of photos
                       and comments, and leaving an album.
                       "favorites": one's own favorites. "comment_threads":
-                      replies to and likes of comments.
+                      replies to and likes of comments. "album_managers":
+                      the MANAGER role, renaming albums (PATCH
+                      /folders/{id} name) and invitation proposals.
+                      "album_folders": folders inside an album
+                      (subfolders, asset subfolder_id, POST .../move).
+                      "album_transfer": POST /folders/{id}/transfer.
                       Absent on older servers; clients must ignore unknown
                       values.
                   relay:
@@ -2005,9 +2010,14 @@ paths:
         '404': {description: 'folder_not_found (unknown, or not owner/member)'}
     patch:
       tags: [Albums]
-      summary: Album settings (OWNER only)
+      summary: Album name (OWNER, MANAGER) and settings (OWNER)
       description: >-
-        {"hide_location": true|false}. While true, members (CONTRIBUTOR,
+        {"name": "..."} renames the album ("album_managers" servers; OWNER or
+        MANAGER): trimmed, 1-80 characters, no control characters, audited
+        folder.rename; members see it in GET /folders and the albums_tag of
+        GET /sync/state changes. {"hide_location": true|false} (OWNER only).
+        Both may come together; a field the caller may not change is 403 and
+        nothing is written. While hide_location is true, members (CONTRIBUTOR,
         VIEWER) get "location": null on every asset of the album; the owner
         keeps seeing locations. A change is audited and sends one
         asset_updated per asset with a location so that clients refresh
@@ -2020,8 +2030,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [hide_location]
+              minProperties: 1
               properties:
+                name: {type: string, maxLength: 320}
                 hide_location: {type: boolean}
       responses:
         '200':
@@ -2029,9 +2040,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Folder'}
-        '400': {description: 'invalid_json, invalid_settings (hide_location missing or not a boolean)'}
+        '400': {description: 'invalid_json, invalid_settings (no field, or hide_location not a boolean), invalid_folder_name'}
         '401': {description: unauthorized}
-        '403': {description: 'forbidden (member, not owner) or csrf_failed'}
+        '403': {description: 'forbidden (may change neither field, or not the one sent) or csrf_failed'}
         '404': {description: folder_not_found}
         '415': {description: json_required}
         '503': {description: 'storage_unavailable, storage_io_error, busy'}
@@ -2230,6 +2241,316 @@ paths:
         '403': {description: 'forbidden (member, not owner) or csrf_failed'}
         '404': {description: 'folder_not_found, invitation_not_found (unknown or of another album)'}
         '410': {description: 'invitation_gone {reason} (already accepted, revoked, expired or declined)', content: {application/json: {schema: {$ref: '#/components/schemas/Gone'}}}}
+  /api/v1/folders/{folder_id}/subfolders:
+    get:
+      tags: [Albums]
+      summary: The album's folders (readers; "album_folders")
+      description: >-
+        Folders inside the album (M95): a tree (parent_id null = at the top).
+        Each asset of the album is in one of them (asset subfolder_id) or at
+        the top (no subfolder_id). subfolders_rev changes with every change
+        of the tree; the folder carries it too, so a changed albums_tag of
+        GET /sync/state tells clients to fetch this again.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      responses:
+        '200':
+          description: The tree
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [folder_id, subfolders_rev, subfolders]
+                properties:
+                  folder_id: {type: string}
+                  subfolders_rev: {type: integer}
+                  subfolders: {type: array, items: {$ref: '#/components/schemas/Subfolder'}}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (UPLOADER)'}
+        '404': {description: folder_not_found}
+    post:
+      tags: [Albums]
+      summary: Make a folder in the album (OWNER, MANAGER, CONTRIBUTOR)
+      description: >-
+        Name trimmed, 1-80 characters, no control characters, unique among
+        its live siblings; at most 8 levels and 1000 folders per album.
+        Audited subfolder.create.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string}
+                parent_id: {type: [string, 'null']}
+      responses:
+        '201':
+          description: Made
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Subfolder'}
+        '400': {description: 'invalid_json, invalid_subfolder_name'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (VIEWER, UPLOADER) or csrf_failed'}
+        '404': {description: 'folder_not_found, subfolder_not_found (parent)'}
+        '409': {description: 'subfolder_exists, subfolder_too_deep, too_many_subfolders'}
+        '415': {description: json_required}
+  /api/v1/folders/{folder_id}/subfolders/{subfolder_id}:
+    patch:
+      tags: [Albums]
+      summary: Rename or move a folder of the album (OWNER, MANAGER, CONTRIBUTOR)
+      description: '"name" renames; "parent_id" (null = the top) moves it with everything inside. Audited subfolder.update.'
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+        - $ref: '#/components/parameters/SubfolderID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: {type: string}
+                parent_id: {type: [string, 'null']}
+      responses:
+        '200':
+          description: The folder now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Subfolder'}
+        '400': {description: 'invalid_json, invalid_request, invalid_subfolder_name'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (VIEWER, UPLOADER) or csrf_failed'}
+        '404': {description: 'folder_not_found, subfolder_not_found'}
+        '409': {description: 'subfolder_exists, subfolder_cycle, subfolder_too_deep'}
+    delete:
+      tags: [Albums]
+      summary: Remove a folder; its photos go to the album's trash (OWNER, MANAGER, CONTRIBUTOR)
+      description: >-
+        The folder and every folder inside it go; each of their photos goes
+        to the album's trash (restorable for 30 days, asset_removed each).
+        A restored photo comes back at the top when its folder is gone.
+        Audited subfolder.remove.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+        - $ref: '#/components/parameters/SubfolderID'
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assets_to_trash]
+                properties:
+                  assets_to_trash: {type: integer}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (VIEWER, UPLOADER) or csrf_failed'}
+        '404': {description: 'folder_not_found, subfolder_not_found'}
+  /api/v1/folders/{folder_id}/move:
+    post:
+      tags: [Albums]
+      summary: Move photos and folders into a folder of the album (OWNER, MANAGER, CONTRIBUTOR)
+      description: >-
+        One transaction: every listed asset and folder goes into "to" (null
+        = the top). asset_updated for each asset that moved (its
+        subfolder_id); a moved folder changes subfolders_rev. At most 500
+        items. Audited subfolder.move_items.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                asset_ids: {type: array, items: {type: string}}
+                subfolder_ids: {type: array, items: {type: string}}
+                to: {type: [string, 'null']}
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assets_moved]
+                properties:
+                  assets_moved: {type: integer}
+        '400': {description: 'invalid_json, invalid_request (nothing or more than 500 items)'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (VIEWER, UPLOADER) or csrf_failed'}
+        '404': {description: 'folder_not_found, asset_not_found, subfolder_not_found'}
+        '409': {description: 'subfolder_exists, subfolder_cycle, subfolder_too_deep'}
+        '415': {description: json_required}
+  /api/v1/folders/{folder_id}/transfer:
+    post:
+      tags: [Albums]
+      summary: Copy or move photos and folders into another album ("album_transfer")
+      description: >-
+        One transaction over both albums (M96). "copy" needs to read this
+        album; "move" to organize it (OWNER, MANAGER, CONTRIBUTOR), and then
+        sends the photos and folders to this album's trash (restorable 30
+        days). The target takes them from those who may upload there; a
+        move into an album where the caller only uploads is refused. Each
+        copy is a new asset of the target with the same originals (nothing
+        is stored twice), uploaded by the caller, with asset_added there; a
+        photo the target already holds is counted present. Folders are
+        recreated with their photos (an existing folder of the same name in
+        the same place is reused) when the caller may organize the target,
+        else their photos go to the target's top. Likes and comments stay
+        with the source. Audited asset.transfer and asset.transfer_in. An
+        upload-only caller in the target gets 202 without counts.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to_folder_id, mode]
+              properties:
+                asset_ids: {type: array, items: {type: string}}
+                subfolder_ids: {type: array, items: {type: string}}
+                to_folder_id: {type: string}
+                to_subfolder_id: {type: [string, 'null'], description: a folder of the target (needs to organize it); null = its top}
+                mode: {type: string, enum: [copy, move]}
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assets_copied, assets_present, subfolders_copied, assets_moved]
+                properties:
+                  assets_copied: {type: integer}
+                  assets_present: {type: integer}
+                  subfolders_copied: {type: integer}
+                  assets_moved: {type: integer}
+        '202': {description: 'Accepted (the caller only uploads to the target): {"status":"accepted"}'}
+        '400': {description: 'invalid_json, invalid_request, same_album'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (UPLOADER here, or a move without organizing), target_forbidden, csrf_failed'}
+        '404': {description: 'folder_not_found, target_not_found, asset_not_found, subfolder_not_found'}
+        '409': {description: 'too_many_items (over 5000 photos), subfolder_too_deep'}
+        '415': {description: json_required}
+  /api/v1/folders/{folder_id}/invite-proposals:
+    post:
+      tags: [Invitations]
+      summary: Propose someone for the album (every member; "album_managers")
+      description: >-
+        Any member (and the owner) proposes a registered account by user_id
+        (the invitee code) with a role. Nothing is granted until the owner or
+        a manager approves it, which creates an ordinary invitation from the
+        proposer that the invitee still accepts. One open proposal per
+        account and album, at most 50 open per album. Audited
+        invitation.propose.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invited_user_id, role]
+              properties:
+                invited_user_id: {type: string}
+                role: {type: string, enum: [CONTRIBUTOR, VIEWER, UPLOADER]}
+      responses:
+        '201':
+          description: Proposed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InviteProposal'}
+        '400': {description: 'invalid_json, invalid_request, invalid_role'}
+        '401': {description: unauthorized}
+        '403': {description: csrf_failed}
+        '404': {description: 'folder_not_found, invitee_not_found (unknown, disabled or unable to log in: not told apart)'}
+        '409': {description: 'already_member, invitation_pending, proposal_pending, too_many_proposals'}
+        '415': {description: json_required}
+    get:
+      tags: [Invitations]
+      summary: The album's open proposals (OWNER, MANAGER)
+      description: Oldest first. Also in GET /folders/{id}/members as "proposals" for the owner and managers.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      responses:
+        '200':
+          description: Open proposals
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [folder_id, proposals]
+                properties:
+                  folder_id: {type: string}
+                  proposals: {type: array, items: {$ref: '#/components/schemas/InviteProposal'}}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (not owner or manager)'}
+        '404': {description: folder_not_found}
+  /api/v1/folders/{folder_id}/invite-proposals/{proposal_id}/approve:
+    post:
+      tags: [Invitations]
+      summary: Approve a proposal, inviting the account (OWNER, MANAGER)
+      description: >-
+        Creates the invitation (from the proposer, valid 7 days) in the same
+        transaction; an optional {"role": ...} replaces the proposed role.
+        If the account can no longer be invited (already a member, pending
+        invitation, cannot log in) the proposal stays open and the reply is
+        that error. Audited invitation.create with proposal_id.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+        - $ref: '#/components/parameters/ProposalID'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: {type: string, enum: [CONTRIBUTOR, VIEWER, UPLOADER]}
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposal]
+                properties:
+                  proposal: {$ref: '#/components/schemas/InviteProposal'}
+                  invitation: {$ref: '#/components/schemas/Invitation'}
+        '400': {description: 'invalid_json, invalid_role'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (not owner or manager) or csrf_failed'}
+        '404': {description: 'folder_not_found, proposal_not_found (unknown, of another album or decided), invitee_not_found'}
+        '409': {description: 'already_member, invitation_pending'}
+  /api/v1/folders/{folder_id}/invite-proposals/{proposal_id}/reject:
+    post:
+      tags: [Invitations]
+      summary: Reject a proposal (OWNER, MANAGER)
+      description: Audited invitation.proposal_reject. The proposer is not told.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+        - $ref: '#/components/parameters/ProposalID'
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InviteProposal'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (not owner or manager) or csrf_failed'}
+        '404': {description: 'folder_not_found, proposal_not_found'}
   /api/v1/invitations:
     get:
       tags: [Invitations]
@@ -2489,12 +2810,15 @@ paths:
       - $ref: '#/components/parameters/UserID'
     patch:
       tags: [Albums]
-      summary: Change a member's role (OWNER only)
+      summary: Change a member's role (OWNER, MANAGER)
       description: >-
         The member's next request is decided with the new role. Setting the
         current role changes nothing. Changing a member to UPLOADER deletes
         its likes in this album (likes_updated events); its comments stay,
-        shown without author.
+        shown without author. MANAGER ("album_managers"): only the owner
+        makes, changes or unmakes a manager; a manager changing a manager
+        or giving MANAGER gets 403 owner_only. The reply (and every later
+        view) shows a manager as role CONTRIBUTOR with is_manager true.
       requestBody:
         required: true
         content:
@@ -2503,7 +2827,7 @@ paths:
               type: object
               required: [role]
               properties:
-                role: {type: string, enum: [VIEWER, UPLOADER, CONTRIBUTOR]}
+                role: {type: string, enum: [VIEWER, UPLOADER, CONTRIBUTOR, MANAGER]}
       responses:
         '200':
           description: Role changed (audited)
@@ -2512,7 +2836,7 @@ paths:
               schema: {$ref: '#/components/schemas/Member'}
         '400': {description: 'invalid_json, invalid_role'}
         '401': {description: unauthorized}
-        '403': {description: 'forbidden (member, not owner) or csrf_failed'}
+        '403': {description: 'forbidden (not owner or manager), owner_only (a manager and a manager or MANAGER) or csrf_failed'}
         '404': {description: 'folder_not_found, member_not_found'}
         '409': {description: target_is_owner}
     delete:
@@ -4146,6 +4470,16 @@ components:
       name: invitation_id
       required: true
       schema: {type: string}
+    SubfolderID:
+      in: path
+      name: subfolder_id
+      required: true
+      schema: {type: string}
+    ProposalID:
+      in: path
+      name: proposal_id
+      required: true
+      schema: {type: string}
     DeviceID:
       in: path
       name: device_id
@@ -4214,7 +4548,9 @@ components:
         id: {type: string}
         name: {type: string}
         created_at: {type: string}
-        role: {type: string, enum: [OWNER, CONTRIBUTOR, VIEWER, UPLOADER]}
+        role: {type: string, enum: [OWNER, CONTRIBUTOR, VIEWER, UPLOADER], description: 'a MANAGER is sent as CONTRIBUTOR with is_manager true (clients that predate managers refuse unknown roles)'}
+        subfolders_rev: {type: integer, description: 'readers only, "album_folders" servers: changes with every change of the album folder tree (GET .../subfolders)'}
+        is_manager: {type: boolean, description: '"album_managers" servers, only when true: the caller is a MANAGER (role CONTRIBUTOR) and may also rename the album, change the roles of the other members (never the owner or a manager), invite named accounts and decide proposals'}
         can_read: {type: boolean, description: 'may list, sync and download'}
         can_upload: {type: boolean}
         member_count:
@@ -4414,6 +4750,7 @@ components:
             .../assets/{asset_id}); only they get hidden assets, so it is
             always false for a VIEWER. Servers before "album_management"
             omit the key.
+        subfolder_id: {type: string, description: '"album_folders" servers: the album folder that holds the asset (GET .../subfolders); absent at the top'}
     Playback:
       type: object
       required: [status, bytes, width, height, mime_type]
@@ -4693,6 +5030,28 @@ components:
         session_expires_at: {type: string, format: date-time, description: 'absolute end of the session: login + 90 days, unchanged by refreshes (including a grace refresh); log in again after it. Whole seconds, rounded down'}
         device_id: {type: string}
         user: {$ref: '#/components/schemas/User'}
+    Subfolder:
+      type: object
+      required: [id, parent_id, name, created_at]
+      properties:
+        id: {type: string}
+        parent_id: {type: [string, 'null'], description: null at the top of the album}
+        name: {type: string}
+        created_at: {type: string}
+    InviteProposal:
+      type: object
+      required: [proposal_id, folder_id, proposer_user_id, invited_user_id, role, status, created_at]
+      properties:
+        proposal_id: {type: string}
+        folder_id: {type: string}
+        proposer_user_id: {type: string}
+        proposer_name: {type: string, nullable: true}
+        invited_user_id: {type: string}
+        invitee_name: {type: string, nullable: true}
+        role: {type: string, enum: [CONTRIBUTOR, VIEWER, UPLOADER]}
+        status: {type: string, enum: [pending, approved, rejected]}
+        created_at: {type: string}
+        invitation_id: {type: string, description: approved only}
     Invitation:
       type: object
       required: [id, folder_id, folder_name, invitee_user_id, invitee_display_name, inviter_user_id, inviter_display_name, role, status, created_at, expires_at]
@@ -4749,10 +5108,11 @@ components:
       properties:
         user_id: {type: string}
         display_name: {type: string}
-        role: {type: string, enum: [OWNER, CONTRIBUTOR, VIEWER, UPLOADER]}
+        role: {type: string, enum: [OWNER, CONTRIBUTOR, VIEWER, UPLOADER], description: 'a MANAGER is sent as CONTRIBUTOR with is_manager true (clients that predate managers refuse unknown roles)'}
         active: {type: boolean, description: 'the account can log in (only the OWNER is shown members for whom it is false)'}
         joined_at: {type: string, description: 'album creation time for the owner'}
         is_me: {type: boolean, description: 'the caller ("album_management" servers)'}
+        is_manager: {type: boolean, description: 'the member is a MANAGER, its role CONTRIBUTOR ("album_managers" servers)'}
         is_owner: {type: boolean, description: 'the album''s owner, role OWNER ("album_management" servers)'}
     SignInLink:
       type: object

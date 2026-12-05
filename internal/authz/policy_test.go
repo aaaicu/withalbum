@@ -73,3 +73,41 @@ func TestNoUnknownOrInactivePermissions(t *testing.T) {
 		t.Fatal("nil album allowed")
 	}
 }
+
+// M94: a MANAGER does everything a CONTRIBUTOR does plus rename, invite,
+// change roles and list invitations; never the owner-only operations.
+// Every member may propose an invitation.
+func TestManagerPolicy(t *testing.T) {
+	u := Principal{UserID: "m", Active: true, ServerRole: ServerUser}
+	access := func(r AlbumRole) *AlbumAccess { return &AlbumAccess{OwnerID: "o", HasMembership: true, MemberRole: r} }
+	for _, a := range []Action{GetAlbumMetadata, ListAlbumAssets, DownloadAsset, UploadAsset, DeleteAsset, HideAsset, SeeHiddenAssets,
+		ReactToAsset, ListMembers, ReportContent, LeaveAlbum, RenameAlbum, InviteMember, ChangeMemberRole, ListInvitations, ProposeInvite} {
+		if !Allowed(u, a, access(Manager)) {
+			t.Errorf("manager denied %s", a)
+		}
+	}
+	for _, a := range []Action{RevokeMember, TransferOwner, DeleteAlbum, UpdateAlbumSettings, ModerateComments, ReviewReports, ManageInviteLinks} {
+		if Allowed(u, a, access(Manager)) {
+			t.Errorf("manager allowed owner-only %s", a)
+		}
+	}
+	for _, r := range []AlbumRole{Contributor, Viewer, Uploader} {
+		if !Allowed(u, ProposeInvite, access(r)) {
+			t.Errorf("%s cannot propose", r)
+		}
+		for _, a := range []Action{RenameAlbum, InviteMember, ChangeMemberRole, ListInvitations} {
+			if Allowed(u, a, access(r)) {
+				t.Errorf("%s allowed %s", r, a)
+			}
+		}
+	}
+	owner := Principal{UserID: "o", Active: true, ServerRole: ServerUser}
+	for _, a := range []Action{RenameAlbum, ProposeInvite, ManageInviteLinks} {
+		if !Allowed(owner, a, &AlbumAccess{OwnerID: "o"}) {
+			t.Errorf("owner denied %s", a)
+		}
+	}
+	if Allowed(u, ProposeInvite, &AlbumAccess{OwnerID: "o"}) {
+		t.Error("outsider may propose")
+	}
+}

@@ -304,7 +304,7 @@ func principalTx(ctx context.Context, q queryer, userID, sessionID string) (auth
 // folderAccessQuery selects one folder in use (not archived or deleted) and
 // the relation of the user given as the first argument. It is completed by
 // a WHERE clause.
-const folderAccessQuery = `SELECT f.folder_id, f.folder_name, f.created_at, f.hide_location, f.owner_user_id, m.role,
+const folderAccessQuery = `SELECT f.folder_id, f.folder_name, f.created_at, f.hide_location, f.subfolders_rev, f.owner_user_id, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END,
 		(SELECT count(*) FROM users u WHERE u.user_id = f.owner_user_id AND ` + activeUser + `) +
 		(SELECT count(*) FROM folder_members mm JOIN users u ON u.user_id = mm.user_id WHERE mm.folder_id = f.folder_id AND ` + activeUser + `)
 	FROM folders f LEFT JOIN folder_members m ON m.folder_id = f.folder_id AND m.user_id = ?
@@ -319,7 +319,7 @@ type scanner interface{ Scan(dest ...any) error }
 func scanFolderAccess(row scanner) (meta.FolderAccess, error) {
 	var fa meta.FolderAccess
 	var role sql.NullString
-	if err := row.Scan(&fa.Folder.ID, &fa.Folder.Name, &fa.Folder.CreatedAt, &fa.Folder.HideLocation, &fa.Access.OwnerID, &role, &fa.MemberCount); err != nil {
+	if err := row.Scan(&fa.Folder.ID, &fa.Folder.Name, &fa.Folder.CreatedAt, &fa.Folder.HideLocation, &fa.Folder.SubfoldersRev, &fa.Access.OwnerID, &role, &fa.MemberCount); err != nil {
 		return meta.FolderAccess{}, err
 	}
 	fa.Access.HasMembership = role.Valid
@@ -629,13 +629,14 @@ func visibleIn(view meta.View) string {
 
 // linkedAssetColumns selects a meta.Asset with its Hidden flag
 // (scanLinkedAsset) from folder_assets fa JOIN assets a JOIN blobs b.
-const linkedAssetColumns = assetColumns + ", fa.hidden_at IS NOT NULL"
+const linkedAssetColumns = assetColumns + ", fa.hidden_at IS NOT NULL, COALESCE(fa.subfolder_id, '')"
 
 // scanLinkedAsset scans linkedAssetColumns.
 func scanLinkedAsset(row scanner) (meta.Asset, error) {
 	var hidden bool
-	a, err := scanAssetWith(row, &hidden)
-	a.Hidden = hidden
+	var sub string
+	a, err := scanAssetWith(row, &hidden, &sub)
+	a.Hidden, a.Subfolder = hidden, sub
 	return a, err
 }
 
@@ -899,7 +900,7 @@ func (s *Store) ListEvents(ctx context.Context, folderID string, cursor int64, l
 	rows, err := s.db.QueryContext(ctx, `SELECT c.seq, c.event_type, c.asset_id, COALESCE(c.uploader_device_label, ''), c.occurred_at, COALESCE(c.comment_id, ''),
 			a.original_sha256, a.original_filename, b.mime_type, b.bytes, a.preview_ready, a.preview_state, a.created_at,
 			b.captured_at, b.duration_ms, `+uploaderName+`, fa.asset_id IS NOT NULL AND fa.removed_at IS NULL, a.media_kind, a.pairing_state, `+pairedVideo+`,
-			`+blobLocation+`, `+locationHiddenBy+`, `+blobMedia+`, `+blobPlayback+`, fa.hidden_at IS NOT NULL
+			`+blobLocation+`, `+locationHiddenBy+`, `+blobMedia+`, `+blobPlayback+`, fa.hidden_at IS NOT NULL, COALESCE(fa.subfolder_id, '')
 		FROM folder_changes c
 		LEFT JOIN assets a ON a.asset_id = c.asset_id
 		LEFT JOIN blobs b ON b.sha256 = a.original_sha256
@@ -917,8 +918,9 @@ func (s *Store) ListEvents(ctx context.Context, folderID string, cursor int64, l
 		var preview sql.NullBool
 		var linked bool
 		var hidden sql.NullBool
+		var sub sql.NullString
 		if err := rows.Scan(&e.Seq, &e.Kind, &e.AssetID, &e.UploaderDeviceID, &e.OccurredAt, &e.CommentID,
-			&sha, &filename, &mime, &size, &preview, &state, &uploadedAt, &captured, &dur, &uploader, &linked, &kind, &pairing, &paired, &loc, &hiddenBy, &media, &playback, &hidden); err != nil {
+			&sha, &filename, &mime, &size, &preview, &state, &uploadedAt, &captured, &dur, &uploader, &linked, &kind, &pairing, &paired, &loc, &hiddenBy, &media, &playback, &hidden, &sub); err != nil {
 			return meta.EventPage{}, err
 		}
 		if !sha.Valid || !mime.Valid {
@@ -944,7 +946,7 @@ func (s *Store) ListEvents(ctx context.Context, folderID string, cursor int64, l
 			if err := setPlayback(&a, playback); err != nil {
 				return meta.EventPage{}, err
 			}
-			a.Hidden = hidden.Bool
+			a.Hidden, a.Subfolder = hidden.Bool, sub.String
 			page.Assets[e.AssetID] = a
 		}
 		page.NextCursor = e.Seq

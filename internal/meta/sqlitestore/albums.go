@@ -232,6 +232,13 @@ func (s *Store) purgeDeletedFolder(ctx context.Context, folderID string, before 
 	if out.Uploads, err = queryStrings(ctx, tx, "SELECT upload_id FROM upload_sessions WHERE folder_id = ? ORDER BY upload_id", folderID); err != nil {
 		return meta.PurgedFolder{}, nil, err
 	}
+	// The subfolder tree first (M95): links and subfolders refer to it.
+	for _, q := range []string{"UPDATE folder_assets SET subfolder_id = NULL WHERE folder_id = ?",
+		"UPDATE album_subfolders SET parent_id = NULL WHERE folder_id = ?", "DELETE FROM album_subfolders WHERE folder_id = ?"} {
+		if _, err := tx.ExecContext(ctx, q, folderID); err != nil {
+			return meta.PurgedFolder{}, nil, fmt.Errorf("delete subfolders: %w", err)
+		}
+	}
 	// Everything keyed by the folder goes with it (ON DELETE CASCADE).
 	if _, err := tx.ExecContext(ctx, "DELETE FROM folders WHERE folder_id = ?", folderID); err != nil {
 		return meta.PurgedFolder{}, nil, fmt.Errorf("delete folder: %w", err)
@@ -358,11 +365,12 @@ const inTrash = "fa.removed_at IS NOT NULL AND fa.purged_at IS NULL AND fa.remov
 func scanTrashed(row scanner) (meta.TrashedAsset, error) {
 	var t meta.TrashedAsset
 	var hidden bool
-	a, err := scanAssetWith(row, &hidden, &t.RemovedAt, &t.RemovedByName)
+	var sub string
+	a, err := scanAssetWith(row, &hidden, &sub, &t.RemovedAt, &t.RemovedByName)
 	if err != nil {
 		return meta.TrashedAsset{}, err
 	}
-	a.Hidden = hidden
+	a.Hidden, a.Subfolder = hidden, sub
 	t.Asset, t.PurgeAfter = a, purgeAfter(t.RemovedAt)
 	return t, nil
 }
@@ -432,8 +440,11 @@ func (s *Store) RestoreAsset(ctx context.Context, c meta.AlbumChange) (meta.Asse
 		if conflict {
 			return meta.ErrAssetConflict
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE folder_assets SET removed_at = NULL, removed_by_user_id = NULL WHERE folder_id = ? AND asset_id = ?",
-			c.FolderID, c.TargetID); err != nil {
+		// Its subfolder may have been removed meanwhile (M95): then at the top.
+		if _, err := tx.ExecContext(ctx, `UPDATE folder_assets SET removed_at = NULL, removed_by_user_id = NULL,
+			subfolder_id = CASE WHEN EXISTS(SELECT 1 FROM album_subfolders sf WHERE sf.subfolder_id = folder_assets.subfolder_id AND sf.removed_at IS NULL)
+				THEN subfolder_id ELSE NULL END
+			WHERE folder_id = ? AND asset_id = ?`, c.FolderID, c.TargetID); err != nil {
 			return err
 		}
 		seq, err := nextSeq(ctx, tx, c.FolderID)

@@ -125,7 +125,9 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/folders", AccessSession, ""},
 	{"POST /api/v1/folders", AccessServer, authz.CreateAlbum},
 	{"GET /api/v1/folders/{folderID}", AccessAlbum, authz.GetAlbumMetadata},
-	{"PATCH /api/v1/folders/{folderID}", AccessAlbum, authz.UpdateAlbumSettings},
+	// Name (OWNER, MANAGER: RenameAlbum) and hide_location (OWNER:
+	// UpdateAlbumSettings), each decided in the handler (M94).
+	{"PATCH /api/v1/folders/{folderID}", AccessAlbum, authz.GetAlbumMetadata},
 	{"POST /api/v1/folders/{folderID}/assets", AccessAlbum, authz.UploadAsset},
 	// Resumable upload sessions (uploads.go): only the account, device and
 	// folder that created a session can see it; any other ID is 404.
@@ -198,6 +200,22 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/folders/{folderID}/invitations", AccessAlbum, authz.ListInvitations},
 	{"POST /api/v1/folders/{folderID}/invitations", AccessAlbum, authz.InviteMember},
 	{"DELETE /api/v1/folders/{folderID}/invitations/{invitationID}", AccessAlbum, authz.InviteMember},
+	// Folders inside an album (M95): readers see the tree; organizing is
+	// for those who manage the album's photos.
+	{"GET /api/v1/folders/{folderID}/subfolders", AccessAlbum, authz.ListAlbumAssets},
+	{"POST /api/v1/folders/{folderID}/subfolders", AccessAlbum, authz.OrganizeAlbum},
+	{"PATCH /api/v1/folders/{folderID}/subfolders/{subfolderID}", AccessAlbum, authz.OrganizeAlbum},
+	{"DELETE /api/v1/folders/{folderID}/subfolders/{subfolderID}", AccessAlbum, authz.OrganizeAlbum},
+	{"POST /api/v1/folders/{folderID}/move", AccessAlbum, authz.OrganizeAlbum},
+	// Copy (readers) or move (organizers) into another album where the
+	// caller may upload (M96); decided again for both albums in the store.
+	{"POST /api/v1/folders/{folderID}/transfer", AccessAlbum, authz.ListAlbumAssets},
+	// Invitation proposals (M94): every member proposes; the OWNER or a
+	// MANAGER lists and decides them.
+	{"POST /api/v1/folders/{folderID}/invite-proposals", AccessAlbum, authz.ProposeInvite},
+	{"GET /api/v1/folders/{folderID}/invite-proposals", AccessAlbum, authz.ListInvitations},
+	{"POST /api/v1/folders/{folderID}/invite-proposals/{proposalID}/approve", AccessAlbum, authz.InviteMember},
+	{"POST /api/v1/folders/{folderID}/invite-proposals/{proposalID}/reject", AccessAlbum, authz.InviteMember},
 	// Only the invited account's own invitations; acceptance and refusal
 	// are checked against the invitation and the folder inside the
 	// transaction.
@@ -208,9 +226,9 @@ var routePolicies = []RoutePolicy{
 	// holding a token may preview it (public, rate limited, never spends
 	// a use) and any signed-in account may redeem it (the store decides
 	// the link, the folder and the caller in one transaction).
-	{"GET /api/v1/folders/{folderID}/invite-links", AccessAlbum, authz.InviteMember},
-	{"POST /api/v1/folders/{folderID}/invite-links", AccessAlbum, authz.InviteMember},
-	{"DELETE /api/v1/folders/{folderID}/invite-links/{linkID}", AccessAlbum, authz.InviteMember},
+	{"GET /api/v1/folders/{folderID}/invite-links", AccessAlbum, authz.ManageInviteLinks},
+	{"POST /api/v1/folders/{folderID}/invite-links", AccessAlbum, authz.ManageInviteLinks},
+	{"DELETE /api/v1/folders/{folderID}/invite-links/{linkID}", AccessAlbum, authz.ManageInviteLinks},
 	{"POST /api/v1/invitations/link-preview", AccessPublic, ""},
 	{"POST /api/v1/invitations/link-redeem", AccessSession, ""},
 	{"GET /i/{token}", AccessPublic, ""},
@@ -362,13 +380,24 @@ func (rt *router) finish() *http.ServeMux {
 	return rt.mux
 }
 
-// role names the caller's relation to a folder.
+// role names the caller's relation to a folder. A manager is CONTRIBUTOR
+// on the wire with is_manager (M94): clients that predate managers refuse
+// a role they do not know, so they keep seeing a contributor.
 func role(userID string, a authz.AlbumAccess) string {
 	if a.OwnerID == userID {
 		return "OWNER"
 	}
 	if a.HasMembership {
-		return string(a.MemberRole)
+		return wireRole(string(a.MemberRole))
 	}
 	return ""
+}
+
+// wireRole is the role as clients see it: MANAGER is sent as CONTRIBUTOR
+// (with is_manager true).
+func wireRole(r string) string {
+	if r == string(authz.Manager) {
+		return string(authz.Contributor)
+	}
+	return r
 }

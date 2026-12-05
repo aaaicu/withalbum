@@ -127,6 +127,8 @@ type Server struct {
 	accounts         meta.Accounts
 	reports          meta.Reports
 	favorites        meta.Favorites
+	subfolders       meta.Subfolders
+	transfers        meta.Transfers
 	linkLimit        *ratelimit.Limiter // invite link token lookups
 	socialLimit      *socialLimiter
 	tls              *TLSInfo
@@ -173,6 +175,8 @@ func New(cfg Config) *Server {
 	s.accounts, _ = cfg.Meta.(meta.Accounts)
 	s.reports, _ = cfg.Meta.(meta.Reports)
 	s.favorites, _ = cfg.Meta.(meta.Favorites)
+	s.subfolders, _ = cfg.Meta.(meta.Subfolders)
+	s.transfers, _ = cfg.Meta.(meta.Transfers)
 	if s.freeBytes == nil {
 		s.freeBytes = cfg.Volume.FreeBytes
 	}
@@ -257,6 +261,7 @@ func (s *Server) Handler() http.Handler {
 	s.socialRoutes(rt)
 	s.reportRoutes(rt)
 	s.favoriteRoutes(rt)
+	s.subfolderRoutes(rt)
 	s.memberRoutes(rt)
 	s.albumRoutes(rt)
 	s.adminRoutes(rt)
@@ -288,15 +293,25 @@ type folderJSON struct {
 	// CanManageAssets (readers only): the caller may remove and restore
 	// any asset, see the trash and hide assets (OWNER, CONTRIBUTOR).
 	CanManageAssets *bool `json:"can_manage_assets,omitempty"`
+	// IsManager (M94): the caller is a manager of the album (role is then
+	// CONTRIBUTOR, which older clients understand). Absent otherwise.
+	IsManager bool `json:"is_manager,omitempty"`
+	// SubfoldersRev (readers only, "album_folders"): changes with every
+	// change of the album's subfolder tree; fetch GET .../subfolders again
+	// when it differs from the last one seen.
+	SubfoldersRev *int64 `json:"subfolders_rev,omitempty"`
 }
 
 func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
 	v := folderJSON{ID: fa.Folder.ID, Name: fa.Folder.Name, CreatedAt: fa.Folder.CreatedAt, Role: role(p.UserID, fa.Access),
 		CanRead:   authz.Allowed(p, authz.ListAlbumAssets, &fa.Access),
-		CanUpload: authz.Allowed(p, authz.UploadAsset, &fa.Access)}
+		CanUpload: authz.Allowed(p, authz.UploadAsset, &fa.Access),
+		IsManager: fa.Access.OwnerID != p.UserID && fa.Access.HasMembership && fa.Access.MemberRole == authz.Manager}
 	if v.CanRead {
 		n, hide, manage := fa.MemberCount, fa.Folder.HideLocation, authz.Allowed(p, authz.DeleteAsset, &fa.Access)
 		v.MemberCount, v.HideLocation, v.CanManageAssets = &n, &hide, &manage
+		rev := fa.Folder.SubfoldersRev
+		v.SubfoldersRev = &rev
 	}
 	return v
 }
@@ -305,24 +320,55 @@ func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
 // album settings. The owner keeps seeing locations either way; members
 // see "location": null while it is true. A change appends asset_updated
 // for every asset with a location so that members' clients refresh them.
+//
+// M94: {"name": "..."} renames the album (OWNER, MANAGER), like POST
+// /folders: trimmed, 1-80 characters, no control characters. Both fields
+// may come together; a field the caller may not change is 403 and nothing
+// is written.
 func (s *Server) updateFolder(w http.ResponseWriter, r *http.Request, a albumRequest) {
 	var req struct {
-		HideLocation *bool `json:"hide_location"`
+		HideLocation *bool   `json:"hide_location"`
+		Name         *string `json:"name"`
+	}
+	if !a.allowed(authz.RenameAlbum) && !a.allowed(authz.UpdateAlbumSettings) {
+		errorReply(w, 403, "forbidden")
+		return
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.HideLocation == nil {
+	if req.HideLocation == nil && req.Name == nil {
 		errorReply(w, 400, "invalid_settings")
+		return
+	}
+	var name string
+	if req.Name != nil {
+		name = strings.TrimSpace(*req.Name)
+		if len(name) == 0 || len([]rune(name)) > 80 || !plainLabel(name) {
+			errorReply(w, 400, "invalid_folder_name")
+			return
+		}
+	}
+	if (req.Name != nil && !a.allowed(authz.RenameAlbum)) || (req.HideLocation != nil && !a.allowed(authz.UpdateAlbumSettings)) {
+		errorReply(w, 403, "forbidden")
 		return
 	}
 	if !s.storageReady(w) {
 		return
 	}
-	fa, err := s.members.SetHideLocation(r.Context(), s.change(a, authz.UpdateAlbumSettings, ""), *req.HideLocation)
-	if err != nil {
-		membershipError(w, "update folder", err)
-		return
+	fa := a.Folder
+	var err error
+	if req.Name != nil {
+		if fa, err = s.members.RenameFolder(r.Context(), s.change(a, authz.RenameAlbum, ""), name); err != nil {
+			membershipError(w, "rename folder", err)
+			return
+		}
+	}
+	if req.HideLocation != nil {
+		if fa, err = s.members.SetHideLocation(r.Context(), s.change(a, authz.UpdateAlbumSettings, ""), *req.HideLocation); err != nil {
+			membershipError(w, "update folder", err)
+			return
+		}
 	}
 	jsonReply(w, 200, folderView(a.P, fa))
 }

@@ -881,7 +881,7 @@ func TestMembersForReaders(t *testing.T) {
 		out := map[string]map[string]any{}
 		for i, it := range m["members"].([]any) {
 			mm := it.(map[string]any)
-			wantKeys(t, "member", mm, "user_id", "display_name", "role", "active", "joined_at", "is_me", "is_owner")
+			wantKeys(t, "member", mm, "user_id", "display_name", "role", "active", "joined_at", "is_me", "is_owner", "is_manager")
 			if (i == 0) != (mm["role"] == "OWNER") || mm["is_owner"] != (mm["role"] == "OWNER") || mm["is_me"] != (mm["user_id"] == e.ids[login]) {
 				t.Fatalf("%s: member %d %v", login, i, mm)
 			}
