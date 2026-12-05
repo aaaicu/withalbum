@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.15] — 2026-12-06 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.15.md](docs/releases/v0.1.0-alpha.15.md)
+
 ### Fixed (space of deleted photos, M99)
 - A photo removed from an album (trash, removed subfolder, moved to another album) kept its original file on disk forever after the 30-day trash was purged; only purging a whole deleted album freed space. The daily purge now also reclaims originals that only finally removed photos hold (original, preview, paired video): the files, preview and playback copy are deleted under the write lock like an album purge, the rows stay for the album events (`blobs.reclaimed_at`, migration 0029). An original another album or a trash still holds is kept. The same bytes uploaded again bring the file back. `verify`, backups, the startup check, storage usage and the preview/capture/playback workers skip reclaimed originals. Existing leftovers are reclaimed at the first purge after the update. Audit `trash.reclaim_originals`.
 
