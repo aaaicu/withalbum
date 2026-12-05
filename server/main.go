@@ -18,10 +18,12 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/aaaicu/withalbum/internal/backup"
 	"github.com/aaaicu/withalbum/internal/blobstore"
 	"github.com/aaaicu/withalbum/internal/httpapi"
 	"github.com/aaaicu/withalbum/internal/legacyimport"
@@ -257,6 +259,9 @@ type appOptions struct {
 	// (blobstore.FindTranscoder; nil: none, videos are streamed as they
 	// are).
 	Transcoder blobstore.Transcoder
+	// Restart stops the server and starts it again (M100: a restore asked
+	// for from the dashboard runs at the next start). nil: unavailable.
+	Restart func() error
 }
 
 // app is a started server: a verified volume, its instance lock, the
@@ -358,7 +363,7 @@ func openApp(ctx context.Context, root string, opt appOptions) (*app, error) {
 	}
 	a.auth = auth
 	a.api = httpapi.New(httpapi.Config{Volume: vol, Meta: a.meta, Blobs: a.blobs, Version: version,
-		MinFreeBytes: opt.MinFreeBytes, IntegrityWarning: !a.report.Healthy(), Faults: opt.Faults, Auth: auth,
+		MinFreeBytes: opt.MinFreeBytes, IntegrityWarning: !a.report.Healthy(), Faults: opt.Faults, Auth: auth, Restart: opt.Restart,
 		StartupCheck: &httpapi.StartupCheck{Blobs: a.report.Blobs, Missing: a.report.Missing, SizeMismatch: a.report.SizeMismatch,
 			Orphans: a.report.Orphans, Unexpected: a.report.Unexpected}})
 	rec, err := a.api.RecoverUploads(ctx)
@@ -519,6 +524,25 @@ func main() {
 	if d := opts.Auth.SignIn.KeysDir; d != "" && len(opts.Auth.SignIn.GoogleAudiences)+len(opts.Auth.SignIn.AppleAudiences) > 0 {
 		log.Printf("sign-in keys: read from %s (no outbound request)", d)
 	}
+	// M100: a restore asked for from the dashboard runs now, before the
+	// storage is opened (the previous server released it and restarted).
+	if found, res := backup.RunPendingRestore(ctx, root, target.VolumeID, os.Stderr); found {
+		if res.OK {
+			log.Printf("restore: snapshot %s restored from the dashboard (%d originals, %d sessions revoked, kept %v); previous data in %s",
+				res.BackupID, res.Originals, res.SessionsRevoked, res.KeptSettings, res.PreservedPath)
+		} else {
+			log.Printf("restore: the dashboard restore of snapshot %s FAILED, the library is unchanged: %s", res.BackupID, res.Error)
+		}
+	}
+	var restart atomic.Bool
+	opts.Restart = func() error {
+		if _, err := os.Executable(); err != nil {
+			return err
+		}
+		restart.Store(true)
+		stop()
+		return nil
+	}
 	a, err := openApp(ctx, root, opts)
 	// Setup mode (server/setup.go) when the storage can still be chosen, or
 	// when it has no administrator, and only on the plain loopback listener.
@@ -648,16 +672,19 @@ func main() {
 		}
 	}
 	// closeApp releases the opened storage (in setup mode: if registered).
+	var closeOnce sync.Once
 	closeApp := func() {
-		if setup != nil {
-			a = setup.current()
-		}
-		if a != nil {
-			if ctx.Err() != nil {
-				waitPlayback() // shutting down
+		closeOnce.Do(func() {
+			if setup != nil {
+				a = setup.current()
 			}
-			a.Close()
-		}
+			if a != nil {
+				if ctx.Err() != nil {
+					waitPlayback() // shutting down
+				}
+				a.Close()
+			}
+		})
 	}
 	defer closeApp()
 	server := newHTTPServer(handler, tlsConfig)
@@ -734,5 +761,20 @@ func main() {
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		closeApp()
 		log.Fatal(err)
+	}
+	if restart.Load() {
+		// M100: the dashboard asked for a restore; start again in place
+		// (same arguments and environment) once everything is released.
+		closeApp()
+		time.Sleep(500 * time.Millisecond) // let the shutdown goroutine finish
+		exe, err := os.Executable()
+		if err != nil {
+			log.Fatalf("restart: %v", err)
+		}
+		log.Printf("restart: starting again to run the requested restore")
+		// #nosec G204 G702 -- our own executable (os.Executable) with the arguments and environment it was started with
+		if err := syscall.Exec(exe, os.Args, os.Environ()); err != nil {
+			log.Fatalf("restart: %v (start the server again; the restore runs then)", err)
+		}
 	}
 }

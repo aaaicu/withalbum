@@ -20,6 +20,7 @@ import (
 
 	"github.com/aaaicu/withalbum/internal/audit"
 	"github.com/aaaicu/withalbum/internal/backup"
+	"github.com/aaaicu/withalbum/internal/integrity"
 	"github.com/aaaicu/withalbum/internal/storage"
 )
 
@@ -27,8 +28,10 @@ import (
 // backup -to DIR" (internal/backup: VACUUM INTO snapshot, incremental
 // originals, SHA-256 manifest), started by an administrator or on a daily
 // or weekly schedule while the server runs, and a full check of a snapshot
-// ("restore -from SNAPSHOT -check"). Restoring stays a console command: it
-// replaces the database the running server uses, so the server must stop.
+// ("restore -from SNAPSHOT -check"). M100: the library check ("verify"),
+// and restoring from this Mac: the snapshot is checked, then the server
+// writes a restore request and restarts; the next start restores it before
+// opening the storage (backup.RunPendingRestore).
 //
 // Rules
 //   - Choosing the target folder (and registering it as a backup target)
@@ -68,11 +71,13 @@ type backupSettings struct {
 	LastStart time.Time  `json:"last_start,omitzero"`
 	Last      *backupRun `json:"last,omitempty"`
 	LastCheck *backupRun `json:"last_check,omitempty"`
+	// LastVerify is the last library check (M100, integrity.Run).
+	LastVerify *backupRun `json:"last_verify,omitempty"`
 }
 
 // backupRun is the result of a backup or a snapshot check.
 type backupRun struct {
-	Kind       string    `json:"kind"`    // backup, check
+	Kind       string    `json:"kind"`    // backup, check, verify, restore
 	Trigger    string    `json:"trigger"` // manual, schedule
 	StartedAt  time.Time `json:"started_at"`
 	FinishedAt time.Time `json:"finished_at,omitzero"`
@@ -86,7 +91,11 @@ type backupRun struct {
 	CopiedBytes int64  `json:"copied_bytes"`
 	// Warnings: originals missing or damaged in the library (backup), or
 	// previews that did not verify (check).
-	Warnings   int  `json:"warnings"`
+	Warnings int `json:"warnings"`
+	// Problems (verify): missing, wrong-size, damaged or unreadable
+	// originals and database errors; Hashed: every original re-read.
+	Problems   int  `json:"problems,omitempty"`
+	Hashed     bool `json:"hashed,omitempty"`
 	SameDevice bool `json:"same_device"`
 	Pruned     int  `json:"pruned"`
 }
@@ -100,6 +109,12 @@ type backupJobs struct {
 	// replaced in tests.
 	run   func(ctx context.Context, target string, keep int, progress io.Writer) (*backup.Report, error)
 	check func(ctx context.Context, snapshot string, progress io.Writer) (*backup.RestoreReport, error)
+	// verify checks the library (integrity.Run); request writes a restore
+	// request; restart stops and starts the server (nil: unavailable).
+	verify  func(ctx context.Context, hash bool, progress io.Writer) (*integrity.Report, error)
+	request func(req backup.RestoreRequest) error
+	restart func() error
+	root    string
 
 	mu       sync.Mutex
 	loaded   bool
@@ -123,7 +138,124 @@ func newBackupJobs(vol *storage.Volume, db *sql.DB, version string) *backupJobs 
 	j.check = func(ctx context.Context, snapshot string, progress io.Writer) (*backup.RestoreReport, error) {
 		return backup.Restore(ctx, snapshot, "", backup.RestoreOptions{CheckOnly: true, Progress: progress})
 	}
+	j.verify = func(ctx context.Context, hash bool, progress io.Writer) (*integrity.Report, error) {
+		if vol == nil {
+			return nil, errors.New("no storage")
+		}
+		rdb, err := integrity.OpenDB(vol)
+		if err != nil {
+			return nil, err
+		}
+		defer rdb.Close()
+		return integrity.Run(ctx, vol, rdb, integrity.Options{Hash: hash, Progress: progress})
+	}
+	if vol != nil {
+		j.root = vol.Root()
+	}
+	j.request = func(req backup.RestoreRequest) error {
+		if j.root == "" {
+			return errors.New("no storage")
+		}
+		return backup.WriteRestoreRequest(j.root, req)
+	}
 	return j
+}
+
+var errRestartUnavailable = errors.New("the server cannot restart itself")
+
+// startVerify begins a library check in the background (M100).
+func (j *backupJobs) startVerify(hash bool) (*backupRun, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.load()
+	if j.running != nil {
+		return nil, errBackupRunning
+	}
+	run := &backupRun{Kind: "verify", Trigger: "manual", StartedAt: j.now().UTC()}
+	j.running, j.progress = run, ""
+	ctx := j.base
+	go func() {
+		res := *run
+		rep, err := j.verify(ctx, hash, progressLine{j: j})
+		if rep != nil {
+			res.Originals, res.Bytes, res.Hashed = rep.Blobs, rep.BlobBytes, rep.HashChecked
+			res.Problems = rep.Missing + rep.SizeMismatch + rep.HashMismatch + rep.Unreadable + rep.ForeignKeyErr
+			if !(len(rep.DBIntegrity) == 1 && rep.DBIntegrity[0] == "ok") {
+				res.Problems++
+			}
+			res.Warnings = rep.PreviewsMissing + rep.Unreferenced
+		}
+		res.FinishedAt = j.now().UTC()
+		res.OK = err == nil && rep != nil && rep.Healthy()
+		switch {
+		case err != nil:
+			res.Error = "failed"
+			log.Printf("verify (dashboard) failed: %v", err)
+		case !res.OK:
+			res.Error = "problems"
+			log.Printf("verify (dashboard): %d problem(s) in the library; run withalbum-server verify -hash for the list", res.Problems)
+		}
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		j.settings.LastVerify = &res
+		j.running, j.progress = nil, ""
+		if err := j.save(); err != nil {
+			log.Printf("backup settings: cannot save: %v", err)
+		}
+	}()
+	r := *run
+	return &r, nil
+}
+
+// startRestore checks the snapshot completely and, when it passes, writes
+// the restore request and restarts the server, which restores it before
+// opening the storage (M100). A failed check changes nothing.
+func (j *backupJobs) startRestore(snapshotDir, by string) (*backupRun, error) {
+	if j.restart == nil {
+		return nil, errRestartUnavailable
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.load()
+	if j.running != nil {
+		return nil, errBackupRunning
+	}
+	run := &backupRun{Kind: "restore", Trigger: "manual", StartedAt: j.now().UTC(), Snapshot: filepath.Base(snapshotDir)}
+	j.running, j.progress = run, ""
+	ctx := j.base
+	go func() {
+		res := *run
+		rep, err := j.check(ctx, snapshotDir, progressLine{j: j})
+		if rep != nil {
+			res.Originals, res.Bytes = rep.Blobs, rep.BlobBytes
+		}
+		if err == nil {
+			err = j.request(backup.RestoreRequest{Snapshot: snapshotDir, BackupID: rep.BackupID,
+				RequestedAt: j.now().UTC().Format(time.RFC3339), By: by})
+		}
+		if err == nil {
+			log.Printf("restore (dashboard): snapshot %s verified; restarting to restore it", res.Snapshot)
+			j.mu.Lock()
+			j.progress = "restarting"
+			j.mu.Unlock()
+			if err = j.restart(); err == nil {
+				return // the process restarts; the next start restores
+			}
+			_ = os.Remove(filepath.Join(j.root, backup.RestoreRequestName))
+		}
+		res.FinishedAt = j.now().UTC()
+		res.Error = backupErrorCode(err)
+		log.Printf("restore (dashboard) of %s stopped before changing anything: %v", res.Snapshot, err)
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		j.settings.LastCheck = &res
+		j.running, j.progress = nil, ""
+		if err := j.save(); err != nil {
+			log.Printf("backup settings: cannot save: %v", err)
+		}
+	}()
+	r := *run
+	return &r, nil
 }
 
 // load reads the settings once (mu held). A missing or unreadable file is
@@ -455,6 +587,89 @@ func (s *Server) backupRoutes(rt *router) {
 	rt.handle("PUT /api/v1/admin/backup/settings", s.adminBackupSettings)
 	rt.handle("POST /api/v1/admin/backup/run", s.adminBackupRun)
 	rt.handle("POST /api/v1/admin/backup/check", s.adminBackupCheck)
+	rt.handle("POST /api/v1/admin/backup/verify", s.adminBackupVerify)
+	rt.handle("POST /api/v1/admin/backup/restore", s.adminBackupRestore)
+}
+
+// adminBackupVerify answers POST /api/v1/admin/backup/verify {"hash":
+// bool} (SERVER_ADMIN): the library check of "withalbum-server verify",
+// in the background and read-only (M100).
+func (s *Server) adminBackupVerify(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Hash bool `json:"hash"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	id, _ := IdentityFrom(r.Context())
+	if err := s.auditBackup(r.Context(), id.UserID, "server.verify", map[string]any{"reread_originals": req.Hash}); err != nil {
+		log.Printf("verify: audit: %v", err)
+		errorReply(w, 500, "internal_error")
+		return
+	}
+	run, err := s.backups.startVerify(req.Hash)
+	switch {
+	case errors.Is(err, errBackupRunning):
+		errorReply(w, 409, "backup_running")
+	case err != nil:
+		errorReply(w, 500, "internal_error")
+	default:
+		jsonReply(w, 202, map[string]any{"kind": run.Kind, "started_at": run.StartedAt})
+	}
+}
+
+// adminBackupRestore answers POST /api/v1/admin/backup/restore
+// {"snapshot": id, "confirm": "복원"} (SERVER_ADMIN on this Mac, M100):
+// the snapshot is verified completely, then the server restarts and
+// restores it (every device signs in again; the current library is kept
+// aside). A failed check changes nothing.
+func (s *Server) adminBackupRestore(w http.ResponseWriter, r *http.Request) {
+	if !localAdmin(r) {
+		errorReply(w, 403, "local_only")
+		return
+	}
+	var req struct {
+		Snapshot string `json:"snapshot"`
+		Confirm  string `json:"confirm"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if !snapshotIDPattern.MatchString(req.Snapshot) || req.Confirm != "복원" {
+		errorReply(w, 400, "invalid_request")
+		return
+	}
+	st, running, _ := s.backups.state()
+	if running != nil {
+		errorReply(w, 409, "backup_running")
+		return
+	}
+	if st.Target == "" {
+		errorReply(w, 409, "target_unset")
+		return
+	}
+	dir := filepath.Join(st.Target, backup.SnapshotsDir, req.Snapshot)
+	if fi, err := os.Lstat(filepath.Join(dir, backup.ManifestName)); err != nil || !fi.Mode().IsRegular() {
+		errorReply(w, 404, "snapshot_not_found")
+		return
+	}
+	id, _ := IdentityFrom(r.Context())
+	if err := s.auditBackup(r.Context(), id.UserID, "server.restore_request", map[string]any{"snapshot": req.Snapshot}); err != nil {
+		log.Printf("restore: audit: %v", err)
+		errorReply(w, 500, "internal_error")
+		return
+	}
+	run, err := s.backups.startRestore(dir, id.UserID)
+	switch {
+	case errors.Is(err, errRestartUnavailable):
+		errorReply(w, 409, "restart_unavailable")
+	case errors.Is(err, errBackupRunning):
+		errorReply(w, 409, "backup_running")
+	case err != nil:
+		errorReply(w, 500, "internal_error")
+	default:
+		jsonReply(w, 202, map[string]any{"kind": run.Kind, "started_at": run.StartedAt})
+	}
 }
 
 // adminBackup answers GET /api/v1/admin/backup (SERVER_ADMIN).
@@ -472,6 +687,22 @@ func (s *Server) adminBackup(w http.ResponseWriter, r *http.Request) {
 		"last":       st.Last,
 		"last_check": st.LastCheck,
 		"next_run":   nil,
+		// M100: the library check and the last dashboard restore.
+		"last_verify":  st.LastVerify,
+		"last_restore": nil,
+		"can_restore":  local && s.backups.restart != nil,
+	}
+	if s.backups.root != "" {
+		if rr := backup.ReadRestoreResult(s.backups.root); rr != nil {
+			lr := map[string]any{"backup_id": rr.BackupID, "requested_at": rr.RequestedAt, "finished_at": rr.FinishedAt,
+				"ok": rr.OK, "originals": rr.Originals, "sessions_revoked": rr.SessionsRevoked}
+			if local {
+				lr["preserved_previous_data"], lr["error"] = rr.PreservedPath, rr.Error
+			} else if !rr.OK {
+				lr["error"] = "failed"
+			}
+			body["last_restore"] = lr
+		}
 	}
 	if running != nil {
 		body["running"] = map[string]any{"kind": running.Kind, "trigger": running.Trigger, "started_at": running.StartedAt, "progress": progress}

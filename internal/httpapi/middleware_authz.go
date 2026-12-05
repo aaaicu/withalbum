@@ -119,6 +119,8 @@ var routePolicies = []RoutePolicy{
 	{"PUT /api/v1/admin/backup/settings", AccessServer, authz.ManageServer},
 	{"POST /api/v1/admin/backup/run", AccessServer, authz.ManageServer},
 	{"POST /api/v1/admin/backup/check", AccessServer, authz.ManageServer},
+	{"POST /api/v1/admin/backup/verify", AccessServer, authz.ManageServer},
+	{"POST /api/v1/admin/backup/restore", AccessServer, authz.ManageServer},
 	// One state for all the caller's folders (sync_state.go): each one
 	// listed only as authz allows (GetAlbumMetadata, ListAlbumAssets).
 	{"GET /api/v1/sync/state", AccessSession, ""},

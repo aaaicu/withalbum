@@ -69,6 +69,9 @@ type FaultInjector interface {
 
 // Config wires the server to its storage. Volume, Meta and Blobs are required.
 type Config struct {
+	// Restart stops and starts the server again (M100); nil when the
+	// process cannot (tests).
+	Restart func() error
 	Volume  *storage.Volume
 	Meta    meta.MetadataStore
 	Blobs   *blobstore.Store
@@ -160,6 +163,7 @@ func New(cfg Config) *Server {
 		authDB = cfg.Auth.db
 	}
 	s.backups = newBackupJobs(cfg.Volume, authDB, cfg.Version)
+	s.backups.restart = cfg.Restart
 	if s.members == nil {
 		s.members, _ = cfg.Meta.(meta.Memberships)
 	}
