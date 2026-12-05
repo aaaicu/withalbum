@@ -200,6 +200,13 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/folders/{folderID}/invitations", AccessAlbum, authz.ListInvitations},
 	{"POST /api/v1/folders/{folderID}/invitations", AccessAlbum, authz.InviteMember},
 	{"DELETE /api/v1/folders/{folderID}/invitations/{invitationID}", AccessAlbum, authz.InviteMember},
+	// Folders inside an album (M95): readers see the tree; organizing is
+	// for those who manage the album's photos.
+	{"GET /api/v1/folders/{folderID}/subfolders", AccessAlbum, authz.ListAlbumAssets},
+	{"POST /api/v1/folders/{folderID}/subfolders", AccessAlbum, authz.OrganizeAlbum},
+	{"PATCH /api/v1/folders/{folderID}/subfolders/{subfolderID}", AccessAlbum, authz.OrganizeAlbum},
+	{"DELETE /api/v1/folders/{folderID}/subfolders/{subfolderID}", AccessAlbum, authz.OrganizeAlbum},
+	{"POST /api/v1/folders/{folderID}/move", AccessAlbum, authz.OrganizeAlbum},
 	// Invitation proposals (M94): every member proposes; the OWNER or a
 	// MANAGER lists and decides them.
 	{"POST /api/v1/folders/{folderID}/invite-proposals", AccessAlbum, authz.ProposeInvite},

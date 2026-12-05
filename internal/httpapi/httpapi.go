@@ -127,6 +127,7 @@ type Server struct {
 	accounts         meta.Accounts
 	reports          meta.Reports
 	favorites        meta.Favorites
+	subfolders       meta.Subfolders
 	linkLimit        *ratelimit.Limiter // invite link token lookups
 	socialLimit      *socialLimiter
 	tls              *TLSInfo
@@ -173,6 +174,7 @@ func New(cfg Config) *Server {
 	s.accounts, _ = cfg.Meta.(meta.Accounts)
 	s.reports, _ = cfg.Meta.(meta.Reports)
 	s.favorites, _ = cfg.Meta.(meta.Favorites)
+	s.subfolders, _ = cfg.Meta.(meta.Subfolders)
 	if s.freeBytes == nil {
 		s.freeBytes = cfg.Volume.FreeBytes
 	}
@@ -257,6 +259,7 @@ func (s *Server) Handler() http.Handler {
 	s.socialRoutes(rt)
 	s.reportRoutes(rt)
 	s.favoriteRoutes(rt)
+	s.subfolderRoutes(rt)
 	s.memberRoutes(rt)
 	s.albumRoutes(rt)
 	s.adminRoutes(rt)
@@ -291,6 +294,10 @@ type folderJSON struct {
 	// IsManager (M94): the caller is a manager of the album (role is then
 	// CONTRIBUTOR, which older clients understand). Absent otherwise.
 	IsManager bool `json:"is_manager,omitempty"`
+	// SubfoldersRev (readers only, "album_folders"): changes with every
+	// change of the album's subfolder tree; fetch GET .../subfolders again
+	// when it differs from the last one seen.
+	SubfoldersRev *int64 `json:"subfolders_rev,omitempty"`
 }
 
 func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
@@ -301,6 +308,8 @@ func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
 	if v.CanRead {
 		n, hide, manage := fa.MemberCount, fa.Folder.HideLocation, authz.Allowed(p, authz.DeleteAsset, &fa.Access)
 		v.MemberCount, v.HideLocation, v.CanManageAssets = &n, &hide, &manage
+		rev := fa.Folder.SubfoldersRev
+		v.SubfoldersRev = &rev
 	}
 	return v
 }

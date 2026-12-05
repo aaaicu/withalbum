@@ -173,6 +173,9 @@ type assetJSON struct {
 	// Hidden: the OWNER or a CONTRIBUTOR hid the asset; only they see it
 	// (always false for a VIEWER, who never gets a hidden asset).
 	Hidden bool `json:"hidden"`
+	// SubfolderID (M95, "album_folders"): the album's subfolder that holds
+	// the asset; absent at the top of the album.
+	SubfolderID *string `json:"subfolder_id,omitempty"`
 }
 
 // componentJSON is an extra original of an asset.
@@ -238,7 +241,8 @@ func assetView(as meta.Asset, viewer locationViewer, sum meta.SocialSummary) ass
 		PreviewReady: as.PreviewReady, PreviewStatus: as.PreviewStatus, UploadedAt: as.UploadedAt,
 		CapturedAt: nonEmpty(as.CapturedAt), UploadedByName: nonEmpty(as.UploaderName), MediaKind: as.MediaKind,
 		Pairing: nonEmpty(as.Pairing), Components: componentsView(as), Playback: playbackView(as),
-		LikeCount: sum.LikeCount, LikedByMe: sum.LikedByMe, CommentCount: sum.CommentCount, Hidden: as.Hidden}
+		LikeCount: sum.LikeCount, LikedByMe: sum.LikedByMe, CommentCount: sum.CommentCount, Hidden: as.Hidden,
+		SubfolderID: nonEmpty(as.Subfolder)}
 	if as.MediaKind != meta.MediaLivePhoto {
 		v.DurationMS = positive(as.DurationMS)
 	}
