@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added (folders inside an album, M95)
+- An album holds a tree of folders (`album_subfolders`, migration 0028; up to 8 levels, 1000 per album, names unique among siblings). Each photo sits in one folder or at the top (`subfolder_id` on assets, absent at the top). `GET|POST /folders/{id}/subfolders`, `PATCH|DELETE /folders/{id}/subfolders/{sid}`, `POST /folders/{id}/move` (photos and folders into a folder, one transaction, `asset_updated` per moved photo). Folders change `subfolders_rev` on the folder (readers), so the `albums_tag` of `GET /sync/state` changes.
+- Organizing is for OWNER, MANAGER and CONTRIBUTOR (`organize_album`); VIEWER sees the tree, UPLOADER nothing. Removing a folder sends its photos and those of its subfolders to the album's trash; a restored photo comes back at the top when its folder is gone. Audit `subfolder.create|update|remove|move_items`. `server_features` adds `album_folders`.
+
 ### Added (album managers, renaming, invitation proposals, M94)
 - New album role **MANAGER**: a member the owner trusts with the album. A manager does everything a CONTRIBUTOR does and may rename the album, change the roles of the other members (never the owner's or a manager's, never to MANAGER — 403 `owner_only`), invite named accounts and approve or reject proposals. Only the owner makes or unmakes managers; deleting, transferring, archiving, removing members, location hiding, invite links, moderation and reports stay the owner's. Stored as a CONTRIBUTOR row with `folder_members.manager` (migration 0027). On the wire a manager is `role: CONTRIBUTOR` with `is_manager: true` (folder and member views), so apps that predate managers keep working; `PATCH .../members/{uid}` takes `MANAGER`.
 - `PATCH /api/v1/folders/{id}` takes `{"name": "..."}` (OWNER, MANAGER; trimmed, 1–80 characters, audited `folder.rename`).

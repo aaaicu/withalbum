@@ -25,6 +25,9 @@ type Folder struct {
 	// the folder's photos were taken (Asset.Location). Not part of the PoC
 	// format.
 	HideLocation bool `json:"-"`
+	// SubfoldersRev changes with every change of the album's subfolder
+	// tree (M95); clients fetch the tree again when it differs.
+	SubfoldersRev int64 `json:"-"`
 }
 
 // Location is where an original was taken, as read from its metadata by
@@ -117,6 +120,9 @@ type Asset struct {
 	// Hidden: the asset is hidden in the folder it was read from
 	// (AlbumManagement); only a ViewAll read returns hidden assets.
 	Hidden bool `json:"-"`
+	// Subfolder is the subfolder of the folder it was read from that holds
+	// the asset, "" at the top (M95).
+	Subfolder string `json:"-"`
 }
 
 // Playback is the state of the playback copy of one original: a smaller

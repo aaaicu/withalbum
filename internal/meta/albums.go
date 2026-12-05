@@ -167,3 +167,56 @@ type AlbumManagement interface {
 	// purged, in batches. It returns how many it purged.
 	PurgeTrash(ctx context.Context, before time.Time) (int, error)
 }
+
+// Subfolder is a folder inside an album (M95). ParentID "" is the top.
+type Subfolder struct {
+	ID        string
+	ParentID  string
+	Name      string
+	CreatedAt string
+}
+
+// Subfolder limits.
+const (
+	MaxSubfolders     = 1000 // live subfolders per album
+	MaxSubfolderDepth = 8    // levels below the top
+	MaxMoveItems      = 500  // assets plus subfolders in one move
+)
+
+// Subfolder errors.
+var (
+	ErrSubfolderNotFound = errors.New("subfolder not found")
+	ErrSubfolderExists   = errors.New("a sibling subfolder has this name")
+	// ErrSubfolderCycle: a subfolder cannot go into itself or below.
+	ErrSubfolderCycle    = errors.New("subfolder would go inside itself")
+	ErrTooDeep           = errors.New("subfolders nested too deep")
+	ErrTooManySubfolders = errors.New("too many subfolders")
+)
+
+// Subfolders organizes an album's photos into a tree of subfolders. Every
+// write is one transaction that re-checks the caller, bumps the folder's
+// SubfoldersRev when the tree changes and writes an audit row.
+type Subfolders interface {
+	// ListSubfolders returns the album's live subfolders (parents before
+	// children is not promised) and its SubfoldersRev.
+	ListSubfolders(ctx context.Context, folderID string) ([]Subfolder, int64, error)
+	// CreateSubfolder makes name (validated) under parentID ("" = top).
+	// ErrSubfolderNotFound (parent), ErrSubfolderExists, ErrTooDeep,
+	// ErrTooManySubfolders.
+	CreateSubfolder(ctx context.Context, c AlbumChange, parentID, name string) (Subfolder, error)
+	// UpdateSubfolder renames (name != nil) and/or moves (parentID != nil,
+	// "" = top) subfolder c.TargetID. ErrSubfolderNotFound,
+	// ErrSubfolderExists, ErrSubfolderCycle, ErrTooDeep.
+	UpdateSubfolder(ctx context.Context, c AlbumChange, name, parentID *string) (Subfolder, error)
+	// RemoveSubfolder removes subfolder c.TargetID and everything below it:
+	// their photos go to the album's trash (asset_removed each, as
+	// RemoveAsset; hidden ones too when the caller sees them). It returns
+	// how many photos went to the trash. ErrSubfolderNotFound.
+	RemoveSubfolder(ctx context.Context, c AlbumChange) (int, error)
+	// MoveItems moves assets and subfolders of the album into subfolder to
+	// ("" = top): one asset_updated per asset that moved. Unknown or
+	// removed assets and subfolders: ErrAssetNotFound,
+	// ErrSubfolderNotFound; a subfolder into itself or below:
+	// ErrSubfolderCycle; a name taken in to: ErrSubfolderExists.
+	MoveItems(ctx context.Context, c AlbumChange, assetIDs, subfolderIDs []string, to string) (assetsMoved int, err error)
+}

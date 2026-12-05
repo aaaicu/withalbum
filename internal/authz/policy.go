@@ -77,6 +77,10 @@ const (
 	// ManageInviteLinks: create, list and revoke the album's invite links
 	// (OWNER). Managers invite named accounts instead (M94).
 	ManageInviteLinks Action = "manage_invite_links"
+	// OrganizeAlbum: make, rename, move and remove the album's subfolders
+	// and move its photos between them (OWNER, MANAGER, CONTRIBUTOR; M95).
+	// Removing a subfolder sends its photos to the trash, like DeleteAsset.
+	OrganizeAlbum Action = "organize_album"
 	// RenameAlbum: change the album's name (OWNER, MANAGER; M94).
 	RenameAlbum Action = "rename_album"
 	// ProposeInvite: propose someone for the album; nothing is granted
@@ -121,7 +125,7 @@ func Allowed(user Principal, action Action, album *AlbumAccess) bool {
 			DeleteAsset, InviteMember, RevokeMember, ChangeMemberRole,
 			ListMembers, ListInvitations, TransferOwner, DeleteAlbum, UpdateAlbumSettings,
 			ReactToAsset, ModerateComments, HideAsset, SeeHiddenAssets,
-			ReportContent, ReviewReports, RenameAlbum, ProposeInvite, ManageInviteLinks:
+			ReportContent, ReviewReports, RenameAlbum, ProposeInvite, ManageInviteLinks, OrganizeAlbum:
 			return true
 		default:
 			return false
@@ -140,7 +144,7 @@ func Allowed(user Principal, action Action, album *AlbumAccess) bool {
 		return contributor || role == Viewer
 	case UploadAsset:
 		return contributor || role == Uploader
-	case DeleteAsset, HideAsset, SeeHiddenAssets:
+	case DeleteAsset, HideAsset, SeeHiddenAssets, OrganizeAlbum:
 		return contributor
 	case RenameAlbum, InviteMember, ChangeMemberRole, ListInvitations:
 		return manager
