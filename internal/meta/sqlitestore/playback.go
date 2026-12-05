@@ -62,7 +62,7 @@ func (s *Store) PendingPlayback(ctx context.Context, now time.Time, limit int) (
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT p.sha256, b.mime_type, b.bytes, COALESCE(b.duration_ms, 0), p.attempts
 		FROM blob_playback p JOIN blobs b ON b.sha256 = p.sha256
-		WHERE p.status = 'pending' AND (p.next_attempt_at IS NULL OR p.next_attempt_at <= ?) AND `+heldByVideo+`
+		WHERE p.status = 'pending' AND b.reclaimed_at IS NULL AND (p.next_attempt_at IS NULL OR p.next_attempt_at <= ?) AND `+heldByVideo+`
 		ORDER BY p.queued_at DESC, p.sha256 LIMIT ?`, stamp(now), limit)
 	if err != nil {
 		return nil, classify(err)

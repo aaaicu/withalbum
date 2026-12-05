@@ -160,7 +160,12 @@ func inspectSnapshot(ctx context.Context, path string) (*snapshotInfo, error) {
 	if info.schema < 1 {
 		return nil, fmt.Errorf("%w: database snapshot has no WithAlbum schema", ErrBackupDamaged)
 	}
-	rows, err := sqlDB.QueryContext(ctx, "SELECT sha256, bytes FROM blobs ORDER BY sha256")
+	// A reclaimed original (M99, schema 29) has a row but no file.
+	notReclaimed := ""
+	if info.schema >= integrity.ReclaimSchema {
+		notReclaimed = " WHERE reclaimed_at IS NULL"
+	}
+	rows, err := sqlDB.QueryContext(ctx, "SELECT sha256, bytes FROM blobs"+notReclaimed+" ORDER BY sha256")
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +187,12 @@ func inspectSnapshot(ctx context.Context, path string) (*snapshotInfo, error) {
 	}
 	// preview_ready exists from schema version 3 on.
 	if info.schema >= 3 {
-		rows, err = sqlDB.QueryContext(ctx, "SELECT DISTINCT original_sha256 FROM assets WHERE preview_ready = 1 ORDER BY original_sha256")
+		q := "SELECT DISTINCT original_sha256 FROM assets WHERE preview_ready = 1 ORDER BY original_sha256"
+		if info.schema >= integrity.ReclaimSchema {
+			q = `SELECT DISTINCT a.original_sha256 FROM assets a JOIN blobs b ON b.sha256 = a.original_sha256
+				WHERE a.preview_ready = 1 AND b.reclaimed_at IS NULL ORDER BY a.original_sha256`
+		}
+		rows, err = sqlDB.QueryContext(ctx, q)
 		if err != nil {
 			return nil, err
 		}

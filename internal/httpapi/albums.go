@@ -241,6 +241,10 @@ type PurgeReport struct {
 	TrashPurged     int // removals made final
 	FoldersPurged   int
 	OriginalsPurged int // originals no asset holds any more, deleted
+	// OriginalsReclaimed: originals only finally removed photos held,
+	// whose files were deleted (M99); ReclaimedBytes their size.
+	OriginalsReclaimed int
+	ReclaimedBytes     int64
 }
 
 // purgeFolderBatch bounds the deleted folders one PurgeExpired call reads
@@ -299,6 +303,23 @@ func (s *Server) PurgeExpired(ctx context.Context, now time.Time) (PurgeReport, 
 		}
 		if !progressed {
 			break
+		}
+	}
+	// M99: originals no album can reach any more give their space back
+	// (the rows stay for the album events).
+	if rc, ok := s.albums.(meta.OriginalReclaimer); ok {
+		if err := s.vol.Check(); err != nil {
+			return rep, err
+		}
+		r, err := rc.ReclaimOriginals(ctx, s.blobs.DetachOriginals)
+		rep.OriginalsReclaimed, rep.ReclaimedBytes = len(r.Blobs), r.Bytes
+		for _, sha := range r.Blobs {
+			if err := s.blobs.RemoveDetached(sha); err != nil {
+				log.Printf("purge: reclaimed original %s: deletion left for the next start: %v", sha, err)
+			}
+		}
+		if err != nil {
+			return rep, fmt.Errorf("reclaim originals: %w", err)
 		}
 	}
 	if rep.FoldersPurged > 0 {

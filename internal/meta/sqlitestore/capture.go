@@ -15,10 +15,10 @@ func (s *Store) PendingCaptures(ctx context.Context, limit int) ([]string, error
 		return nil, meta.ErrInvalidLimit
 	}
 	// Partial indexes, one per state; UNION removes the duplicates.
-	rows, err := s.db.QueryContext(ctx, `SELECT sha256 FROM blobs WHERE capture_state = 'pending'
-		UNION SELECT sha256 FROM blobs WHERE duration_state = 'pending'
-		UNION SELECT sha256 FROM blobs WHERE location_state = 'pending'
-		UNION SELECT sha256 FROM blobs WHERE media_state = 'pending' ORDER BY sha256 LIMIT ?`, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT sha256 FROM blobs WHERE capture_state = 'pending' AND reclaimed_at IS NULL
+		UNION SELECT sha256 FROM blobs WHERE duration_state = 'pending' AND reclaimed_at IS NULL
+		UNION SELECT sha256 FROM blobs WHERE location_state = 'pending' AND reclaimed_at IS NULL
+		UNION SELECT sha256 FROM blobs WHERE media_state = 'pending' AND reclaimed_at IS NULL ORDER BY sha256 LIMIT ?`, limit)
 	if err != nil {
 		return nil, classify(err)
 	}

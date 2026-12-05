@@ -531,10 +531,105 @@ func (s *Store) purgeTrashBatch(ctx context.Context, before string) (int, error)
 	return len(links), tx.Commit()
 }
 
-// HasBlob reports whether the blobs table records sha (startup recovery of
-// purged originals).
+// HasBlob reports whether the blobs table records sha with a file (startup
+// recovery of purged and reclaimed originals: a reclaimed row means the
+// reclaim committed, so its detached file goes).
 func (s *Store) HasBlob(ctx context.Context, sha string) (bool, error) {
 	var ok bool
-	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM blobs WHERE sha256 = ?)", sha).Scan(&ok)
+	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM blobs WHERE sha256 = ? AND reclaimed_at IS NULL)", sha).Scan(&ok)
 	return ok, err
+}
+
+// reclaimBatch bounds the originals one ReclaimOriginals transaction
+// reclaims.
+const reclaimBatch = 200
+
+// reclaimable lists originals no album can reach any more: held only by
+// assets without a link that is not finally removed (dead), and by no
+// asset an album can still reach (in use, hidden or in the trash).
+const reclaimable = `SELECT b.sha256, b.bytes FROM (
+		SELECT a.original_sha256 AS sha FROM assets a
+			WHERE NOT EXISTS(SELECT 1 FROM folder_assets d WHERE d.asset_id = a.asset_id AND d.purged_at IS NULL)
+		UNION SELECT a.preview_sha256 FROM assets a WHERE a.preview_sha256 IS NOT NULL
+			AND NOT EXISTS(SELECT 1 FROM folder_assets d WHERE d.asset_id = a.asset_id AND d.purged_at IS NULL)
+		UNION SELECT c.sha256 FROM asset_components c
+			WHERE NOT EXISTS(SELECT 1 FROM folder_assets d WHERE d.asset_id = c.asset_id AND d.purged_at IS NULL)
+	) x JOIN blobs b ON b.sha256 = x.sha AND b.reclaimed_at IS NULL
+	WHERE NOT EXISTS(SELECT 1 FROM assets la JOIN folder_assets lfa ON lfa.asset_id = la.asset_id AND lfa.purged_at IS NULL WHERE la.original_sha256 = x.sha)
+		AND NOT EXISTS(SELECT 1 FROM assets la JOIN folder_assets lfa ON lfa.asset_id = la.asset_id AND lfa.purged_at IS NULL WHERE la.preview_sha256 = x.sha)
+		AND NOT EXISTS(SELECT 1 FROM asset_components lc JOIN folder_assets lfa ON lfa.asset_id = lc.asset_id AND lfa.purged_at IS NULL WHERE lc.sha256 = x.sha)
+	ORDER BY b.sha256 LIMIT ?`
+
+// ReclaimOriginals implements meta.OriginalReclaimer.
+func (s *Store) ReclaimOriginals(ctx context.Context, detach meta.DetachFunc) (meta.Reclaimed, error) {
+	if detach == nil {
+		return meta.Reclaimed{}, errors.New("sqlitestore: ReclaimOriginals needs a DetachFunc")
+	}
+	var out meta.Reclaimed
+	for {
+		r, undo, err := s.reclaimBatch(ctx, detach)
+		if err != nil {
+			if undo != nil {
+				undo() // the commit failed: the files go back into the pool
+			}
+			return out, classify(err)
+		}
+		out.Blobs = append(out.Blobs, r.Blobs...)
+		out.Bytes += r.Bytes
+		if len(r.Blobs) < reclaimBatch {
+			return out, nil
+		}
+	}
+}
+
+func (s *Store) reclaimBatch(ctx context.Context, detach meta.DetachFunc) (meta.Reclaimed, func(), error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return meta.Reclaimed{}, nil, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, reclaimable, reclaimBatch)
+	if err != nil {
+		return meta.Reclaimed{}, nil, err
+	}
+	var out meta.Reclaimed
+	for rows.Next() {
+		var sha string
+		var n int64
+		if err := rows.Scan(&sha, &n); err != nil {
+			rows.Close()
+			return meta.Reclaimed{}, nil, err
+		}
+		out.Blobs = append(out.Blobs, sha)
+		out.Bytes += n
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return meta.Reclaimed{}, nil, err
+	}
+	if len(out.Blobs) == 0 {
+		return out, nil, nil
+	}
+	ts := now()
+	for _, sha := range out.Blobs {
+		for _, q := range []string{"UPDATE blobs SET reclaimed_at = ? WHERE sha256 = ?", "DELETE FROM blob_playback WHERE sha256 = ?2 AND ?1 IS NOT NULL"} {
+			if _, err := tx.ExecContext(ctx, q, ts, sha); err != nil {
+				return meta.Reclaimed{}, nil, fmt.Errorf("reclaim %s: %w", sha, err)
+			}
+		}
+	}
+	if err := recordAlbum(ctx, tx, "", "trash.reclaim_originals", "server", "", map[string]any{
+		"originals": len(out.Blobs), "bytes": out.Bytes}); err != nil {
+		return meta.Reclaimed{}, nil, err
+	}
+	// The files leave the pool last, under the write lock (as for
+	// purgeDeletedFolder).
+	undo, err := detach(out.Blobs)
+	if err != nil {
+		return meta.Reclaimed{}, nil, fmt.Errorf("detach originals: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return meta.Reclaimed{}, undo, err
+	}
+	return out, nil, nil
 }

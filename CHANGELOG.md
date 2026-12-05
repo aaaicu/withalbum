@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (space of deleted photos, M99)
+- A photo removed from an album (trash, removed subfolder, moved to another album) kept its original file on disk forever after the 30-day trash was purged; only purging a whole deleted album freed space. The daily purge now also reclaims originals that only finally removed photos hold (original, preview, paired video): the files, preview and playback copy are deleted under the write lock like an album purge, the rows stay for the album events (`blobs.reclaimed_at`, migration 0029). An original another album or a trash still holds is kept. The same bytes uploaded again bring the file back. `verify`, backups, the startup check, storage usage and the preview/capture/playback workers skip reclaimed originals. Existing leftovers are reclaimed at the first purge after the update. Audit `trash.reclaim_originals`.
+
 ### Added (library check and restore from the dashboard, M100)
 - 백업·복구 → **원본 전체 검사**: quick (`verify`) or full (`verify -hash`) in the background, read-only, from any administrator's dashboard (`POST /api/v1/admin/backup/verify`, audit `server.verify`).
 - **Restore from the dashboard** (this Mac only, confirm by typing 복원): the snapshot is verified completely; if it passes the server writes a restore request at the storage root and restarts itself (exec), and the next start restores it before opening the storage and leaves the result for the dashboard (`POST /api/v1/admin/backup/restore`, `last_restore`/`can_restore` in `GET /admin/backup`, audit `server.restore_request`).

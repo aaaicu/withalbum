@@ -189,6 +189,10 @@ func (r *Report) WriteSummary(w io.Writer) {
 	}
 }
 
+// ReclaimSchema is the schema version that added blobs.reclaimed_at (M99):
+// a reclaimed original has a row but, by design, no file.
+const ReclaimSchema = 29
+
 // OpenDB opens the existing database of a verified volume. Unlike
 // sqlitestore.Open it never creates or migrates the database.
 func OpenDB(vol *storage.Volume) (*sql.DB, error) {
@@ -285,7 +289,7 @@ func checkBlobs(ctx context.Context, vol *storage.Volume, sqlDB *sql.DB, opt Opt
 	var hashedBytes int64
 	after := ""
 	for {
-		page, err := blobPage(ctx, sqlDB, after)
+		page, err := blobPage(ctx, sqlDB, after, r.SchemaVersion)
 		if err != nil {
 			return err
 		}
@@ -349,10 +353,14 @@ func checkBlobs(ctx context.Context, vol *storage.Volume, sqlDB *sql.DB, opt Opt
 }
 
 // blobPage returns up to pageSize blobs after the given sha256, in order.
-func blobPage(ctx context.Context, sqlDB *sql.DB, after string) ([]blobRow, error) {
+func blobPage(ctx context.Context, sqlDB *sql.DB, after string, schema int) ([]blobRow, error) {
+	notReclaimed := "1"
+	if schema >= ReclaimSchema {
+		notReclaimed = "b.reclaimed_at IS NULL"
+	}
 	rows, err := sqlDB.QueryContext(ctx, `SELECT b.sha256, b.bytes,
 		EXISTS(SELECT 1 FROM assets a WHERE a.original_sha256 = b.sha256 AND a.preview_ready = 1)
-		FROM blobs b WHERE b.sha256 > ? ORDER BY b.sha256 LIMIT ?`, after, pageSize)
+		FROM blobs b WHERE b.sha256 > ? AND `+notReclaimed+` ORDER BY b.sha256 LIMIT ?`, after, pageSize)
 	if err != nil {
 		return nil, err
 	}
