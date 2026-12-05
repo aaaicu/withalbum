@@ -112,6 +112,26 @@ type PurgedFolder struct {
 // purge calls undo, which must put them back.
 type DetachFunc func(shas []string) (undo func(), err error)
 
+// Reclaimed is what one ReclaimOriginals call did (M99): the originals
+// whose files were detached (the caller deletes them, RemoveDetached) and
+// their size.
+type Reclaimed struct {
+	Blobs []string
+	Bytes int64
+}
+
+// OriginalReclaimer reclaims the files of originals no album can reach
+// any more (M99): every asset holding one (original, preview, paired
+// video) has only final removals (purged_at) or no album link at all.
+// The rows stay (events refer to them), marked reclaimed_at; the same
+// bytes uploaded again clear the mark. detach runs like for
+// PurgeDeletedFolder, under the write lock before COMMIT, so an upload of
+// the same bytes either committed before (and holds the original) or
+// finds no pool file before its commit and fails.
+type OriginalReclaimer interface {
+	ReclaimOriginals(ctx context.Context, detach DetachFunc) (Reclaimed, error)
+}
+
 // AlbumManagement is a MetadataStore that keeps deleted albums, the album
 // trash and hidden assets. Every write is one transaction that re-checks
 // the caller (AlbumChange.Authorize) and writes an audit row, like

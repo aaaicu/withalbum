@@ -121,7 +121,7 @@ WITHALBUM_ROOT=/Volumes/NewSSD/WithAlbum ./withalbum-server restore -from /Volum
 | `restore` | `.system/withalbum.lock` + 루트 `.withalbum-restore.lock` | **불가** |
 | `admin ...`, `migrate-legacy -apply` | `.system/withalbum.lock` | 불가 |
 
-## 관리 화면에서 백업 (M89)
+## 관리 화면에서 백업·검사·복원 (M89, M100)
 
 관리 화면 → **백업·복구**에서 같은 백업을 실행하고 자동 일정을 정합니다. 서버가 실행 중이어야 하고, 결과는 `.system/backup.json`(0600)에 남습니다.
 
@@ -129,11 +129,14 @@ WITHALBUM_ROOT=/Volumes/NewSSD/WithAlbum ./withalbum-server restore -from /Volum
 - 폴더는 미리 만들어 둡니다(서버는 만들지 않음 — 디스크가 빠졌을 때 엉뚱한 곳에 쓰지 않도록). 아직 백업 대상이 아니면 화면이 한 번 묻고 `backup -init`과 같이 등록합니다(권한 0700). 저장소 루트와 겹치는 폴더는 거부합니다.
 - **지금 백업**: 백그라운드에서 실행, 진행 줄과 결과(원본 수·새로 복사한 양·같은 디스크 경고·라이브러리 손상 경고·정리한 스냅샷 수)를 보여 줍니다. 한 번에 하나만(백업·검증).
 - **자동 백업**: 끔 / 매일 / 매주(요일), 시각(이 Mac의 현지 시각), 남길 스냅샷 수(`-keep`). 서버가 1분마다 확인하고, Mac이 잠자고 있었거나 서버가 꺼져 있던 시각은 다음 확인 때 한 번 실행합니다(그 시각 이후 이미 백업했으면 건너뜀). 저장소 디스크가 빠져 있으면 다음 시각에 다시 시도합니다.
-- **백업 목록·검증**: 이 Mac에서는 최근 30개 스냅샷과 "검증"(= `restore -from … -check`, 모든 원본 SHA-256 재계산, 아무것도 바꾸지 않음), "복원 명령"(그 스냅샷 경로가 들어간 콘솔 명령)을 보여 줍니다.
-- **복원은 계속 콘솔 명령**입니다. 서버가 쓰는 DB를 통째로 바꾸므로 서버를 멈춰야 합니다.
-- 감사 기록: `server.backup_settings`, `server.backup_run`, `server.backup_check`. 자세한 실패 이유는 서버 로그에 남고, 화면에는 코드(`target_missing`, `backup_damaged` 등)만 갑니다.
+- **백업 목록·검증**: 이 Mac에서는 최근 30개 스냅샷과 "검증"(= `restore -from … -check`, 모든 원본 SHA-256 재계산, 아무것도 바꾸지 않음), "복원"을 보여 줍니다.
+- **원본 전체 검사(M100)**: 빠른 검사(= `verify`) / 전체 검사(= `verify -hash`)를 백그라운드로, 읽기만 합니다. LAN 관리 화면에서도 됩니다. 문제 목록은 서버 로그에.
+- **복원(M100, 이 Mac에서만)**: 스냅샷의 "복원" → 확인 칸에 `복원` → 먼저 그 스냅샷을 끝까지 검증하고(실패하면 아무것도 바꾸지 않음), 통과하면 저장소 루트에 복원 요청(`.withalbum-restore-request.json`)을 쓰고 서버가 스스로 다시 시작합니다(같은 실행 파일·인자·환경으로 exec). 다음 시작이 저장소를 열기 전에 `restore -from … -replace`와 같은 복원을 실행하고 결과를 `.withalbum-restore-result.json`에 남기며, 관리 화면이 그 결과를 보여 줍니다. 요청 파일은 복원 전에 지워 실패해도 반복하지 않습니다. 모든 기기가 다시 로그인해야 하고, 이전 데이터는 `.system.before-restore-<UTC>`로 남습니다.
+- **서버 지문·백업 설정 유지(M100)**: 복원(콘솔 포함)은 지금 `.system/tls`(앱이 고정한 TLS 키)와 `.system/backup.json`을 새 `.system`으로 옮깁니다. 예전에는 복원 뒤 새 키가 만들어져 모든 앱을 다시 연결해야 했습니다.
+- 서버가 아예 시작되지 않을 때는 콘솔 명령(아래 "복원")을 씁니다.
+- 감사 기록: `server.backup_settings`, `server.backup_run`, `server.backup_check`, `server.verify`, `server.restore_request`(복원 자체는 `storage.restore`). 자세한 실패 이유는 서버 로그에 남고, 화면에는 코드(`target_missing`, `backup_damaged` 등)만 갑니다.
 - launchd 예약(아래)과 함께 써도 됩니다. 같은 대상에 동시에 쓰면 나중 것이 `target_busy`로 실패하고 아무것도 바꾸지 않습니다.
-- API: `GET /api/v1/admin/backup`, `PUT /api/v1/admin/backup/settings`, `POST /api/v1/admin/backup/run`, `POST /api/v1/admin/backup/check`(docs/API_v2.yaml).
+- API: `GET /api/v1/admin/backup`, `PUT /api/v1/admin/backup/settings`, `POST /api/v1/admin/backup/run`, `POST /api/v1/admin/backup/check`, `POST /api/v1/admin/backup/verify`, `POST /api/v1/admin/backup/restore`(docs/API_v2.yaml).
 
 ## 정기 실행 (macOS launchd)
 

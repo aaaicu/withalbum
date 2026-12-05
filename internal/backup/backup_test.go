@@ -467,6 +467,17 @@ func TestRestoreRefusesNonEmptyAndKeepsReplaced(t *testing.T) {
 	l.store, _ = sqlitestore.Open(t.Context(), l.vol)
 	extra := l.add(t, photo(t, 50))
 	l.store.Close()
+	// M100: the server's TLS identity and backup settings are kept.
+	sys := filepath.Join(l.root, ".system")
+	if err := os.MkdirAll(filepath.Join(sys, "tls"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sys, "tls", "server.pem"), []byte("identity"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sys, "backup.json"), []byte(`{"schedule":"daily"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	before = treeOf(t, filepath.Join(l.root, ".system"))
 	rr, err := Restore(t.Context(), r.Path, l.root, RestoreOptions{Replace: true})
 	if err != nil {
@@ -480,6 +491,18 @@ func TestRestoreRefusesNonEmptyAndKeepsReplaced(t *testing.T) {
 		if kept[k] != v {
 			t.Fatalf("previous %s not preserved intact", k)
 		}
+	}
+	if got, err := os.ReadFile(filepath.Join(sys, "tls", "server.pem")); err != nil || string(got) != "identity" {
+		t.Fatalf("TLS identity not kept: %q %v", got, err)
+	}
+	if fi, err := os.Stat(filepath.Join(sys, "tls", "server.pem")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("TLS identity mode %v %v", fi, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(sys, "backup.json")); string(got) != `{"schedule":"daily"}` {
+		t.Fatalf("backup settings not kept: %q", got)
+	}
+	if fmt.Sprint(rr.KeptSettings) != "[tls backup.json]" {
+		t.Fatalf("kept %v", rr.KeptSettings)
 	}
 	// The restored library does not have the later upload.
 	if _, err := os.Stat(l.poolPath(extra)); !errors.Is(err, fs.ErrNotExist) {
@@ -653,4 +676,45 @@ func mustExec(t *testing.T, db *sql.DB, q string, args ...any) {
 	if _, err := db.Exec(q, args...); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// M100: a restore asked for from the dashboard runs at the next start:
+// the request goes first (never retried in a loop), the library is
+// restored, the result is left for the dashboard.
+func TestRunPendingRestore(t *testing.T) {
+	l := newLibrary(t, 2)
+	target := newTarget(t)
+	r := l.backup(t, target, Options{})
+	extra := l.add(t, photo(t, 51))
+	l.store.Close()
+	if found, _ := RunPendingRestore(t.Context(), l.root, "", nil); found {
+		t.Fatal("no request, but found")
+	}
+	if err := WriteRestoreRequest(l.root, RestoreRequest{Snapshot: r.Path, BackupID: r.ID, RequestedAt: "2026-12-06T00:00:00Z", By: "u1"}); err != nil {
+		t.Fatal(err)
+	}
+	found, res := RunPendingRestore(t.Context(), l.root, "", nil)
+	if !found || !res.OK || res.BackupID != r.ID || res.PreservedPath == "" {
+		t.Fatalf("result %+v", res)
+	}
+	if _, err := os.Stat(filepath.Join(l.root, RestoreRequestName)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("request left behind")
+	}
+	if _, err := os.Stat(l.poolPath(extra)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("not restored")
+	}
+	if got := ReadRestoreResult(l.root); got == nil || !got.OK || got.BackupID != r.ID {
+		t.Fatalf("stored result %+v", got)
+	}
+	// A bad request is reported once and removed.
+	if err := WriteRestoreRequest(l.root, RestoreRequest{Snapshot: filepath.Join(target, "snapshots", "nope")}); err != nil {
+		t.Fatal(err)
+	}
+	if found, res := RunPendingRestore(t.Context(), l.root, "", nil); !found || res.OK || res.Error == "" {
+		t.Fatalf("bad request %+v", res)
+	}
+	if found, _ := RunPendingRestore(t.Context(), l.root, "", nil); found {
+		t.Fatal("bad request retried")
+	}
+	l.store, _ = sqlitestore.Open(t.Context(), l.vol)
 }

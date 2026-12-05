@@ -276,7 +276,7 @@ func (s *Store) PendingPreviews(ctx context.Context, limit int) ([]meta.PreviewJ
 		return nil, meta.ErrInvalidLimit
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT a.original_sha256, b.mime_type FROM assets a JOIN blobs b ON b.sha256 = a.original_sha256
-		WHERE a.preview_state = 'pending' GROUP BY a.original_sha256 ORDER BY MIN(a.created_at), a.original_sha256 LIMIT ?`, limit)
+		WHERE a.preview_state = 'pending' AND b.reclaimed_at IS NULL GROUP BY a.original_sha256 ORDER BY MIN(a.created_at), a.original_sha256 LIMIT ?`, limit)
 	if err != nil {
 		return nil, classify(err)
 	}

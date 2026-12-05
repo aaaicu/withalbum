@@ -170,4 +170,21 @@ func TestDashboardBackup(t *testing.T) {
 	if err := e.Meta.DB().QueryRow("SELECT count(*) FROM audit_log WHERE action IN ('server.backup_settings','server.backup_run','server.backup_check')").Scan(&n); err != nil || n != 4 {
 		t.Fatalf("audit rows %d %v", n, err)
 	}
+
+	// M100: the library check from the dashboard (read-only, any admin).
+	wantError(t, "verify as owner", e.adminFrom(t, "owner", thisMac, "POST", "/api/v1/admin/backup/verify", `{}`), 403, "forbidden")
+	wantJSON(t, "verify", e.adminFrom(t, "root", lanPC, "POST", "/api/v1/admin/backup/verify", `{"hash":true}`), 202)
+	m = e.waitBackupIdle(t)
+	lv, _ := m["last_verify"].(map[string]any)
+	if lv == nil || lv["ok"] != true || lv["hashed"] != true || lv["originals"].(float64) < 2 {
+		t.Fatalf("last_verify %v", m["last_verify"])
+	}
+	// Restore: this Mac only, confirmed; this test server cannot restart.
+	if m["can_restore"] != false {
+		t.Fatalf("can_restore without restart %v", m["can_restore"])
+	}
+	snap := last["snapshot"].(string)
+	wantError(t, "restore from LAN", e.adminFrom(t, "root", lanPC, "POST", "/api/v1/admin/backup/restore", `{"snapshot":"`+snap+`","confirm":"복원"}`), 403, "local_only")
+	wantError(t, "restore unconfirmed", e.adminFrom(t, "root", thisMac, "POST", "/api/v1/admin/backup/restore", `{"snapshot":"`+snap+`","confirm":"yes"}`), 400, "invalid_request")
+	wantError(t, "restore no restart", e.adminFrom(t, "root", thisMac, "POST", "/api/v1/admin/backup/restore", `{"snapshot":"`+snap+`","confirm":"복원"}`), 409, "restart_unavailable")
 }

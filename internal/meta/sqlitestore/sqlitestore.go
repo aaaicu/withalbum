@@ -669,7 +669,7 @@ func (s *Store) StorageUsage(ctx context.Context) (meta.StorageUsage, error) {
 		SELECT a.original_sha256 FROM folder_assets fa JOIN assets a ON a.asset_id = fa.asset_id WHERE fa.removed_at IS NULL
 		UNION ALL
 		SELECT c.sha256 FROM folder_assets fa JOIN asset_components c ON c.asset_id = fa.asset_id WHERE fa.removed_at IS NULL)
-		SELECT (SELECT count(*) FROM blobs), (SELECT COALESCE(SUM(bytes), 0) FROM blobs),
+		SELECT (SELECT count(*) FROM blobs WHERE reclaimed_at IS NULL), (SELECT COALESCE(SUM(bytes), 0) FROM blobs WHERE reclaimed_at IS NULL),
 			(SELECT count(*) FROM linked l JOIN blobs b ON b.sha256 = l.sha),
 			(SELECT COALESCE(SUM(b.bytes), 0) FROM linked l JOIN blobs b ON b.sha256 = l.sha),
 			(SELECT COALESCE(SUM(bytes), 0) FROM blobs WHERE sha256 IN (SELECT sha FROM linked))`).
@@ -824,7 +824,7 @@ func (s *Store) commitUpload(ctx context.Context, req meta.CommitRequest) (meta.
 
 	result := meta.ResultLinked
 	ins, err := tx.ExecContext(ctx, `INSERT INTO blobs (sha256, bytes, mime_type, relative_path, verified_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(sha256) DO NOTHING`,
+		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(sha256) DO UPDATE SET reclaimed_at = NULL WHERE blobs.reclaimed_at IS NOT NULL`,
 		sha, in.Bytes, in.MimeType, blobstore.PoolRelPath(sha), ts, ts)
 	if err != nil {
 		return meta.CommitResult{}, fmt.Errorf("insert blob: %w", err)
@@ -992,7 +992,7 @@ func feedKind(e *meta.Event, view meta.View, hiddenNow bool) {
 // ForEachBlob implements blobstore.BlobIndex: it calls fn for every blobs
 // row in ascending sha256 order. It is a plain query (no transaction).
 func (s *Store) ForEachBlob(ctx context.Context, fn func(sha string, size int64) error) error {
-	rows, err := s.db.QueryContext(ctx, "SELECT sha256, bytes FROM blobs ORDER BY sha256")
+	rows, err := s.db.QueryContext(ctx, "SELECT sha256, bytes FROM blobs WHERE reclaimed_at IS NULL ORDER BY sha256")
 	if err != nil {
 		return err
 	}

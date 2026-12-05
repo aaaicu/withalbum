@@ -90,7 +90,10 @@ type RestoreReport struct {
 	Resumed         bool     `json:"resumed_interrupted_restore"`
 	SessionsRevoked int64    `json:"sessions_revoked"`
 	PreservedPath   string   `json:"preserved_previous_data,omitempty"`
-	Seconds         float64  `json:"seconds"`
+	// KeptSettings lists what the restore carried over from the current
+	// .system (the TLS identity, the dashboard backup settings).
+	KeptSettings []string `json:"kept_settings,omitempty"`
+	Seconds      float64  `json:"seconds"`
 }
 
 // journal is the content of storage.RestoreJournalName.
@@ -242,6 +245,12 @@ func Restore(ctx context.Context, snapshotDir, root string, opt RestoreOptions) 
 		return r, err
 	}
 	if r.SessionsRevoked, err = finalizeDB(ctx, filepath.Join(staging, DBName), s.m); err != nil {
+		return r, err
+	}
+	// M100: this server's own identity and settings are not in a snapshot:
+	// keep them, or every app paired with this server would refuse its new
+	// TLS key (fingerprint) after the restore.
+	if r.KeptSettings, err = keepServerFiles(sys, staging); err != nil {
 		return r, err
 	}
 	if err := syncDir(staging); err != nil {
@@ -564,4 +573,175 @@ func finishSwap(vol *storage.Volume, j journal, hook func(string) error) (string
 		return "", nil
 	}
 	return preserved, nil
+}
+
+// serverFiles are kept from the current .system across a restore (M100):
+// the TLS identity that apps pin, and the dashboard backup settings.
+var serverFiles = []string{"tls", "backup.json"}
+
+// keepServerFiles copies serverFiles from sys into staging (files 0600,
+// directories 0700) and returns those it copied.
+func keepServerFiles(sys, staging string) ([]string, error) {
+	var kept []string
+	for _, name := range serverFiles {
+		src := filepath.Join(sys, name)
+		fi, err := os.Lstat(src)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return kept, err
+		}
+		dst := filepath.Join(staging, name)
+		if fi.IsDir() {
+			if err := copyTree(src, dst); err != nil {
+				return kept, fmt.Errorf("keep %s: %w", name, err)
+			}
+		} else if fi.Mode().IsRegular() {
+			if err := copyFile(src, dst); err != nil {
+				return kept, fmt.Errorf("keep %s: %w", name, err)
+			}
+		} else {
+			continue
+		}
+		kept = append(kept, name)
+	}
+	return kept, nil
+}
+
+func copyTree(src, dst string) error {
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		s, d := filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())
+		switch {
+		case e.IsDir():
+			if err := copyTree(s, d); err != nil {
+				return err
+			}
+		case e.Type().IsRegular():
+			if err := copyFile(s, d); err != nil {
+				return err
+			}
+		}
+	}
+	return syncDir(dst)
+}
+
+func copyFile(src, dst string) error {
+	b, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// Restores asked for from the dashboard (M100). The running server cannot
+// replace its own .system, so it writes a request at the storage root and
+// restarts; the next start runs the restore before opening the storage
+// and leaves the result for the dashboard.
+const (
+	RestoreRequestName = ".withalbum-restore-request.json"
+	RestoreResultName  = ".withalbum-restore-result.json"
+)
+
+// RestoreRequest is the content of RestoreRequestName.
+type RestoreRequest struct {
+	Snapshot    string `json:"snapshot"` // snapshot directory
+	BackupID    string `json:"backup_id"`
+	RequestedAt string `json:"requested_at"`
+	By          string `json:"by"` // user_id
+}
+
+// RestoreResult is the content of RestoreResultName.
+type RestoreResult struct {
+	BackupID        string   `json:"backup_id"`
+	RequestedAt     string   `json:"requested_at"`
+	FinishedAt      string   `json:"finished_at"`
+	OK              bool     `json:"ok"`
+	Error           string   `json:"error,omitempty"`
+	PreservedPath   string   `json:"preserved_previous_data,omitempty"`
+	SessionsRevoked int64    `json:"sessions_revoked"`
+	Originals       int      `json:"originals"`
+	KeptSettings    []string `json:"kept_settings,omitempty"`
+}
+
+// WriteRestoreRequest writes the request atomically at root.
+func WriteRestoreRequest(root string, req RestoreRequest) error {
+	return writeJSONAtomic(filepath.Join(root, RestoreRequestName), req)
+}
+
+// RunPendingRestore runs the restore requested at root, if any, and writes
+// its result. It removes the request first, so that a failing restore is
+// never retried in a loop; an interrupted one is finished by the next
+// Restore of any snapshot (its journal). It returns whether a request
+// was found.
+func RunPendingRestore(ctx context.Context, root, expectedVolumeID string, progress io.Writer) (bool, *RestoreResult) {
+	path := filepath.Join(root, RestoreRequestName)
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	res := &RestoreResult{}
+	finish := func() (bool, *RestoreResult) {
+		res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+		_ = writeJSONAtomic(filepath.Join(root, RestoreResultName), res)
+		return true, res
+	}
+	if err != nil {
+		res.Error = "request_unreadable"
+		return finish()
+	}
+	if err := os.Remove(path); err != nil {
+		res.Error = "request_unreadable"
+		return finish()
+	}
+	_ = syncDir(root)
+	var req RestoreRequest
+	if err := json.Unmarshal(b, &req); err != nil || req.Snapshot == "" {
+		res.Error = "request_unreadable"
+		return finish()
+	}
+	res.BackupID, res.RequestedAt = req.BackupID, req.RequestedAt
+	rep, err := Restore(ctx, req.Snapshot, root, RestoreOptions{Replace: true, ExpectedVolumeID: expectedVolumeID, Progress: progress})
+	if rep != nil {
+		res.PreservedPath, res.SessionsRevoked, res.Originals, res.KeptSettings = rep.PreservedPath, rep.SessionsRevoked, rep.Blobs, rep.KeptSettings
+	}
+	if err != nil {
+		res.Error = err.Error()
+		return finish()
+	}
+	res.OK = true
+	return finish()
+}
+
+// ReadRestoreResult reads the last dashboard restore result at root (nil
+// when there is none).
+func ReadRestoreResult(root string) *RestoreResult {
+	b, err := os.ReadFile(filepath.Join(root, RestoreResultName))
+	if err != nil {
+		return nil
+	}
+	var r RestoreResult
+	if json.Unmarshal(b, &r) != nil {
+		return nil
+	}
+	return &r
 }

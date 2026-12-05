@@ -418,7 +418,7 @@ func (s *Store) commitBundle(ctx context.Context, req meta.BundleCommit) (meta.C
 
 	insertBlob := func(sha, mime string, size int64) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO blobs (sha256, bytes, mime_type, relative_path, verified_at, created_at)
-			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(sha256) DO NOTHING`, sha, size, mime, blobstore.PoolRelPath(sha), ts, ts)
+			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(sha256) DO UPDATE SET reclaimed_at = NULL WHERE blobs.reclaimed_at IS NOT NULL`, sha, size, mime, blobstore.PoolRelPath(sha), ts, ts)
 		if err != nil {
 			return fmt.Errorf("insert blob: %w", err)
 		}
