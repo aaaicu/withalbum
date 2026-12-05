@@ -31,6 +31,10 @@ func (s *Server) memberRoutes(rt *router) {
 	rt.handleAlbum("GET /api/v1/folders/{folderID}/invitations", s.listFolderInvitations)
 	rt.handleAlbum("POST /api/v1/folders/{folderID}/invitations", s.createInvitation)
 	rt.handleAlbum("DELETE /api/v1/folders/{folderID}/invitations/{invitationID}", s.revokeInvitation)
+	rt.handleAlbum("POST /api/v1/folders/{folderID}/invite-proposals", s.proposeInvitation)
+	rt.handleAlbum("GET /api/v1/folders/{folderID}/invite-proposals", s.listProposals)
+	rt.handleAlbum("POST /api/v1/folders/{folderID}/invite-proposals/{proposalID}/approve", s.approveProposal)
+	rt.handleAlbum("POST /api/v1/folders/{folderID}/invite-proposals/{proposalID}/reject", s.rejectProposal)
 	rt.handle("GET /api/v1/invitations", s.listMyInvitations)
 	s.inviteLinkRoutes(rt)
 	rt.handle("POST /api/v1/invitations/{invitationID}/accept", s.acceptInvitation)
@@ -158,6 +162,16 @@ func membershipError(w http.ResponseWriter, what string, err error) {
 		errorReply(w, 409, "target_is_owner")
 	case errors.Is(err, meta.ErrNewOwnerInactive):
 		errorReply(w, 409, "user_inactive")
+	case errors.Is(err, meta.ErrOwnerOnly):
+		errorReply(w, 403, "owner_only")
+	case errors.Is(err, meta.ErrInvalidFolderName):
+		errorReply(w, 400, "invalid_folder_name")
+	case errors.Is(err, meta.ErrProposalNotFound):
+		errorReply(w, 404, "proposal_not_found")
+	case errors.Is(err, meta.ErrProposalPending):
+		errorReply(w, 409, "proposal_pending")
+	case errors.Is(err, meta.ErrTooManyProposals):
+		errorReply(w, 409, "too_many_proposals")
 	case errors.Is(err, meta.ErrIDGeneration):
 		errorReply(w, 500, "random_failure")
 	default:
@@ -198,12 +212,20 @@ func (s *Server) listMembers(w http.ResponseWriter, r *http.Request, a albumRequ
 			return
 		}
 		body["invitations"] = invitationsView(inv)
+		props, err := s.members.ListProposals(r.Context(), a.Folder.Folder.ID)
+		if err != nil {
+			metaReadFailed(w, err)
+			return
+		}
+		body["proposals"] = proposalsView(props)
 	}
 	jsonReply(w, 200, body)
 }
 
-// setMemberRole: {"role": "VIEWER"|"UPLOADER"|"CONTRIBUTOR"}. The member's
-// next request is decided with the new role.
+// setMemberRole: {"role": "VIEWER"|"UPLOADER"|"CONTRIBUTOR"|"MANAGER"}. The
+// member's next request is decided with the new role. A manager may change
+// the roles of members who are not managers, to anything but MANAGER
+// (403 owner_only, M94).
 func (s *Server) setMemberRole(w http.ResponseWriter, r *http.Request, a albumRequest) {
 	var req struct {
 		Role string `json:"role"`

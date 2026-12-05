@@ -186,7 +186,7 @@ func (s *Server) createInviteLink(w http.ResponseWriter, r *http.Request, a albu
 		errorReply(w, 500, "random_failure")
 		return
 	}
-	c := s.change(a, authz.InviteMember, "")
+	c := s.change(a, authz.ManageInviteLinks, "")
 	c.Role = authz.AlbumRole(req.Role)
 	l, err := s.invites.CreateInviteLink(r.Context(), meta.NewInviteLink{Change: c, TokenHash: hash,
 		TTL: time.Duration(days) * 24 * time.Hour, MaxUses: uses})
@@ -203,7 +203,7 @@ func (s *Server) revokeInviteLink(w http.ResponseWriter, r *http.Request, a albu
 	if !s.storageReady(w) {
 		return
 	}
-	if err := s.invites.RevokeInviteLink(r.Context(), s.change(a, authz.InviteMember, r.PathValue("linkID"))); err != nil {
+	if err := s.invites.RevokeInviteLink(r.Context(), s.change(a, authz.ManageInviteLinks, r.PathValue("linkID"))); err != nil {
 		membershipError(w, "revoke invite link", err)
 		return
 	}

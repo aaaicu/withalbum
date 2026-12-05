@@ -304,7 +304,7 @@ func principalTx(ctx context.Context, q queryer, userID, sessionID string) (auth
 // folderAccessQuery selects one folder in use (not archived or deleted) and
 // the relation of the user given as the first argument. It is completed by
 // a WHERE clause.
-const folderAccessQuery = `SELECT f.folder_id, f.folder_name, f.created_at, f.hide_location, f.owner_user_id, m.role,
+const folderAccessQuery = `SELECT f.folder_id, f.folder_name, f.created_at, f.hide_location, f.owner_user_id, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END,
 		(SELECT count(*) FROM users u WHERE u.user_id = f.owner_user_id AND ` + activeUser + `) +
 		(SELECT count(*) FROM folder_members mm JOIN users u ON u.user_id = mm.user_id WHERE mm.folder_id = f.folder_id AND ` + activeUser + `)
 	FROM folders f LEFT JOIN folder_members m ON m.folder_id = f.folder_id AND m.user_id = ?

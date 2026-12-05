@@ -125,7 +125,9 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/folders", AccessSession, ""},
 	{"POST /api/v1/folders", AccessServer, authz.CreateAlbum},
 	{"GET /api/v1/folders/{folderID}", AccessAlbum, authz.GetAlbumMetadata},
-	{"PATCH /api/v1/folders/{folderID}", AccessAlbum, authz.UpdateAlbumSettings},
+	// Name (OWNER, MANAGER: RenameAlbum) and hide_location (OWNER:
+	// UpdateAlbumSettings), each decided in the handler (M94).
+	{"PATCH /api/v1/folders/{folderID}", AccessAlbum, authz.GetAlbumMetadata},
 	{"POST /api/v1/folders/{folderID}/assets", AccessAlbum, authz.UploadAsset},
 	// Resumable upload sessions (uploads.go): only the account, device and
 	// folder that created a session can see it; any other ID is 404.
@@ -198,6 +200,12 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/folders/{folderID}/invitations", AccessAlbum, authz.ListInvitations},
 	{"POST /api/v1/folders/{folderID}/invitations", AccessAlbum, authz.InviteMember},
 	{"DELETE /api/v1/folders/{folderID}/invitations/{invitationID}", AccessAlbum, authz.InviteMember},
+	// Invitation proposals (M94): every member proposes; the OWNER or a
+	// MANAGER lists and decides them.
+	{"POST /api/v1/folders/{folderID}/invite-proposals", AccessAlbum, authz.ProposeInvite},
+	{"GET /api/v1/folders/{folderID}/invite-proposals", AccessAlbum, authz.ListInvitations},
+	{"POST /api/v1/folders/{folderID}/invite-proposals/{proposalID}/approve", AccessAlbum, authz.InviteMember},
+	{"POST /api/v1/folders/{folderID}/invite-proposals/{proposalID}/reject", AccessAlbum, authz.InviteMember},
 	// Only the invited account's own invitations; acceptance and refusal
 	// are checked against the invitation and the folder inside the
 	// transaction.
@@ -208,9 +216,9 @@ var routePolicies = []RoutePolicy{
 	// holding a token may preview it (public, rate limited, never spends
 	// a use) and any signed-in account may redeem it (the store decides
 	// the link, the folder and the caller in one transaction).
-	{"GET /api/v1/folders/{folderID}/invite-links", AccessAlbum, authz.InviteMember},
-	{"POST /api/v1/folders/{folderID}/invite-links", AccessAlbum, authz.InviteMember},
-	{"DELETE /api/v1/folders/{folderID}/invite-links/{linkID}", AccessAlbum, authz.InviteMember},
+	{"GET /api/v1/folders/{folderID}/invite-links", AccessAlbum, authz.ManageInviteLinks},
+	{"POST /api/v1/folders/{folderID}/invite-links", AccessAlbum, authz.ManageInviteLinks},
+	{"DELETE /api/v1/folders/{folderID}/invite-links/{linkID}", AccessAlbum, authz.ManageInviteLinks},
 	{"POST /api/v1/invitations/link-preview", AccessPublic, ""},
 	{"POST /api/v1/invitations/link-redeem", AccessSession, ""},
 	{"GET /i/{token}", AccessPublic, ""},

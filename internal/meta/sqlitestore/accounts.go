@@ -123,6 +123,7 @@ func (s *Store) deleteAccount(ctx context.Context, d meta.AccountDeletion) error
 	}{
 		{"DELETE FROM folder_members WHERE user_id = ?", []any{d.UserID}},
 		{"UPDATE folder_invitations SET status = 'revoked', revoked_at = ?, revoke_reason = 'revoked_by_owner' WHERE status = 'pending' AND (invited_user_id = ? OR inviter_user_id = ?)", []any{ts, d.UserID, d.UserID}},
+		{"UPDATE folder_invite_proposals SET status = 'rejected', decided_at = ? WHERE status = 'pending' AND (invited_user_id = ? OR proposer_user_id = ?)", []any{ts, d.UserID, d.UserID}},
 		{"UPDATE invite_links SET revoked_at = ?, revoke_reason = 'revoked_by_owner' WHERE revoked_at IS NULL AND creator_user_id = ?", []any{ts, d.UserID}},
 		{"DELETE FROM content_reports WHERE reporter_user_id = ?", []any{d.UserID}},
 		{"DELETE FROM user_identities WHERE user_id = ?", []any{d.UserID}},
