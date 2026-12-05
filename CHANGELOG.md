@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.14] — 2026-12-06 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.14.md](docs/releases/v0.1.0-alpha.14.md)
+
 ### Added (copy and move into another album, M96)
 - `POST /folders/{id}/transfer` `{mode: copy|move, asset_ids, subfolder_ids, to_folder_id, to_subfolder_id}`: one transaction over both albums. Copy needs to read the source, move to organize it (the moved photos and folders go to the source's trash). The target takes them from those who may upload there; a move into an album where the caller only uploads is refused, and an upload-only caller gets 202 without counts. Copies are new assets of the target with the same originals (no extra storage), uploaded by the caller; folders are recreated (same-name folders reused) when the caller may organize the target, else flattened to its top. Likes and comments stay with the source. Audit `asset.transfer`, `asset.transfer_in`. `server_features` adds `album_transfer`.
 
