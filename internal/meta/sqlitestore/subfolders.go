@@ -249,50 +249,69 @@ func (s *Store) RemoveSubfolder(ctx context.Context, c meta.AlbumChange) (int, e
 		if _, err := liveSubfolder(ctx, tx, c.FolderID, c.TargetID); err != nil {
 			return err
 		}
-		ids, err := subtree(ctx, tx, c.FolderID, c.TargetID)
+		n, subs, err := trashSubtree(ctx, tx, c.FolderID, c.ActorID, c.TargetID, view)
 		if err != nil {
 			return err
 		}
-		ts := now()
-		for _, sid := range ids {
-			// #nosec G202 -- visibleIn is constant SQL
-			assets, err := queryStrings(ctx, tx, `SELECT fa.asset_id FROM folder_assets fa WHERE fa.folder_id = ? AND fa.subfolder_id = ?
-				AND fa.removed_at IS NULL AND `+visibleIn(view)+` ORDER BY fa.asset_id`, c.FolderID, sid)
-			if err != nil {
-				return err
-			}
-			for _, aid := range assets {
-				if _, err := tx.ExecContext(ctx, "UPDATE folder_assets SET removed_at = ?, removed_by_user_id = ? WHERE folder_id = ? AND asset_id = ?",
-					ts, c.ActorID, c.FolderID, aid); err != nil {
-					return err
-				}
-				seq, err := nextSeq(ctx, tx, c.FolderID)
-				if err != nil {
-					return err
-				}
-				if _, err := tx.ExecContext(ctx, `INSERT INTO folder_changes (folder_id, seq, event_type, asset_id, occurred_at, uploader_device_label)
-					VALUES (?, ?, ?, ?, ?, NULL)`, c.FolderID, seq, meta.EventAssetRemoved, aid, ts); err != nil {
-					return err
-				}
-				trashed++
-			}
-			// Photos the caller may not see (hidden, for a viewer — who
-			// cannot organize anyway) stay in the album, at the top.
-			if _, err := tx.ExecContext(ctx, "UPDATE folder_assets SET subfolder_id = NULL WHERE folder_id = ? AND subfolder_id = ? AND removed_at IS NULL",
-				c.FolderID, sid); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, "UPDATE album_subfolders SET removed_at = ? WHERE subfolder_id = ?", ts, sid); err != nil {
-				return err
-			}
-		}
+		trashed = n
 		if err := bumpSubfolders(ctx, tx, c.FolderID); err != nil {
 			return err
 		}
 		return recordAlbum(ctx, tx, c.ActorID, "subfolder.remove", "subfolder", c.TargetID,
-			map[string]any{"folder_id": c.FolderID, "subfolders": len(ids), "assets_to_trash": trashed})
+			map[string]any{"folder_id": c.FolderID, "subfolders": subs, "assets_to_trash": trashed})
 	})
 	return trashed, err
+}
+
+// trashAssetTx moves a live link of folderID to its trash and appends
+// asset_removed (RemoveAsset without the audit row).
+func trashAssetTx(ctx context.Context, tx *sql.Tx, folderID, actor, assetID, ts string) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE folder_assets SET removed_at = ?, removed_by_user_id = ? WHERE folder_id = ? AND asset_id = ? AND removed_at IS NULL",
+		ts, actor, folderID, assetID); err != nil {
+		return err
+	}
+	seq, err := nextSeq(ctx, tx, folderID)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO folder_changes (folder_id, seq, event_type, asset_id, occurred_at, uploader_device_label)
+		VALUES (?, ?, ?, ?, ?, NULL)`, folderID, seq, meta.EventAssetRemoved, assetID, ts)
+	return err
+}
+
+// trashSubtree removes subfolder root and everything below it: the photos
+// view sees go to the trash, the others (hidden ones for a reader who
+// cannot see them) move to the top. It returns how many went to the trash
+// and how many subfolders were removed. The caller bumps subfolders_rev.
+func trashSubtree(ctx context.Context, tx *sql.Tx, folderID, actor, root string, view meta.View) (int, int, error) {
+	ids, err := subtree(ctx, tx, folderID, root)
+	if err != nil {
+		return 0, 0, err
+	}
+	ts := now()
+	trashed := 0
+	for _, sid := range ids {
+		// #nosec G202 -- visibleIn is constant SQL
+		assets, err := queryStrings(ctx, tx, `SELECT fa.asset_id FROM folder_assets fa WHERE fa.folder_id = ? AND fa.subfolder_id = ?
+			AND fa.removed_at IS NULL AND `+visibleIn(view)+` ORDER BY fa.asset_id`, folderID, sid)
+		if err != nil {
+			return 0, 0, err
+		}
+		for _, aid := range assets {
+			if err := trashAssetTx(ctx, tx, folderID, actor, aid, ts); err != nil {
+				return 0, 0, err
+			}
+			trashed++
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE folder_assets SET subfolder_id = NULL WHERE folder_id = ? AND subfolder_id = ? AND removed_at IS NULL",
+			folderID, sid); err != nil {
+			return 0, 0, err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE album_subfolders SET removed_at = ? WHERE subfolder_id = ?", ts, sid); err != nil {
+			return 0, 0, err
+		}
+	}
+	return trashed, len(ids), nil
 }
 
 // MoveItems implements meta.Subfolders.

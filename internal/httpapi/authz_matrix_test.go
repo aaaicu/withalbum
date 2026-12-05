@@ -184,6 +184,7 @@ var matrixClasses = map[string]matrixClass{
 	"PATCH /api/v1/folders/{folderID}/subfolders/{subfolderID}":                        classManage,
 	"DELETE /api/v1/folders/{folderID}/subfolders/{subfolderID}":                       classManage,
 	"POST /api/v1/folders/{folderID}/move":                                             classManage,
+	"POST /api/v1/folders/{folderID}/transfer":                                         classRead,
 	"POST /api/v1/folders/{folderID}/invite-proposals":                                 classMeta,
 	"GET /api/v1/folders/{folderID}/invite-proposals":                                  classOwner,
 	"POST /api/v1/folders/{folderID}/invite-proposals/{proposalID}/approve":            classOwner,

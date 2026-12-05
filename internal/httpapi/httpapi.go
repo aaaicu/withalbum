@@ -128,6 +128,7 @@ type Server struct {
 	reports          meta.Reports
 	favorites        meta.Favorites
 	subfolders       meta.Subfolders
+	transfers        meta.Transfers
 	linkLimit        *ratelimit.Limiter // invite link token lookups
 	socialLimit      *socialLimiter
 	tls              *TLSInfo
@@ -175,6 +176,7 @@ func New(cfg Config) *Server {
 	s.reports, _ = cfg.Meta.(meta.Reports)
 	s.favorites, _ = cfg.Meta.(meta.Favorites)
 	s.subfolders, _ = cfg.Meta.(meta.Subfolders)
+	s.transfers, _ = cfg.Meta.(meta.Transfers)
 	if s.freeBytes == nil {
 		s.freeBytes = cfg.Volume.FreeBytes
 	}
