@@ -16,10 +16,11 @@ func TestAlbumManagers(t *testing.T) {
 	// Only the owner makes a manager.
 	wantError(t, "contributor makes itself manager", e.asJSON(t, "contributor", "PATCH", f+"/members/"+e.ids["contributor"], `{"role":"MANAGER"}`), 403, "forbidden")
 	m := wantJSON(t, "make manager", e.asJSON(t, "owner", "PATCH", f+"/members/"+e.ids["contributor"], `{"role":"MANAGER"}`), 200)
-	if m["role"] != "MANAGER" {
+	// On the wire a manager is a CONTRIBUTOR with is_manager (older clients).
+	if m["role"] != "CONTRIBUTOR" || m["is_manager"] != true {
 		t.Fatalf("member %v", m)
 	}
-	if got := wantJSON(t, "manager's folder", e.as(t, "contributor", "GET", f, nil, nil), 200); got["role"] != "MANAGER" || got["can_upload"] != true || got["can_manage_assets"] != true {
+	if got := wantJSON(t, "manager's folder", e.as(t, "contributor", "GET", f, nil, nil), 200); got["role"] != "CONTRIBUTOR" || got["is_manager"] != true || got["can_upload"] != true || got["can_manage_assets"] != true {
 		t.Fatalf("folder as manager %v", got)
 	}
 
@@ -30,10 +31,10 @@ func TestAlbumManagers(t *testing.T) {
 	wantError(t, "manager hides locations", e.asJSON(t, "contributor", "PATCH", f, `{"hide_location":true}`), 403, "forbidden")
 	wantError(t, "manager renames and hides", e.asJSON(t, "contributor", "PATCH", f, `{"name":"x","hide_location":true}`), 403, "forbidden")
 	wantError(t, "empty name", e.asJSON(t, "contributor", "PATCH", f, `{"name":"   "}`), 400, "invalid_folder_name")
-	if got := wantJSON(t, "rename", e.asJSON(t, "contributor", "PATCH", f, `{"name":"  우리 가족 "}`), 200); got["name"] != "우리 가족" || got["role"] != "MANAGER" {
+	if got := wantJSON(t, "rename", e.asJSON(t, "contributor", "PATCH", f, `{"name":"  우리 가족 "}`), 200); got["name"] != "우리 가족" || got["is_manager"] != true {
 		t.Fatalf("renamed %v", got)
 	}
-	if got := wantJSON(t, "viewer sees name", e.as(t, "viewer", "GET", f, nil, nil), 200); got["name"] != "우리 가족" {
+	if got := wantJSON(t, "viewer sees name", e.as(t, "viewer", "GET", f, nil, nil), 200); got["name"] != "우리 가족" || got["is_manager"] != nil {
 		t.Fatalf("viewer %v", got)
 	}
 	wantJSON(t, "same name", e.asJSON(t, "owner", "PATCH", f, `{"name":"우리 가족"}`), 200)

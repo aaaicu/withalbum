@@ -116,10 +116,13 @@ type memberJSON struct {
 	JoinedAt    string `json:"joined_at"`
 	IsMe        bool   `json:"is_me"`
 	IsOwner     bool   `json:"is_owner"`
+	// IsManager (M94): the member is a manager; role is then CONTRIBUTOR.
+	IsManager bool `json:"is_manager"`
 }
 
 func memberView(m meta.Member) memberJSON {
-	return memberJSON{UserID: m.UserID, DisplayName: m.DisplayName, Role: m.Role, Active: m.Active, JoinedAt: m.JoinedAt}
+	return memberJSON{UserID: m.UserID, DisplayName: m.DisplayName, Role: wireRole(m.Role), Active: m.Active, JoinedAt: m.JoinedAt,
+		IsManager: m.Role == string(authz.Manager)}
 }
 
 // change builds the AlbumChange of an album route: the caller, the folder,
