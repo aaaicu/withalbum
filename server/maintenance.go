@@ -50,6 +50,9 @@ func (a *app) prune(ctx context.Context, now time.Time) error {
 		log.Printf("maintenance: purged %d removal(s) from album trashes, %d deleted album(s), %d original(s) no album holds",
 			p.TrashPurged, p.FoldersPurged, p.OriginalsPurged)
 	}
+	if p.OriginalsReclaimed > 0 {
+		log.Printf("maintenance: reclaimed %d original(s) (%d bytes) only finally removed photos held", p.OriginalsReclaimed, p.ReclaimedBytes)
+	}
 	if err != nil {
 		return fmt.Errorf("purge: %w", err)
 	}
