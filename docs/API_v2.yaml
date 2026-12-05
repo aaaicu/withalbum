@@ -1818,6 +1818,82 @@ paths:
         '404': {description: snapshot_not_found}
         '409': {description: 'backup_running, target_unset'}
         '415': {description: json_required}
+  /api/v1/admin/backup/verify:
+    post:
+      tags: [Server Admin]
+      summary: Check the library (SERVER_ADMIN only, M100)
+      description: >-
+        Like withalbum-server verify [-hash], in the background and
+        read-only: database integrity and foreign keys, every original
+        present with the right size, and with "hash" its SHA-256. The result
+        is last_verify of GET /admin/backup (problems = missing, wrong-size,
+        damaged, unreadable originals and database errors). Audited
+        server.verify.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hash: {type: boolean, description: re-read every original}
+      responses:
+        '202':
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kind: {type: string, enum: [verify]}
+                  started_at: {type: string, format: date-time}
+        '400': {description: invalid_json}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed'}
+        '409': {description: backup_running}
+        '415': {description: json_required}
+  /api/v1/admin/backup/restore:
+    post:
+      tags: [Server Admin]
+      summary: Restore a snapshot (SERVER_ADMIN on this computer only, M100)
+      description: >-
+        Only from the dashboard opened on the server computer (main
+        listener, loopback address), with {"confirm": "복원"}. The snapshot
+        is first verified completely in the background (like restore
+        -check); if it passes, the server writes a restore request and
+        restarts itself, and the next start restores it before opening the
+        storage (like restore -from SNAPSHOT -replace): every device signs
+        in again, the current library is kept aside as
+        .system.before-restore-<UTC>, and the server's TLS identity and
+        backup settings are kept. A failed check changes nothing (it shows
+        as last_check). The result is last_restore of GET /admin/backup.
+        Audited server.restore_request; the restore itself storage.restore.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [snapshot, confirm]
+              properties:
+                snapshot: {type: string, description: Snapshot id}
+                confirm: {type: string, enum: ['복원']}
+      responses:
+        '202':
+          description: Verifying; the server restarts when the snapshot passes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kind: {type: string, enum: [restore]}
+                  started_at: {type: string, format: date-time}
+        '400': {description: 'invalid_request (snapshot id or confirmation)'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, local_only, csrf_failed'}
+        '404': {description: snapshot_not_found}
+        '409': {description: 'backup_running, target_unset, restart_unavailable'}
+        '415': {description: json_required}
   /api/v1/admin/server/storage:
     get:
       tags: [Server Admin]

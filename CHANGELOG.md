@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (library check and restore from the dashboard, M100)
+- 백업·복구 → **원본 전체 검사**: quick (`verify`) or full (`verify -hash`) in the background, read-only, from any administrator's dashboard (`POST /api/v1/admin/backup/verify`, audit `server.verify`).
+- **Restore from the dashboard** (this Mac only, confirm by typing 복원): the snapshot is verified completely; if it passes the server writes a restore request at the storage root and restarts itself (exec), and the next start restores it before opening the storage and leaves the result for the dashboard (`POST /api/v1/admin/backup/restore`, `last_restore`/`can_restore` in `GET /admin/backup`, audit `server.restore_request`).
+
+### Fixed
+- A restore (console too) replaced `.system` without the server's TLS identity, so the server came back with a new key and every paired app refused it; it now keeps `.system/tls` and the dashboard backup settings (`kept_settings` in the report).
+
 ## [0.1.0-alpha.14] — 2026-12-06 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.14.md](docs/releases/v0.1.0-alpha.14.md)

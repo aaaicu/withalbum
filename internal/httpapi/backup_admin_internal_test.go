@@ -1,8 +1,13 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
+	"io"
 	"testing"
 	"time"
+
+	"github.com/aaaicu/withalbum/internal/backup"
 )
 
 // Scheduled slots: a slot runs once, only after the settings were saved and
@@ -46,5 +51,60 @@ func TestBackupScheduleDue(t *testing.T) {
 	none.Target, none.LastStart = "", time.Time{}
 	if none.due(at(6, 3, 0)) {
 		t.Fatal("no target, never due")
+	}
+}
+
+// M100: a dashboard restore verifies the snapshot first; only a passing
+// snapshot is requested, and then the server restarts. A failing check
+// writes nothing and does not restart.
+func TestBackupRestoreRequest(t *testing.T) {
+	for _, pass := range []bool{true, false} {
+		j := &backupJobs{now: time.Now, base: context.Background(), loaded: true}
+		var requested []backup.RestoreRequest
+		restarted := make(chan struct{}, 1)
+		j.check = func(ctx context.Context, snapshot string, progress io.Writer) (*backup.RestoreReport, error) {
+			if !pass {
+				return &backup.RestoreReport{BackupID: "b1"}, backup.ErrBackupDamaged
+			}
+			return &backup.RestoreReport{BackupID: "b1", Blobs: 3}, nil
+		}
+		j.request = func(req backup.RestoreRequest) error {
+			requested = append(requested, req)
+			return nil
+		}
+		j.restart = func() error {
+			restarted <- struct{}{}
+			return nil
+		}
+		if _, err := j.startRestore("/backups/snapshots/20261206T000000Z-abcdef", "u1"); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-restarted:
+			if !pass {
+				t.Fatal("restarted after a failed check")
+			}
+		case <-time.After(2 * time.Second):
+			if pass {
+				t.Fatal("no restart")
+			}
+		}
+		if pass && (len(requested) != 1 || requested[0].BackupID != "b1" || requested[0].By != "u1") {
+			t.Fatalf("requested %v", requested)
+		}
+		if !pass {
+			for range 100 {
+				if st, run, _ := j.state(); run == nil && st.LastCheck != nil {
+					if st.LastCheck.Error != "backup_damaged" || len(requested) != 0 {
+						t.Fatalf("failed check %v requested %v", st.LastCheck, requested)
+					}
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+	}
+	if _, err := (&backupJobs{loaded: true}).startRestore("/x", "u"); !errors.Is(err, errRestartUnavailable) {
+		t.Fatalf("no restart hook: %v", err)
 	}
 }
