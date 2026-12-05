@@ -305,24 +305,55 @@ func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
 // album settings. The owner keeps seeing locations either way; members
 // see "location": null while it is true. A change appends asset_updated
 // for every asset with a location so that members' clients refresh them.
+//
+// M94: {"name": "..."} renames the album (OWNER, MANAGER), like POST
+// /folders: trimmed, 1-80 characters, no control characters. Both fields
+// may come together; a field the caller may not change is 403 and nothing
+// is written.
 func (s *Server) updateFolder(w http.ResponseWriter, r *http.Request, a albumRequest) {
 	var req struct {
-		HideLocation *bool `json:"hide_location"`
+		HideLocation *bool   `json:"hide_location"`
+		Name         *string `json:"name"`
+	}
+	if !a.allowed(authz.RenameAlbum) && !a.allowed(authz.UpdateAlbumSettings) {
+		errorReply(w, 403, "forbidden")
+		return
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.HideLocation == nil {
+	if req.HideLocation == nil && req.Name == nil {
 		errorReply(w, 400, "invalid_settings")
+		return
+	}
+	var name string
+	if req.Name != nil {
+		name = strings.TrimSpace(*req.Name)
+		if len(name) == 0 || len([]rune(name)) > 80 || !plainLabel(name) {
+			errorReply(w, 400, "invalid_folder_name")
+			return
+		}
+	}
+	if (req.Name != nil && !a.allowed(authz.RenameAlbum)) || (req.HideLocation != nil && !a.allowed(authz.UpdateAlbumSettings)) {
+		errorReply(w, 403, "forbidden")
 		return
 	}
 	if !s.storageReady(w) {
 		return
 	}
-	fa, err := s.members.SetHideLocation(r.Context(), s.change(a, authz.UpdateAlbumSettings, ""), *req.HideLocation)
-	if err != nil {
-		membershipError(w, "update folder", err)
-		return
+	fa := a.Folder
+	var err error
+	if req.Name != nil {
+		if fa, err = s.members.RenameFolder(r.Context(), s.change(a, authz.RenameAlbum, ""), name); err != nil {
+			membershipError(w, "rename folder", err)
+			return
+		}
+	}
+	if req.HideLocation != nil {
+		if fa, err = s.members.SetHideLocation(r.Context(), s.change(a, authz.UpdateAlbumSettings, ""), *req.HideLocation); err != nil {
+			membershipError(w, "update folder", err)
+			return
+		}
 	}
 	jsonReply(w, 200, folderView(a.P, fa))
 }

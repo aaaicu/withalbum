@@ -40,6 +40,13 @@ func expiredAt(expires string, t time.Time) bool {
 	return err != nil || !t.Before(e)
 }
 
+// memberRoleExpr is the SQL of a folder_members row's role as authz sees
+// it: MANAGER when the manager flag is set (the stored role is then
+// CONTRIBUTOR), else the stored role.
+func memberRoleExpr(table string) string {
+	return "CASE WHEN " + table + ".manager = 1 THEN 'MANAGER' ELSE " + table + ".role END"
+}
+
 func validRole(r authz.AlbumRole) bool {
 	return r == authz.Contributor || r == authz.Viewer || r == authz.Uploader
 }
@@ -94,7 +101,7 @@ func recordAlbum(ctx context.Context, tx *sql.Tx, actor, action, targetType, tar
 const invitationQuery = `SELECT i.invitation_id, i.folder_id, f.folder_name, i.invited_user_id, ue.display_name,
 		i.inviter_user_id, ur.display_name, i.role, i.status, i.created_at, i.expires_at, COALESCE(i.accepted_at, ''),
 		COALESCE(i.declined_at, ''), COALESCE(i.revoked_at, ''), COALESCE(i.revoke_reason, ''), COALESCE(i.link_id, ''),
-		f.owner_user_id, f.archived_at IS NOT NULL, f.deleted_at IS NOT NULL,
+		f.owner_user_id, COALESCE(i.owner_user_id, i.inviter_user_id), f.archived_at IS NOT NULL, f.deleted_at IS NOT NULL,
 		f.archived_at IS NULL AND f.deleted_at IS NULL AND (f.owner_user_id = i.invited_user_id OR
 			EXISTS(SELECT 1 FROM folder_members mm WHERE mm.folder_id = i.folder_id AND mm.user_id = i.invited_user_id))
 	FROM folder_invitations i
@@ -106,7 +113,10 @@ const invitationQuery = `SELECT i.invitation_id, i.folder_id, f.folder_name, i.i
 // invitationRow is an invitation with the state of its folder.
 type invitationRow struct {
 	meta.Invitation
-	ownerID                       string
+	ownerID string
+	// ownerAtCreate: the folder's owner when the invitation was written
+	// (the inviter on rows before migration 0027).
+	ownerAtCreate                 string
 	folderArchived, folderDeleted bool
 }
 
@@ -133,7 +143,7 @@ func (r invitationRow) gone() string {
 		return meta.ReasonAlbumDeleted
 	case r.folderArchived:
 		return meta.ReasonAlbumArchived
-	case r.InviterID != r.ownerID:
+	case r.ownerAtCreate != r.ownerID:
 		return meta.ReasonOwnerChanged
 	}
 	return ""
@@ -145,7 +155,7 @@ func scanInvitation(row scanner, t time.Time) (invitationRow, error) {
 	var role string
 	err := row.Scan(&inv.ID, &inv.FolderID, &inv.FolderName, &inv.InviteeID, &inv.InviteeName,
 		&inv.InviterID, &inv.InviterName, &role, &inv.Status, &inv.CreatedAt, &inv.ExpiresAt, &inv.AcceptedAt,
-		&inv.DeclinedAt, &inv.RevokedAt, &inv.Reason, &inv.LinkID, &r.ownerID, &r.folderArchived, &r.folderDeleted, &inv.MemberNow)
+		&inv.DeclinedAt, &inv.RevokedAt, &inv.Reason, &inv.LinkID, &r.ownerID, &r.ownerAtCreate, &r.folderArchived, &r.folderDeleted, &inv.MemberNow)
 	if errors.Is(err, sql.ErrNoRows) {
 		return invitationRow{}, meta.ErrInvitationNotFound
 	}
@@ -208,7 +218,7 @@ func (s *Store) ListFolderInvitations(ctx context.Context, folderID string) ([]m
 // folders, are left out (a transfer, archive or delete revokes them
 // anyway).
 func (s *Store) ListInvitationsFor(ctx context.Context, userID string) ([]meta.Invitation, error) {
-	return s.listInvitations(ctx, "i.invited_user_id = ? AND i.status = 'pending' AND f.archived_at IS NULL AND f.deleted_at IS NULL AND i.inviter_user_id = f.owner_user_id", userID)
+	return s.listInvitations(ctx, "i.invited_user_id = ? AND i.status = 'pending' AND f.archived_at IS NULL AND f.deleted_at IS NULL AND COALESCE(i.owner_user_id, i.inviter_user_id) = f.owner_user_id", userID)
 }
 
 // accountActive reports whether userID exists, is active and can log in.
@@ -224,7 +234,7 @@ func accountActive(ctx context.Context, q queryer, userID string) (bool, error) 
 // memberRole returns userID's folder_members role, or ErrMemberNotFound.
 func memberRole(ctx context.Context, q queryer, folderID, userID string) (authz.AlbumRole, error) {
 	var role string
-	err := q.QueryRowContext(ctx, "SELECT role FROM folder_members WHERE folder_id = ? AND user_id = ?", folderID, userID).Scan(&role)
+	err := q.QueryRowContext(ctx, "SELECT "+memberRoleExpr("folder_members")+" FROM folder_members WHERE folder_id = ? AND user_id = ?", folderID, userID).Scan(&role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", meta.ErrMemberNotFound
 	}
@@ -257,26 +267,52 @@ func (s *Store) CreateInvitation(ctx context.Context, c meta.AlbumChange) (meta.
 	if !validRole(c.Role) {
 		return meta.Invitation{}, meta.ErrInvalidRole
 	}
+	var inv meta.Invitation
+	err := s.changeTx(ctx, c, c.FolderID, func(tx *sql.Tx, fa meta.FolderAccess) error {
+		var err error
+		inv, err = createInvitationTx(ctx, tx, fa, c.FolderID, c.ActorID, c.ActorID, c.TargetID, c.Role, c.ReplacePending, nil)
+		return err
+	})
+	return inv, err
+}
+
+// inviteeCheck refuses an invitee who cannot be invited to the folder: the
+// owner or a member (ErrAlreadyMember), or an account that is unknown,
+// disabled or locked (ErrInviteeNotFound, not told apart).
+func inviteeCheck(ctx context.Context, tx *sql.Tx, fa meta.FolderAccess, folderID, invitee string) error {
+	if invitee == fa.Access.OwnerID {
+		return meta.ErrAlreadyMember
+	}
+	if ok, err := accountActive(ctx, tx, invitee); err != nil {
+		return err
+	} else if !ok {
+		return meta.ErrInviteeNotFound
+	}
+	if _, err := memberRole(ctx, tx, folderID, invitee); err == nil {
+		return meta.ErrAlreadyMember
+	} else if !errors.Is(err, meta.ErrMemberNotFound) {
+		return err
+	}
+	return nil
+}
+
+// createInvitationTx invites invitee from inviter inside tx. actor (who
+// is audited) is the inviter, or the owner or manager who approved the
+// inviter's proposal; extra details are added to the audit row.
+func createInvitationTx(ctx context.Context, tx *sql.Tx, fa meta.FolderAccess, folderID, actor, inviter, invitee string, role authz.AlbumRole, replace bool, extra map[string]any) (meta.Invitation, error) {
 	id, err := newID()
 	if err != nil {
 		return meta.Invitation{}, err
 	}
-	var inv meta.Invitation
-	err = s.changeTx(ctx, c, c.FolderID, func(tx *sql.Tx, fa meta.FolderAccess) error {
-		if c.TargetID == fa.Access.OwnerID {
-			return meta.ErrAlreadyMember
-		}
-		// Unknown, disabled and locked accounts look the same.
-		if ok, err := accountActive(ctx, tx, c.TargetID); err != nil {
-			return err
-		} else if !ok {
-			return meta.ErrInviteeNotFound
-		}
-		if _, err := memberRole(ctx, tx, c.FolderID, c.TargetID); err == nil {
-			return meta.ErrAlreadyMember
-		} else if !errors.Is(err, meta.ErrMemberNotFound) {
-			return err
-		}
+	c := struct {
+		FolderID, ActorID, TargetID string
+		Role                        authz.AlbumRole
+		ReplacePending              bool
+	}{folderID, actor, invitee, role, replace}
+	if err := inviteeCheck(ctx, tx, fa, folderID, invitee); err != nil {
+		return meta.Invitation{}, err
+	}
+	{
 		created := time.Now().UTC()
 		details := map[string]any{"folder_id": c.FolderID, "invitee_user_id": c.TargetID, "role": string(c.Role)}
 		var oldID, oldExpires string
@@ -284,37 +320,38 @@ func (s *Store) CreateInvitation(ctx context.Context, c meta.AlbumChange) (meta.
 			c.FolderID, c.TargetID).Scan(&oldID, &oldExpires)
 		switch {
 		case err == nil && !expiredAt(oldExpires, created) && !c.ReplacePending:
-			return meta.ErrInvitationPending
+			return meta.Invitation{}, meta.ErrInvitationPending
 		case err == nil && !expiredAt(oldExpires, created):
 			if _, err := tx.ExecContext(ctx, "UPDATE folder_invitations SET status = 'revoked', revoked_at = ?, revoke_reason = ? WHERE invitation_id = ?",
 				created.Format(timeLayout), meta.ReasonReplaced, oldID); err != nil {
-				return err
+				return meta.Invitation{}, err
 			}
 			details["replaced_invitation_id"] = oldID
 		case err == nil:
 			// Expiry is decided when read; record it before replacing.
 			if _, err := tx.ExecContext(ctx, "UPDATE folder_invitations SET status = 'expired' WHERE invitation_id = ?", oldID); err != nil {
-				return err
+				return meta.Invitation{}, err
 			}
 			details["expired_invitation_id"] = oldID
 		case !errors.Is(err, sql.ErrNoRows):
-			return err
+			return meta.Invitation{}, err
 		}
 		ts := created.Format(timeLayout)
 		expires := created.Add(meta.InvitationTTL).Format(timeLayout)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO folder_invitations
-			(invitation_id, folder_id, invited_user_id, inviter_user_id, role, status, expires_at, created_at)
-			VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`, id, c.FolderID, c.TargetID, c.ActorID, string(c.Role), expires, ts); err != nil {
-			return err
+			(invitation_id, folder_id, invited_user_id, inviter_user_id, role, status, expires_at, created_at, owner_user_id)
+			VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)`, id, c.FolderID, c.TargetID, inviter, string(c.Role), expires, ts, fa.Access.OwnerID); err != nil {
+			return meta.Invitation{}, err
 		}
 		details["expires_at"] = expires
-		if err := recordAlbum(ctx, tx, c.ActorID, "invitation.create", "invitation", id, details); err != nil {
-			return err
+		for k, v := range extra {
+			details[k] = v
 		}
-		inv, err = getInvitation(ctx, tx, id)
-		return err
-	})
-	return inv, err
+		if err := recordAlbum(ctx, tx, c.ActorID, "invitation.create", "invitation", id, details); err != nil {
+			return meta.Invitation{}, err
+		}
+		return getInvitation(ctx, tx, id)
+	}
 }
 
 // RevokeInvitation implements meta.Memberships.
@@ -477,7 +514,7 @@ func (s *Store) ListMembers(ctx context.Context, folderID string) ([]meta.Member
 	rows, err := s.db.QueryContext(ctx, `SELECT u.user_id, u.display_name, 'OWNER', u.status, substr(u.password_hash, 1, 1), f.created_at, 0
 			FROM folders f JOIN users u ON u.user_id = f.owner_user_id WHERE f.folder_id = ? AND f.archived_at IS NULL AND f.deleted_at IS NULL
 		UNION ALL
-		SELECT u.user_id, u.display_name, m.role, u.status, substr(u.password_hash, 1, 1), m.joined_at, 1
+		SELECT u.user_id, u.display_name, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END, u.status, substr(u.password_hash, 1, 1), m.joined_at, 1
 			FROM folder_members m JOIN folders f ON f.folder_id = m.folder_id JOIN users u ON u.user_id = m.user_id
 			WHERE m.folder_id = ? AND f.archived_at IS NULL AND f.deleted_at IS NULL
 		ORDER BY 7, 6, 1`, folderID, folderID)
@@ -508,7 +545,7 @@ func (s *Store) ListMembers(ctx context.Context, folderID string) ([]meta.Member
 func getMember(ctx context.Context, q queryer, folderID, userID string) (meta.Member, error) {
 	var m meta.Member
 	var status, hashPrefix string
-	err := q.QueryRowContext(ctx, `SELECT u.user_id, u.display_name, m.role, u.status, substr(u.password_hash, 1, 1), m.joined_at
+	err := q.QueryRowContext(ctx, `SELECT u.user_id, u.display_name, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END, u.status, substr(u.password_hash, 1, 1), m.joined_at
 		FROM folder_members m JOIN users u ON u.user_id = m.user_id WHERE m.folder_id = ? AND m.user_id = ?`, folderID, userID).
 		Scan(&m.UserID, &m.DisplayName, &m.Role, &status, &hashPrefix, &m.JoinedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -521,7 +558,7 @@ func getMember(ctx context.Context, q queryer, folderID, userID string) (meta.Me
 // SetMemberRole implements meta.Memberships. Setting the current role
 // changes nothing and records nothing.
 func (s *Store) SetMemberRole(ctx context.Context, c meta.AlbumChange) (meta.Member, error) {
-	if !validRole(c.Role) {
+	if !validRole(c.Role) && c.Role != authz.Manager {
 		return meta.Member{}, meta.ErrInvalidRole
 	}
 	var m meta.Member
@@ -533,8 +570,16 @@ func (s *Store) SetMemberRole(ctx context.Context, c meta.AlbumChange) (meta.Mem
 		if err != nil {
 			return err
 		}
+		// M94: managers are made, changed and unmade by the owner only.
+		if c.ActorID != fa.Access.OwnerID && (c.Role == authz.Manager || old == authz.Manager) {
+			return meta.ErrOwnerOnly
+		}
 		if old != c.Role {
-			if _, err := tx.ExecContext(ctx, "UPDATE folder_members SET role = ? WHERE folder_id = ? AND user_id = ?", string(c.Role), c.FolderID, c.TargetID); err != nil {
+			stored, manager := c.Role, 0
+			if c.Role == authz.Manager {
+				stored, manager = authz.Contributor, 1
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE folder_members SET role = ?, manager = ? WHERE folder_id = ? AND user_id = ?", string(stored), manager, c.FolderID, c.TargetID); err != nil {
 				return err
 			}
 			details := map[string]any{"user_id": c.TargetID, "from_role": string(old), "to_role": string(c.Role)}

@@ -829,7 +829,36 @@ var (
 	// ErrFolderNotArchived: the folder exists but is not archived, so an
 	// administrator may not reassign it (only its owner can transfer it).
 	ErrFolderNotArchived = errors.New("folder is not archived")
+	// ErrOwnerOnly: a manager tried to make or unmake a manager, or to
+	// change a manager's role (M94); only the owner may.
+	ErrOwnerOnly = errors.New("only the owner may do this")
+	// ErrInvalidFolderName: empty, too long or not a plain label.
+	ErrInvalidFolderName = errors.New("invalid folder name")
+	// ErrProposalNotFound: no pending proposal with this ID in the folder.
+	ErrProposalNotFound = errors.New("invite proposal not found")
+	// ErrProposalPending: the account already has an open proposal here.
+	ErrProposalPending = errors.New("a pending proposal exists")
+	// ErrTooManyProposals: the folder has MaxPendingProposals open.
+	ErrTooManyProposals = errors.New("too many pending proposals")
 )
+
+// MaxPendingProposals bounds a folder's open invitation proposals.
+const MaxPendingProposals = 50
+
+// Proposal is a member's request that the owner or a manager invite
+// someone (M94). Approval creates an ordinary Invitation.
+type Proposal struct {
+	ID           string
+	FolderID     string
+	ProposerID   string
+	ProposerName string
+	InviteeID    string
+	InviteeName  string
+	Role         authz.AlbumRole
+	Status       string // pending, approved, rejected
+	CreatedAt    string
+	InvitationID string // approved only
+}
 
 // OwnedFolders is what an administrator may know about the folders an
 // account owns: how many are in use, how many are deleted (restorable by
@@ -909,6 +938,21 @@ type Memberships interface {
 	// folder that has a location, so that members' clients drop or get it
 	// again; an unchanged value writes nothing.
 	SetHideLocation(ctx context.Context, c AlbumChange, hide bool) (FolderAccess, error)
+	// RenameFolder sets the folder's name (already validated) and returns
+	// the folder as the caller sees it afterwards. An unchanged name writes
+	// nothing. Audited folder.rename.
+	RenameFolder(ctx context.Context, c AlbumChange, name string) (FolderAccess, error)
+	// ProposeInvitation records the caller's proposal that TargetID join
+	// with Role. ErrInvalidRole, ErrInviteeNotFound, ErrAlreadyMember,
+	// ErrInvitationPending, ErrProposalPending, ErrTooManyProposals.
+	ProposeInvitation(ctx context.Context, c AlbumChange) (Proposal, error)
+	// ListProposals returns the folder's pending proposals, oldest first.
+	ListProposals(ctx context.Context, folderID string) ([]Proposal, error)
+	// DecideProposal approves (creating an invitation from the proposer
+	// with Role, or the proposed role when Role is "") or rejects proposal
+	// TargetID. ErrProposalNotFound, and on approval CreateInvitation's
+	// errors (the proposal then stays pending).
+	DecideProposal(ctx context.Context, c AlbumChange, approve bool) (Proposal, error)
 	// HideMyLocation reports userID's users.hide_my_location.
 	HideMyLocation(ctx context.Context, userID string) (bool, error)
 	// SetHideMyLocation sets userID's own hide_my_location (audited

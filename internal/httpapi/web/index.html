@@ -804,7 +804,7 @@
     // only originals the server has verified and keeps; green surfaces are
     // the brand or a selection; a status never says just "done".
     const $ = id => document.getElementById(id);
-    const ROLE = {OWNER: '오너', CONTRIBUTOR: '참여', VIEWER: '보기', UPLOADER: '업로드 전용'};
+    const ROLE = {OWNER: '오너', MANAGER: '관리자', CONTRIBUTOR: '참여', VIEWER: '보기', UPLOADER: '업로드 전용'};
     // What each role really allows (internal/authz): only the owner removes
     // photos, invites and manages members.
     const ROLE_DESC = {
@@ -814,6 +814,8 @@
       UPLOADER: '사진 보내기만 가능해요. 자기가 보낸 사진을 포함해 앨범의 사진과 수량은 볼 수 없어요'
     };
     const INVITE_ROLES = ['CONTRIBUTOR', 'VIEWER', 'UPLOADER'];
+    // M94: the owner also makes a member a manager.
+    const MEMBER_ROLES = ['MANAGER', ...INVITE_ROLES];
     const SERVER_ROLE = {SERVER_ADMIN: '서버 관리자', USER: '일반 사용자'};
     const ERR = {
       invalid_email: '이메일 주소 형식이 올바르지 않아요.', mail_unavailable: '이 서버에 메일이 연결되지 않았어요. 서버 컴퓨터에서 admin reset-password로 되찾을 수 있어요(docs/ADMIN_EMAIL.md).', unknown_provider: '지원하지 않는 메일 서비스예요.', otp_invalid: '번호가 맞지 않거나 이미 쓴 번호예요. 앱에 새로 나온 번호를 넣어 주세요.', otp_setup_expired: '10분이 지났거나 여러 번 틀렸어요. QR 코드를 다시 만들어 주세요.', otp_enabled: '2단계 인증이 이미 켜져 있어요.', otp_disabled: '2단계 인증이 꺼져 있어요.', invalid_app_password: '앱 비밀번호 형식이 올바르지 않아요(띄어쓰기 없이 8자 이상, 영문·숫자·기호).', mail_not_configurable: '메일 발송 담당(mailer)이 응답하지 않거나 화면 설정을 지원하지 않아요.',
@@ -1384,7 +1386,7 @@
         const name = m.display_name + (self ? ' (나)' : '');
         if (m.role === 'OWNER') return memberRow(name, '오너', tag('오너', 'solid'));
         const meta = (m.active ? '' : '비활성 계정 · ') + fmtDay(m.joined_at) + ' 참여';
-        const sel = el('select', {'aria-label': m.display_name + ' 역할'}, ...INVITE_ROLES.map(r => new Option(ROLE[r], r, false, r === m.role)));
+        const sel = el('select', {'aria-label': m.display_name + ' 역할'}, ...MEMBER_ROLES.map(r => new Option(ROLE[r], r, false, r === m.role)));
         return memberRow(name, meta, tag(ROLE[m.role] || m.role, 'muted'), [sel,
           button('변경', () => albumAct(async () => { await api(base + '/members/' + enc(m.user_id), json('PATCH', {role: sel.value})); }, m.display_name + ' 님의 역할을 바꿨어요: ' + ROLE[sel.value] + '.'), 'btn btn-weak'),
           button('내보내기', () => {
