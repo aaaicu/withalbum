@@ -220,3 +220,57 @@ type Subfolders interface {
 	// ErrSubfolderCycle; a name taken in to: ErrSubfolderExists.
 	MoveItems(ctx context.Context, c AlbumChange, assetIDs, subfolderIDs []string, to string) (assetsMoved int, err error)
 }
+
+// Transfer copies or moves photos and folders of one album into another
+// (M96). Source decides the caller on the source album (ListAlbumAssets to
+// copy, OrganizeAlbum to move); TargetAuthorize decides on the target
+// (UploadAsset, and never an UPLOADER for a move); TargetOrganize tells
+// whether the caller may recreate folders and place photos in a target
+// folder there (else the photos go to the target's top, flattened).
+type Transfer struct {
+	Source          AlbumChange
+	TargetFolderID  string
+	TargetSubfolder string // "" = the top
+	TargetAuthorize Authorizer
+	TargetOrganize  func(p authz.Principal, access authz.AlbumAccess) bool
+	AssetIDs        []string
+	SubfolderIDs    []string
+	Move            bool
+}
+
+// TransferResult counts what a Transfer did in the target.
+type TransferResult struct {
+	AssetsCopied     int // new photos in the target
+	AssetsPresent    int // the target already had the same original
+	SubfoldersCopied int // folders made in the target
+	AssetsMoved      int // photos sent to the source's trash (Move)
+	// TargetUploadOnly: the caller is an UPLOADER of the target, who must
+	// not learn what it holds (the reply then gives no counts).
+	TargetUploadOnly bool
+}
+
+// MaxTransferAssets bounds the photos one Transfer copies (folders
+// included).
+const MaxTransferAssets = 5000
+
+// Transfer errors.
+var (
+	// ErrTargetNotFound: the target album is unknown or the caller is not
+	// in it; ErrTargetDenied: the caller may not put photos there.
+	ErrTargetNotFound = errors.New("target album not found")
+	ErrTargetDenied   = errors.New("target album does not take this")
+	ErrSameAlbum      = errors.New("source and target are the same album")
+	ErrTooManyItems   = errors.New("too many photos in one transfer")
+)
+
+// Transfers copies and moves between albums.
+type Transfers interface {
+	// TransferItems copies (and with Move, then sends to the source's
+	// trash) the listed photos and folders into the target album, in one
+	// transaction. Each copy is a new asset of the target with the same
+	// originals (nothing is stored twice), uploaded by the caller, with
+	// asset_added there; the target's existing same original is kept and
+	// counted present. Folders are recreated (an existing folder of the
+	// same name in the same place is reused) when TargetOrganize allows.
+	TransferItems(ctx context.Context, t Transfer) (TransferResult, error)
+}

@@ -21,6 +21,7 @@ func (s *Server) subfolderRoutes(rt *router) {
 	rt.handleAlbum("PATCH /api/v1/folders/{folderID}/subfolders/{subfolderID}", s.updateSubfolder)
 	rt.handleAlbum("DELETE /api/v1/folders/{folderID}/subfolders/{subfolderID}", s.removeSubfolder)
 	rt.handleAlbum("POST /api/v1/folders/{folderID}/move", s.moveItems)
+	rt.handleAlbum("POST /api/v1/folders/{folderID}/transfer", s.transferItems)
 }
 
 type subfolderJSON struct {
@@ -204,4 +205,88 @@ func dedupe(in []string) []string {
 		}
 	}
 	return out
+}
+
+// transferItems (M96): {"asset_ids", "subfolder_ids", "to_folder_id",
+// "to_subfolder_id": null|id, "mode": "copy"|"move"}. Copy needs to read
+// this album, move to organize it; the target takes photos from those who
+// may upload there (never a move into an album where the caller only
+// uploads). An upload-only caller gets 202 without counts: it must not
+// learn what the target holds.
+func (s *Server) transferItems(w http.ResponseWriter, r *http.Request, a albumRequest) {
+	var req struct {
+		AssetIDs      []string `json:"asset_ids"`
+		SubfolderIDs  []string `json:"subfolder_ids"`
+		ToFolderID    string   `json:"to_folder_id"`
+		ToSubfolderID *string  `json:"to_subfolder_id"`
+		Mode          string   `json:"mode"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	n := len(req.AssetIDs) + len(req.SubfolderIDs)
+	if n == 0 || n > meta.MaxMoveItems || req.ToFolderID == "" || (req.Mode != "copy" && req.Mode != "move") {
+		errorReply(w, 400, "invalid_request")
+		return
+	}
+	move := req.Mode == "move"
+	action := authz.ListAlbumAssets
+	if move {
+		action = authz.OrganizeAlbum
+		if !a.allowed(action) {
+			errorReply(w, 403, "forbidden")
+			return
+		}
+	}
+	if !s.storageReady(w) {
+		return
+	}
+	sub := ""
+	if req.ToSubfolderID != nil {
+		sub = *req.ToSubfolderID
+	}
+	t := meta.Transfer{
+		Source:          s.change(a, action, ""),
+		TargetFolderID:  req.ToFolderID,
+		TargetSubfolder: sub,
+		TargetAuthorize: func(p authz.Principal, acc authz.AlbumAccess) error {
+			if !authz.Allowed(p, authz.UploadAsset, &acc) {
+				return errDenied
+			}
+			if move && acc.OwnerID != p.UserID && acc.MemberRole == authz.Uploader {
+				return errDenied
+			}
+			return nil
+		},
+		TargetOrganize: func(p authz.Principal, acc authz.AlbumAccess) bool {
+			return authz.Allowed(p, authz.OrganizeAlbum, &acc)
+		},
+		AssetIDs:     dedupe(req.AssetIDs),
+		SubfolderIDs: dedupe(req.SubfolderIDs),
+		Move:         move,
+	}
+	res, err := s.transfers.TransferItems(r.Context(), t)
+	switch {
+	case errors.Is(err, meta.ErrTargetNotFound):
+		errorReply(w, 404, "target_not_found")
+		return
+	case errors.Is(err, meta.ErrTargetDenied):
+		errorReply(w, 403, "target_forbidden")
+		return
+	case errors.Is(err, meta.ErrSameAlbum):
+		errorReply(w, 400, "same_album")
+		return
+	case errors.Is(err, meta.ErrTooManyItems):
+		errorReply(w, 409, "too_many_items")
+		return
+	case err != nil:
+		subfolderError(w, "transfer items", err)
+		return
+	}
+	if res.TargetUploadOnly {
+		jsonReply(w, 202, map[string]any{"status": "accepted"})
+		return
+	}
+	jsonReply(w, 200, map[string]any{"assets_copied": res.AssetsCopied, "assets_present": res.AssetsPresent,
+		"subfolders_copied": res.SubfoldersCopied, "assets_moved": res.AssetsMoved})
 }
