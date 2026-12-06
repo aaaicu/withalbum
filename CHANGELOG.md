@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.16] — 2026-12-06 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.16.md](docs/releases/v0.1.0-alpha.16.md)
+
 ### Changed (brand, "With Violet")
 - The dashboard, the setup page and the invite page use the new WithAlbum brand: violet (`#5B3DF5`, dark `#6A52FF`) instead of green, and the new logo (two U strokes) as inline SVG. The macOS menu bar app gets an app icon (`macos/Support/AppIcon.icns`, `CFBundleIconFile`).
 
