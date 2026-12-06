@@ -366,6 +366,10 @@
     .cover-meta { font-size: 13px; color: var(--fg-neutral-muted); }
     .cover:focus-visible .cover-img { outline: 2px solid var(--stroke-focus-ring); outline-offset: 2px; }
     .invite-card { background: var(--bg-brand-weak); }
+    .out-opts { display: grid; gap: var(--x2); }
+    .out-opt { text-align: left; display: flex; flex-direction: column; gap: var(--x1); padding: var(--x3) var(--x4); border-radius: var(--r3); border: 1px solid var(--stroke-neutral-weak); background: var(--bg-layer-default, transparent); color: var(--fg-neutral); font: inherit; cursor: pointer; }
+    .out-opt[aria-checked="true"] { border: 2px solid var(--bg-brand-solid); background: var(--bg-brand-weak); }
+    .out-opt.now strong::after { content: " · 지금"; color: var(--fg-brand); }
     .status-hero { display: flex; gap: var(--x3); align-items: center; padding: var(--x4) var(--x5); border-radius: var(--r4); background: var(--bg-layer); }
     .status-hero.ok { background: var(--bg-positive-weak, var(--bg-layer)); }
     .status-hero.warn { background: var(--bg-warning-weak); }
@@ -480,7 +484,7 @@
       <a href="#storage" data-tab="storage" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg>저장장치<span id="navStorageDot" class="dot-alert" role="img" aria-label="오류" hidden></span></a>
       <a href="#users" data-tab="users" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/></svg>사용자</a>
       <a href="#backup" data-tab="backup" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/></svg>백업·복구</a>
-      <a href="#server" data-tab="server" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>서버 설정</a>
+      <a href="#server" data-tab="server" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>접속</a>
       <a href="#mail" data-tab="mail" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>메일 연결<span id="navMailDot" class="dot-alert" role="img" aria-label="확인 필요" hidden></span></a>
       <div class="nav-foot">v<span id="version">-</span> · <strong>개발자용 설치</strong><br>실험용입니다. 인터넷에 공개하거나 사진의 유일한 보관 장소로 쓰지 마세요.</div>
     </nav>
@@ -821,16 +825,23 @@
         <div class="copy-row" id="mailLaterRow"><button type="button" class="btn btn-weak" id="mailLater">나중에 하기</button></div>
       </div>
       <div id="tab-server" class="pane" data-pane="1" hidden>
-        <div class="page-head"><div><h1 class="t-title" tabindex="-1">서버 설정</h1><p class="note">기기 연결과 접속 범위</p></div></div>
+        <div class="page-head"><div><h1 class="t-title" tabindex="-1">접속</h1><p class="note">휴대폰 연결과 집 밖에서 연결</p></div></div>
         <section class="card" id="tlsBox">
           <h2 class="t-h2">기기 연결 (TLS 지문)</h2>
           <p class="note">앱에서 서버를 추가할 때 아래 연결 정보(QR 내용)를 사용합니다. 지문이 서버 콘솔의 <code>withalbum-server tls</code> 출력과 같은지 꼭 확인하세요.</p>
           <div id="tlsInfo" class="feedback"></div>
           <ul class="rows" id="pairing"></ul>
         </section>
-        <section class="card">
-          <h2 class="t-h2">접속 범위</h2>
-          <p class="note">기본은 이 컴퓨터(127.0.0.1)에서만 열려요. 같은 집 LAN 기기는 <code>-tls -allow-lan</code>으로 시작하고 로그인 가능한 서버 관리자가 있을 때만 연결할 수 있어요. 인터넷 공개는 지원하지 않아요.</p>
+        <section class="card" aria-labelledby="outTitle">
+          <h2 class="t-h2" id="outTitle">집 밖에서 연결</h2>
+          <p class="note" id="outNow" role="status">확인 중</p>
+          <div class="out-opts" role="radiogroup" aria-label="집 밖 연결 방식">
+            <button type="button" class="out-opt" data-out="off" role="radio" aria-checked="false"><strong>끔 · 집 Wi-Fi에서만</strong><span class="caption">가장 안전해요. 밖에서는 사진을 올리거나 볼 수 없어요.</span></button>
+            <button type="button" class="out-opt" data-out="vpn" role="radio" aria-checked="false"><strong>사설 VPN (tailnet) · 권장</strong><span class="caption">서버와 가족 휴대폰 모두 Tailscale 앱이 필요해요. 내 tailnet에 들어온 기기만 들어와요.</span></button>
+            <button type="button" class="out-opt" data-out="funnel" role="radio" aria-checked="false"><strong>공개 Funnel · 인터넷 공개</strong><span class="caption">휴대폰에 설치할 것이 없어요. 대신 로그인 화면이 인터넷의 누구에게나 보여요.</span></button>
+          </div>
+          <div id="outSteps"></div>
+          <p class="caption">위드앨범은 Tailscale 설정을 바꾸지 않아요. 고른 방식에 맞는 단계를 보여 주고, 실제로 어디서 연결이 오는지(tailnet·인터넷)를 표시해요. 자세한 안내: 저장소의 <code>docs/FUNNEL.md</code>.</p>
         </section>
       </div>
     </main>
@@ -1199,7 +1210,9 @@
       try {
         const t = await api('/api/v1/admin/server/tls');
         st.tls = t;
-        $('ovAccess').textContent = t.enabled ? 'TLS 켜짐 · LAN 기기는 지문 확인 후 연결 · 인터넷 공개 안 함' : 'TLS 꺼짐 · 이 컴퓨터(localhost)에서만 접속 · LAN 접속 꺼짐';
+        const [out, outText] = outsideNow(t);
+        $('ovAccess').textContent = (t.enabled ? 'TLS 켜짐 · LAN 기기는 지문 확인 후 연결' : 'TLS 꺼짐 · 이 컴퓨터(localhost)에서만 접속 · LAN 접속 꺼짐') + ' · ' + outText;
+        st.out = out;
       } catch (err) { if (err instanceof ApiError) $('ovAccess').textContent = err.message; }
       try {
         const b = await api('/api/v1/admin/backup');
@@ -1234,6 +1247,7 @@
       if (s && typeof s.free_bytes === 'number' && s.total_bytes && s.free_bytes / s.total_bytes < 0.1 && !todo.some(t => t[1].startsWith('여유 공간'))) {
         todo.push(['warn', '사진 디스크가 거의 찼어요', '남은 공간 ' + Math.round(s.free_bytes / s.total_bytes * 100) + '% (' + fmtBytes(s.free_bytes) + ') · 큰 디스크로 옮기거나 정리하세요.', '저장장치 보기', 'storage']);
       }
+      if (st.out === 'funnel') todo.push(['info', '집 밖 연결이 인터넷에 공개돼 있어요', '로그인 화면이 누구에게나 보여요. 가족 모두 2단계 인증을 켜거나, 사설 VPN으로 바꾸는 걸 권해요.', '접속 보기', 'server']);
       if (b && b.same_disk === true) todo.push(['warn', '백업이 사진과 같은 디스크에 있어요', '디스크가 고장 나면 둘 다 잃어요. 다른 디스크를 백업 디스크로 고르세요.', '백업 디스크 고르기', 'backup']);
       if (b && b.last_check && !b.last_check.ok) todo.push(['warn', '백업 검사에서 문제가 나왔어요', '이 백업으로는 복원이 안 될 수 있어요. 새로 백업한 뒤 다시 검사하세요.', '백업 보기', 'backup']);
       if (b) {
@@ -2216,9 +2230,52 @@
     }
 
     // ---- server settings (SERVER_ADMIN) ----
+    // M106: which outside route is in use, from where requests really come.
+    function outsideNow(t) {
+      const o = (t && t.outside) || {};
+      if (o.last_internet_at) return ['funnel', '공개 Funnel로 연결되고 있어요 · 인터넷에서 마지막 연결 ' + ago(o.last_internet_at) + (o.last_tailnet_at ? ' · tailnet 연결도 있어요' : '')];
+      if (o.last_tailnet_at) return ['vpn', '사설 VPN(tailnet)으로 연결되고 있어요 · 마지막 연결 ' + ago(o.last_tailnet_at) + ' · 인터넷 연결은 없었어요'];
+      if (o.configured) return ['ready', '집 밖 입구는 준비돼 있지만, 서버가 시작된 뒤 밖에서 온 연결은 아직 없어요.'];
+      return ['off', t && t.enabled ? '지금은 집 Wi-Fi에서만 연결돼요.' : '지금은 이 컴퓨터에서만 열려 있어요. 휴대폰을 연결하려면 먼저 집 안 연결(LAN)을 켜세요.'];
+    }
+    let outPick = null;
+    function renderOutside(t) {
+      const [now, text] = outsideNow(t);
+      $('outNow').textContent = text;
+      const pick = outPick || (now === 'ready' ? 'vpn' : now);
+      document.querySelectorAll('.out-opt').forEach(b => {
+        b.setAttribute('aria-checked', String(b.dataset.out === pick));
+        b.classList.toggle('now', b.dataset.out === now);
+      });
+      const url = t && t.public ? t.public.url : 'https:' + '//<이 컴퓨터>.<tailnet>.ts.net';
+      const cmd = c => el('li', {className: 'cmd'}, el('code', {text: c}));
+      const step = x => el('li', {}, el('span', {text: x}));
+      let steps;
+      if (pick === 'off') {
+        steps = [step('Tailscale 전달을 끄면 밖에서는 연결되지 않아요(집 Wi-Fi는 그대로).'), cmd('tailscale serve reset   # 또는 tailscale funnel reset')];
+      } else if (pick === 'vpn') {
+        steps = [step('1. 이 컴퓨터에 Tailscale을 설치·로그인하고, 관리 콘솔에서 MagicDNS와 HTTPS Certificates를 켜요.'),
+          step('2. 서버를 집 밖 입구와 함께 시작해요(메뉴 막대 앱의 Funnel 켜기와 같은 서버 설정):'), cmd('withalbum-server -tls -funnel-url ' + url),
+          step('3. tailnet 안에서만 전달해요(Funnel은 켜지 않아요):'), cmd('tailscale serve --bg --tcp=443 --proxy-protocol=2 tcp://127.0.0.1:8788'),
+          step('4. 가족 휴대폰에 Tailscale 앱을 깔고 같은 tailnet으로 로그인한 뒤, Wi-Fi를 끄고 모바일 데이터로 위드앨범을 열어 보세요. 위에 "사설 VPN으로 연결되고 있어요"가 나오면 성공이에요.')];
+      } else {
+        const ok = $('outAgree') && $('outAgree').checked;
+        const agree = el('label', {className: 'check'}, el('input', {type: 'checkbox', id: 'outAgree', checked: ok ? true : null,
+          on: {change: () => renderOutside(t)}}), '로그인 화면이 인터넷의 누구에게나 보인다는 것을 이해했어요. 가족 모두 긴 비밀번호와 2단계 인증을 쓸게요.');
+        steps = [step('공개 Funnel은 휴대폰에 VPN이 없어도 되지만, 비밀번호를 맞히려는 시도가 인터넷 어디서나 올 수 있어요.'), agree];
+        if (ok) steps.push(step('메뉴 막대 앱 → "집 밖에서 접속 (Tailscale Funnel)…" → Funnel 켜기, 또는 서버를 위 2단계처럼 시작한 뒤:'),
+          cmd('tailscale funnel --bg --tcp=443 --proxy-protocol=2 tcp://127.0.0.1:8788'),
+          step('휴대폰 Wi-Fi를 끄고 모바일 데이터로 확인하세요. 끌 때: tailscale funnel --tcp=443 off'));
+      }
+      $('outSteps').replaceChildren(el('ul', {className: 'steps'}, ...steps));
+    }
+    document.querySelectorAll('.out-opt').forEach(b => b.addEventListener('click', () => { outPick = b.dataset.out; renderOutside(lastTLS); }));
+    let lastTLS = null;
     async function loadServer() {
       try {
         const t = await api('/api/v1/admin/server/tls');
+        lastTLS = t;
+        renderOutside(t);
         $('pairing').replaceChildren();
         if (!t.enabled) { $('tlsInfo').textContent = 'TLS 꺼짐: 루프백 전용 평문 HTTP로 실행 중이에요. LAN 기기를 연결하려면 -tls -allow-lan 으로 다시 시작하세요.'; return; }
         $('tlsInfo').textContent = '공개키 지문(SPKI SHA-256): ' + t.spki_sha256.match(/../g).join(':').toUpperCase() + ' · 인증서 만료: ' + t.not_after;

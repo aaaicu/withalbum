@@ -135,6 +135,7 @@ type Server struct {
 	linkLimit        *ratelimit.Limiter // invite link token lookups
 	socialLimit      *socialLimiter
 	tls              *TLSInfo
+	outside          outsideSeen // M106: tailnet vs internet requests on the public route
 	relay            *RelayInfo
 	public           *PublicRoute
 	startup          *StartupCheck
@@ -270,7 +271,7 @@ func (s *Server) Handler() http.Handler {
 	s.memberRoutes(rt)
 	s.albumRoutes(rt)
 	s.adminRoutes(rt)
-	return securityHeaders(rt.finish())
+	return securityHeaders(s.noteOutside(rt.finish()))
 }
 
 // metaReadFailed replies to an unexpected metadata read error.
