@@ -304,14 +304,15 @@ func principalTx(ctx context.Context, q queryer, userID, sessionID string) (auth
 // folderAccessQuery selects one folder in use (not archived or deleted) and
 // the relation of the user given as the first argument. It is completed by
 // a WHERE clause.
-const folderAccessQuery = `SELECT f.folder_id, f.folder_name, f.created_at, f.hide_location, f.subfolders_rev, f.owner_user_id, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END,
+var folderAccessQuery = `SELECT f.folder_id, f.folder_name, f.created_at, f.hide_location, f.subfolders_rev, f.owner_user_id, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END,
 		(SELECT count(*) FROM users u WHERE u.user_id = f.owner_user_id AND ` + activeUser + `) +
 		(SELECT count(*) FROM folder_members mm JOIN users u ON u.user_id = mm.user_id WHERE mm.folder_id = f.folder_id AND ` + activeUser + `),
 		COALESCE((SELECT fc.asset_id FROM folder_covers fc JOIN folder_assets ca ON ca.folder_id = fc.folder_id AND ca.asset_id = fc.asset_id
 			AND ca.removed_at IS NULL WHERE fc.folder_id = f.folder_id), ''),
 		COALESCE((SELECT ca.hidden_at IS NOT NULL FROM folder_covers fc JOIN folder_assets ca ON ca.folder_id = fc.folder_id AND ca.asset_id = fc.asset_id
 			WHERE fc.folder_id = f.folder_id), 0),
-		COALESCE((SELECT fc.image_sha256 FROM folder_covers fc WHERE fc.folder_id = f.folder_id), '')
+		COALESCE((SELECT fc.image_sha256 FROM folder_covers fc WHERE fc.folder_id = f.folder_id), ''),
+		COALESCE(` + nicknameOf("f.folder_id", "COALESCE(m.user_id, f.owner_user_id)") + `, '')
 	FROM folders f LEFT JOIN folder_members m ON m.folder_id = f.folder_id AND m.user_id = ?
 	WHERE f.archived_at IS NULL AND f.deleted_at IS NULL AND `
 
@@ -325,7 +326,7 @@ func scanFolderAccess(row scanner) (meta.FolderAccess, error) {
 	var fa meta.FolderAccess
 	var role sql.NullString
 	if err := row.Scan(&fa.Folder.ID, &fa.Folder.Name, &fa.Folder.CreatedAt, &fa.Folder.HideLocation, &fa.Folder.SubfoldersRev, &fa.Access.OwnerID, &role, &fa.MemberCount,
-		&fa.Folder.CoverAssetID, &fa.Folder.CoverHidden, &fa.Folder.CoverImageSHA); err != nil {
+		&fa.Folder.CoverAssetID, &fa.Folder.CoverHidden, &fa.Folder.CoverImageSHA, &fa.Folder.MyNickname); err != nil {
 		return meta.FolderAccess{}, err
 	}
 	fa.Access.HasMembership = role.Valid
@@ -414,7 +415,15 @@ func (s *Store) GetFolder(ctx context.Context, id string) (meta.Folder, error) {
 
 // assetColumns selects a meta.Asset (scanAsset) from assets a JOIN blobs b.
 const assetColumns = "a.asset_id, a.original_sha256, a.original_filename, b.mime_type, b.bytes, a.preview_ready, a.preview_state, a.created_at, b.captured_at, b.duration_ms, " +
-	uploaderName + ", a.media_kind, a.pairing_state, " + pairedVideo + ", " + blobLocation + ", " + locationHiddenBy + ", " + blobMedia + ", " + blobPlayback
+	uploaderName + ", " + assetColumnsTail
+
+// assetColumnsTail: the columns of assetColumns after the uploader name.
+const assetColumnsTail = "a.media_kind, a.pairing_state, " + pairedVideo + ", " + blobLocation + ", " + locationHiddenBy + ", " + blobMedia + ", " + blobPlayback
+
+// folderAssetColumns is assetColumns with the uploader named as in folder
+// fa.folder_id (uploaderNameIn), for folder_assets fa JOIN assets a JOIN blobs b.
+var folderAssetColumns = "a.asset_id, a.original_sha256, a.original_filename, b.mime_type, b.bytes, a.preview_ready, a.preview_state, a.created_at, b.captured_at, b.duration_ms, " +
+	uploaderNameIn("fa.folder_id") + ", " + assetColumnsTail
 
 // blobPlayback selects the playback copy state of the original b of a
 // video asset a as a JSON object (s, b, w, h), NULL for other assets and
@@ -546,6 +555,12 @@ func setLocation(a *meta.Asset, loc sql.NullString) error {
 // disabled, locked).
 const uploaderName = "(SELECT u.display_name FROM users u WHERE u.user_id = a.uploaded_by_user_id AND " + activeUser + ")"
 
+// uploaderNameIn is uploaderName inside folder F (an SQL expression): the
+// uploader's album nickname there, else its display name (M108).
+func uploaderNameIn(f string) string {
+	return "(SELECT " + albumName(f, "u.user_id", "u.display_name") + " FROM users u WHERE u.user_id = a.uploaded_by_user_id AND " + activeUser + ")"
+}
+
 func scanAsset(row scanner) (meta.Asset, error) { return scanAssetWith(row) }
 
 // scanAssetWith scans assetColumns followed by the columns of extra.
@@ -635,7 +650,7 @@ func visibleIn(view meta.View) string {
 
 // linkedAssetColumns selects a meta.Asset with its Hidden flag
 // (scanLinkedAsset) from folder_assets fa JOIN assets a JOIN blobs b.
-const linkedAssetColumns = assetColumns + ", fa.hidden_at IS NOT NULL, COALESCE(fa.subfolder_id, '')"
+var linkedAssetColumns = folderAssetColumns + ", fa.hidden_at IS NOT NULL, COALESCE(fa.subfolder_id, '')"
 
 // scanLinkedAsset scans linkedAssetColumns.
 func scanLinkedAsset(row scanner) (meta.Asset, error) {
@@ -903,9 +918,10 @@ func (s *Store) ListEvents(ctx context.Context, folderID string, cursor int64, l
 	if err != nil {
 		return meta.EventPage{}, err
 	}
+	// #nosec G202 -- constant SQL over column names (albumName, uploaderNameIn); values are arguments
 	rows, err := s.db.QueryContext(ctx, `SELECT c.seq, c.event_type, c.asset_id, COALESCE(c.uploader_device_label, ''), c.occurred_at, COALESCE(c.comment_id, ''),
 			a.original_sha256, a.original_filename, b.mime_type, b.bytes, a.preview_ready, a.preview_state, a.created_at,
-			b.captured_at, b.duration_ms, `+uploaderName+`, fa.asset_id IS NOT NULL AND fa.removed_at IS NULL, a.media_kind, a.pairing_state, `+pairedVideo+`,
+			b.captured_at, b.duration_ms, `+uploaderNameIn("c.folder_id")+`, fa.asset_id IS NOT NULL AND fa.removed_at IS NULL, a.media_kind, a.pairing_state, `+pairedVideo+`,
 			`+blobLocation+`, `+locationHiddenBy+`, `+blobMedia+`, `+blobPlayback+`, fa.hidden_at IS NOT NULL, COALESCE(fa.subfolder_id, '')
 		FROM folder_changes c
 		LEFT JOIN assets a ON a.asset_id = c.asset_id

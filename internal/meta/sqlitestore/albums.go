@@ -355,8 +355,8 @@ func (s *Store) SetAssetHidden(ctx context.Context, c meta.AlbumChange, hidden b
 
 // trashColumns selects a meta.TrashedAsset (scanTrashed) from folder_assets
 // fa JOIN assets a JOIN blobs b.
-const trashColumns = linkedAssetColumns + `, fa.removed_at,
-	COALESCE((SELECT u.display_name FROM users u WHERE u.user_id = fa.removed_by_user_id AND ` + activeUser + `), '')`
+var trashColumns = linkedAssetColumns + `, fa.removed_at,
+	COALESCE((SELECT ` + albumName("fa.folder_id", "u.user_id", "u.display_name") + ` FROM users u WHERE u.user_id = fa.removed_by_user_id AND ` + activeUser + `), '')`
 
 // inTrash is the condition on folder_assets fa for a link in the trash
 // that can still be restored; its argument is cutoff(now).
@@ -380,6 +380,7 @@ func (s *Store) ListTrash(ctx context.Context, folderID string, t time.Time, bef
 	if limit <= 0 {
 		return meta.TrashPage{}, meta.ErrInvalidLimit
 	}
+	// #nosec G202 -- constant SQL over column names (albumName, uploaderNameIn); values are arguments
 	rows, err := s.db.QueryContext(ctx, "SELECT "+trashColumns+` FROM folder_assets fa
 		JOIN assets a ON a.asset_id = fa.asset_id JOIN blobs b ON b.sha256 = a.original_sha256
 		WHERE fa.folder_id = ? AND `+inTrash+` AND (? = '' OR (fa.removed_at, fa.asset_id) < (?, ?))

@@ -95,6 +95,9 @@ func (s *Store) LeaveFolder(ctx context.Context, c meta.AlbumChange) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM folder_members WHERE folder_id = ? AND user_id = ?", c.FolderID, c.ActorID); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM album_nicknames WHERE folder_id = ? AND user_id = ?", c.FolderID, c.ActorID); err != nil {
+			return err
+		}
 		n, err := dropLikes(ctx, tx, c.FolderID, c.ActorID)
 		if err != nil {
 			return err
