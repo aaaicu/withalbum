@@ -212,6 +212,10 @@ var routePolicies = []RoutePolicy{
 	// Copy (readers) or move (organizers) into another album where the
 	// caller may upload (M96); decided again for both albums in the store.
 	{"POST /api/v1/folders/{folderID}/transfer", AccessAlbum, authz.ListAlbumAssets},
+	{"PUT /api/v1/folders/{folderID}/cover", AccessAlbum, authz.SetAlbumCover},
+	{"DELETE /api/v1/folders/{folderID}/cover", AccessAlbum, authz.SetAlbumCover},
+	{"PUT /api/v1/folders/{folderID}/cover/image", AccessAlbum, authz.SetAlbumCover},
+	{"GET /api/v1/folders/{folderID}/cover/image", AccessAlbum, authz.ListAlbumAssets},
 	// Invitation proposals (M94): every member proposes; the OWNER or a
 	// MANAGER lists and decides them.
 	{"POST /api/v1/folders/{folderID}/invite-proposals", AccessAlbum, authz.ProposeInvite},

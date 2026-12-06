@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (album covers, M102)
+- The owner or a manager chooses the album's cover: a photo of the album (`PUT /folders/{id}/cover {"asset_id"}`), an image of its own (`PUT /folders/{id}/cover/image`, JPEG or PNG ≤ 4 MB, stored in the database so backups carry it), or the default again (`DELETE /folders/{id}/cover`). Readers get `cover` (`asset_id` or `image_sha256`) and `can_set_cover` in the folder JSON and `GET /folders/{id}/cover/image` (ETag). A photo cover in the trash, or hidden from a viewer, falls back to the default. Migration 0030 (`folder_covers`), feature `album_covers`, audit `folder.cover_set`/`folder.cover_clear`.
+
 ## [0.1.0-alpha.15] — 2026-12-06 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.15.md](docs/releases/v0.1.0-alpha.15.md)

@@ -28,6 +28,13 @@ type Folder struct {
 	// SubfoldersRev changes with every change of the album's subfolder
 	// tree (M95); clients fetch the tree again when it differs.
 	SubfoldersRev int64 `json:"-"`
+	// Cover (M102): the photo of the album chosen as its cover, while it is
+	// in the album (not in the trash) — CoverHidden when it is hidden from
+	// viewers — or the SHA-256 of an image of its own. Neither: the default
+	// cover (the most recent photo, chosen by clients).
+	CoverAssetID  string `json:"-"`
+	CoverHidden   bool   `json:"-"`
+	CoverImageSHA string `json:"-"`
 }
 
 // Location is where an original was taken, as read from its metadata by
