@@ -284,6 +284,9 @@ type LoginRequest struct {
 	// Method is how the account proved itself when not by password
 	// ("google", "apple"; M54), recorded in the audit log.
 	Method string
+	// ApprovedBy is the device of the app session that approved this
+	// browser sign-in (MethodAppApproval, M109), for the audit log.
+	ApprovedBy string
 	// Temporary lets a temporary password sent by mail (M77) open a session
 	// that can only set a new password. Set for the dashboard only.
 	Temporary func(ctx context.Context, userID, pw string) (bool, error)
@@ -558,6 +561,9 @@ func loginDetails(req LoginRequest) map[string]any {
 	d := map[string]any{"platform": req.Platform}
 	if req.Method != "" {
 		d["method"] = req.Method
+	}
+	if req.ApprovedBy != "" {
+		d["approved_by_device"] = req.ApprovedBy
 	}
 	return d
 }

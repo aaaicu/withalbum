@@ -68,6 +68,7 @@ type Auth struct {
 	// noSignUpRequests: refuse sign-ups without an invite link (M65).
 	noSignUpRequests bool
 	nonces           *nonceStore
+	webSignIns       *webSignInStore
 	db               *sql.DB // the account database, for denial audit rows
 }
 
@@ -105,7 +106,7 @@ func NewAuth(db *sql.DB, o AuthOptions) (*Auth, error) {
 		o.Mail = mail.Off{}
 	}
 	return &Auth{Recovery: recovery.New(db, o.Session.Now), Mail: o.Mail, TOTP: totp.New(db, o.Session.Now), Sessions: session.New(db, pw, o.Session), Users: users.New(db), Passwords: pw, Limiter: ratelimit.New(o.RateLimit),
-		SignIn: oidc.New(o.SignIn), Identities: identity.New(db), noSignUpRequests: o.NoSignUpRequests, nonces: newNonceStore(), db: db}, nil
+		SignIn: oidc.New(o.SignIn), Identities: identity.New(db), noSignUpRequests: o.NoSignUpRequests, nonces: newNonceStore(), webSignIns: newWebSignInStore(o.Session.Now), db: db}, nil
 }
 
 type identityKey struct{}

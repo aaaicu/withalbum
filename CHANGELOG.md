@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added (dashboard sign-in approved in the app, M109)
+- Accounts made by signing up with Google or Apple have no password, so they could not open the dashboard, and Google sign-in cannot run there (Google does not accept a home address as a sign-in origin). The login screen now has "앱으로 로그인": `POST /api/v1/auth/web-sign-in` gives the browser a secret `request_id` and a six-digit code; the person types the code into the app (`POST /api/v1/me/web-sign-ins/lookup` shows which browser and address wait, then `.../approve` or `.../deny`), and the browser's `POST /api/v1/auth/web-sign-in/poll` turns into an ordinary dashboard session of the approving account. The code names a request, not an account (nothing about accounts is revealed); requests live in memory for five minutes, are used once, at most 3 per address; only app sessions approve (`403 app_session_required`); wrong codes count like failed logins (429); home connections only. The audit log records the session with method `app_approval` and the approving device. Feature `web_sign_in_approval`; no migration.
+
+### Changed (backup screen)
+- When no backup folder is chosen yet, the backup page says why "지금 백업" is off and, on a dashboard opened from another device, where to choose the folder (the server computer's own browser at 127.0.0.1:8787).
+
 ### Changed (signed Mac DMG)
 - The menu bar app DMG for v0.1.0-alpha.18 (`WithAlbumServer_0.1.0-alpha.18.dmg`) is signed with a Developer ID, notarized and stapled, and attached to that release; its SHA-256 is in the release notes. README and `docs/INSTALL_MACOS.md` now point to it. The CLI ZIP binaries stay unsigned.
 
