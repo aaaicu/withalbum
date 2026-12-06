@@ -144,6 +144,17 @@ type AlbumCovers interface {
 	CoverImage(ctx context.Context, folderID string) (image []byte, mimeType, sha string, err error)
 }
 
+// InviteeFinder finds the account an invitation by e-mail is for
+// (2026-12-07): an active account whose login name, or whose linked Google
+// or Apple sign-in e-mail, is the address (case-insensitive, exact).
+// ErrInviteeNotFound when none, ErrInviteeAmbiguous when two accounts match.
+type InviteeFinder interface {
+	InviteeByEmail(ctx context.Context, email string) (userID string, err error)
+}
+
+// ErrInviteeAmbiguous: two accounts answer to the e-mail address.
+var ErrInviteeAmbiguous = errors.New("meta: more than one account has this e-mail address")
+
 // ErrCoverNotFound: the album has no cover image of its own.
 var ErrCoverNotFound = errors.New("meta: no cover image")
 

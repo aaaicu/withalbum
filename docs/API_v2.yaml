@@ -2286,9 +2286,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [invited_user_id, role]
+              required: [role]
               properties:
-                invited_user_id: {type: string}
+                invited_user_id: {type: string, description: 'the invitee (invite code); or invited_email, exactly one of the two'}
+                invited_email: {type: string, description: '"invite_by_email" servers (2026-12-07): the invitee''s login name or the e-mail of a linked Google or Apple sign-in, exact and case-insensitive; unknown is 404 invitee_not_found, two accounts 409 invitee_ambiguous'}
                 role: {type: string, enum: [VIEWER, UPLOADER, CONTRIBUTOR]}
                 replace_pending: {type: boolean, default: false, description: '"invitation_history" servers; older ones ignore it and answer 409 invitation_pending'}
       responses:
@@ -2297,11 +2298,11 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Invitation'}
-        '400': {description: 'invalid_json, invalid_request (no invited_user_id), invalid_role'}
+        '400': {description: 'invalid_json, invalid_request (neither or both of invited_user_id and invited_email), invalid_email, invalid_role'}
         '401': {description: unauthorized}
         '403': {description: 'forbidden (member, not owner) or csrf_failed'}
         '404': {description: 'folder_not_found, invitee_not_found'}
-        '409': {description: 'already_member (the owner or a member), invitation_pending (without replace_pending)'}
+        '409': {description: 'already_member (the owner or a member), invitation_pending (without replace_pending), invitee_ambiguous'}
         '415': {description: json_required}
         '503': {description: 'storage_unavailable, storage_io_error, busy'}
   /api/v1/folders/{folder_id}/invitations/{invitation_id}:
@@ -2623,9 +2624,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [invited_user_id, role]
+              required: [role]
               properties:
-                invited_user_id: {type: string}
+                invited_user_id: {type: string, description: 'the invitee (invite code); or invited_email, exactly one of the two'}
+                invited_email: {type: string, description: '"invite_by_email" servers (2026-12-07): the invitee''s login name or the e-mail of a linked Google or Apple sign-in, exact and case-insensitive; unknown is 404 invitee_not_found, two accounts 409 invitee_ambiguous'}
                 role: {type: string, enum: [CONTRIBUTOR, VIEWER, UPLOADER]}
       responses:
         '201':
@@ -2637,7 +2639,7 @@ paths:
         '401': {description: unauthorized}
         '403': {description: csrf_failed}
         '404': {description: 'folder_not_found, invitee_not_found (unknown, disabled or unable to log in: not told apart)'}
-        '409': {description: 'already_member, invitation_pending, proposal_pending, too_many_proposals'}
+        '409': {description: 'already_member, invitation_pending, proposal_pending, too_many_proposals, invitee_ambiguous'}
         '415': {description: json_required}
     get:
       tags: [Invitations]
