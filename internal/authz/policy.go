@@ -83,6 +83,9 @@ const (
 	OrganizeAlbum Action = "organize_album"
 	// RenameAlbum: change the album's name (OWNER, MANAGER; M94).
 	RenameAlbum Action = "rename_album"
+	// SetAlbumCover: choose, replace or clear the album's cover (OWNER,
+	// MANAGER; M102).
+	SetAlbumCover Action = "set_album_cover"
 	// ProposeInvite: propose someone for the album; nothing is granted
 	// until the OWNER or a MANAGER approves it (every member; M94).
 	ProposeInvite Action = "propose_invite"
@@ -125,7 +128,7 @@ func Allowed(user Principal, action Action, album *AlbumAccess) bool {
 			DeleteAsset, InviteMember, RevokeMember, ChangeMemberRole,
 			ListMembers, ListInvitations, TransferOwner, DeleteAlbum, UpdateAlbumSettings,
 			ReactToAsset, ModerateComments, HideAsset, SeeHiddenAssets,
-			ReportContent, ReviewReports, RenameAlbum, ProposeInvite, ManageInviteLinks, OrganizeAlbum:
+			ReportContent, ReviewReports, RenameAlbum, ProposeInvite, ManageInviteLinks, OrganizeAlbum, SetAlbumCover:
 			return true
 		default:
 			return false
@@ -146,7 +149,7 @@ func Allowed(user Principal, action Action, album *AlbumAccess) bool {
 		return contributor || role == Uploader
 	case DeleteAsset, HideAsset, SeeHiddenAssets, OrganizeAlbum:
 		return contributor
-	case RenameAlbum, InviteMember, ChangeMemberRole, ListInvitations:
+	case RenameAlbum, InviteMember, ChangeMemberRole, ListInvitations, SetAlbumCover:
 		return manager
 	default:
 		return false

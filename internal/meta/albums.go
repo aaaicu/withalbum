@@ -128,6 +128,25 @@ type Reclaimed struct {
 // PurgeDeletedFolder, under the write lock before COMMIT, so an upload of
 // the same bytes either committed before (and holds the original) or
 // finds no pool file before its commit and fails.
+// AlbumCovers sets and reads album covers (M102). Every change is
+// authorized again in its transaction (c.Authorize) and audited.
+type AlbumCovers interface {
+	// SetCoverAsset makes a photo of the album its cover; it must be in
+	// the album (not in the trash): else ErrAssetNotFound.
+	SetCoverAsset(ctx context.Context, c AlbumChange, assetID string) (FolderAccess, error)
+	// SetCoverImage makes an image of its own the cover (the caller checked
+	// its type and size; sha is its SHA-256 hex).
+	SetCoverImage(ctx context.Context, c AlbumChange, image []byte, mimeType, sha string) (FolderAccess, error)
+	// ClearCover goes back to the default cover.
+	ClearCover(ctx context.Context, c AlbumChange) (FolderAccess, error)
+	// CoverImage returns the album's own cover image (ErrCoverNotFound
+	// when it has none).
+	CoverImage(ctx context.Context, folderID string) (image []byte, mimeType, sha string, err error)
+}
+
+// ErrCoverNotFound: the album has no cover image of its own.
+var ErrCoverNotFound = errors.New("meta: no cover image")
+
 type OriginalReclaimer interface {
 	ReclaimOriginals(ctx context.Context, detach DetachFunc) (Reclaimed, error)
 }
