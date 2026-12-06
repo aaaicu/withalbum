@@ -9,6 +9,7 @@
 - 설정 groups 내 계정 (user ID, two-step sign-in, password, devices as a list), 연결 (outside route with a safety meter per option, the connection QR with "주소 복사", the fingerprint folded under "고급") and 복구 (password-recovery mail with two steps), plus sign-out.
 - 사용자: cards on phones, a table on wide screens (name, user ID, role, devices, last seen, state, album creation), and a permission-policy card.
 - Wording without developer terms (SHA-256, SPKI, 507, mailer) on the main surfaces; they remain in the folded advanced parts.
+- Sign-in screen (boards Admin-Login / Admin-PC-Login): a brand panel beside the form on wide screens, the logo above it on phones; "보기/숨기기" inside the password field; "휴대폰 앱으로 로그인" under an "또는" divider for accounts without a password; a green "로그아웃했어요" after signing out and red for errors; the experimental notice folds into "실험용 버전이에요 · 자세히".
 
 ## [0.1.0-alpha.19] — 2026-12-07 (prerelease)
 

@@ -256,9 +256,32 @@
     .cmd { display: flex; flex-direction: column; gap: var(--x1); }
 
     /* sign in */
-    .login-wrap { display: grid; place-items: start center; padding: var(--x10) var(--x4); }
-    .login { width: 100%; max-width: 440px; gap: var(--x4); }
-    .login .brand { font-size: 22px; line-height: 30px; gap: var(--x3); }
+    .login-wrap { display: flex; flex-wrap: wrap; min-height: 100vh; background: var(--bg-basement); }
+    .login-brand { flex: 1 1 480px; padding: 64px; display: flex; flex-direction: column; justify-content: center; gap: var(--x5); }
+    .login-logo .logo { width: 96px; height: 96px; }
+    .login-title { margin: 0; font-size: 40px; line-height: 52px; font-weight: 700; }
+    .login-lead { font-size: 18px; line-height: 28px; color: var(--fg-neutral-muted); }
+    .login { flex: 1 1 480px; padding: 48px var(--x6); display: flex; flex-direction: column; justify-content: center; gap: var(--x5); background: var(--bg-layer); }
+    .login > * { width: 100%; max-width: 380px; margin: 0 auto; }
+    .login-h2 { font-size: 24px; line-height: 32px; }
+    .login .pane { gap: var(--x3_5); }
+    .login .fl { flex: none; font-size: 14px; line-height: 20px; color: var(--fg-neutral-muted); }
+    .login input:not([type="checkbox"]) { min-height: 52px; border-radius: var(--r3); padding: 0 var(--x4); }
+    .pw-field { position: relative; display: flex; }
+    .pw-field input { flex: 1; width: 100%; padding-right: 64px !important; }
+    .pw-toggle { position: absolute; right: 4px; top: 4px; height: 44px; min-width: 52px; border: 0; border-radius: var(--r2); background: transparent; font: inherit; font-size: 13px; font-weight: 700; color: var(--fg-neutral-muted); cursor: pointer; }
+    .btn-round { border-radius: 26px; width: 100%; font-size: 16px; }
+    .link-btn { align-self: center; min-height: var(--touch); border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--fg-neutral-muted); text-decoration: underline; cursor: pointer; }
+    .or { display: flex; align-items: center; gap: var(--x3); font-size: 13px; color: var(--fg-neutral-muted); }
+    .or span { flex: 1; height: 1px; background: var(--stroke-neutral-weak); }
+    .login-msg:empty { display: none; }
+    .login-msg { display: flex; align-items: center; gap: var(--x2); padding: var(--x3) var(--x3_5); border-radius: var(--r3); background: var(--bg-positive-weak); color: var(--fg-positive); font-size: 14px; line-height: 20px; font-weight: 700; }
+    .login-msg.error { background: var(--bg-critical-weak); color: var(--fg-critical-contrast); }
+    .beta { border-radius: var(--r3); background: var(--bg-warning-weak); color: var(--fg-warning-contrast); font-size: 13px; line-height: 20px; }
+    .beta summary { min-height: var(--touch); display: flex; align-items: center; gap: var(--x2); padding: 0 var(--x3_5); font-weight: 700; cursor: pointer; list-style: none; }
+    .beta summary::-webkit-details-marker { display: none; }
+    .beta summary span:first-of-type { flex: 1; }
+    .beta ul { list-style: disc; padding: 0 var(--x3_5) var(--x3) 32px; }
 
 
     /* toast (dark neutral, W-States: says what happened and what is next) */
@@ -487,6 +510,14 @@
     .env-block { margin: 0; padding: var(--x3) var(--x4); background: var(--bg-neutral-weak); border-radius: var(--r2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 20px; white-space: pre; overflow-x: auto; }
 
     @media (max-width: 760px) {
+      .login-wrap { flex-direction: column; flex-wrap: nowrap; background: var(--bg-layer); padding: var(--x8, 32px) var(--x6) var(--x6); gap: var(--x5); }
+      .login-brand { flex: none; padding: var(--x1) 0 0; align-items: center; gap: var(--x2_5); text-align: center; }
+      .login-logo .logo { width: 64px; height: 64px; }
+      .login-title { font-size: 24px; line-height: 32px; }
+      .login-lead { margin-top: -6px; font-size: 14px; line-height: 20px; }
+      .login { flex: 1 0 auto; padding: 0; justify-content: flex-start; }
+      .login > * { max-width: none; }
+      .login .beta { margin-top: auto; }
       .layout { flex-direction: column; }
       .sidenav { position: fixed; left: 0; right: 0; bottom: 0; top: auto; height: auto; overflow: visible; flex-direction: row; gap: 0; padding: var(--x1_5) var(--x2) calc(var(--x1_5) + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -1px 0 var(--stroke-neutral-muted); }
       .nav-brand, .nav-foot { display: none !important; }
@@ -533,18 +564,27 @@
   </div>
 
 
+  <!-- sign in (2026-12-07 boards Admin-Login / Admin-PC-Login): a brand
+       panel beside the form on wide screens, the logo above it on phones -->
   <div id="loginBox" class="login-wrap" hidden>
-    <section class="card login" aria-labelledby="loginTitle">
-      <div class="brand"><svg class="logo mark big" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><rect class="logo-bg" width="100" height="100" rx="22.4"/><path class="logo-a" d="M20 31V53A15 15 0 0 0 50 53V31"/><path class="logo-b" d="M50 31V53A15 15 0 0 0 80 53V31"/><rect class="logo-edge" x=".3" y=".3" width="99.4" height="99.4" rx="22.2"/></svg><h1 id="loginTitle" class="t-title">WithAlbum 관리</h1></div>
-      <p class="note">내 컴퓨터에서 직접 운영하는 사진 서버입니다. 이메일(아이디)과 비밀번호로, 또는 휴대폰 앱에서 승인해 로그인해요.</p>
+    <div class="login-brand">
+      <span class="login-logo"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><rect class="logo-bg" width="100" height="100" rx="22.4"/><path class="logo-a" d="M20 31V53A15 15 0 0 0 50 53V31"/><path class="logo-b" d="M50 31V53A15 15 0 0 0 80 53V31"/><rect class="logo-edge" x=".3" y=".3" width="99.4" height="99.4" rx="22.2"/></svg></span>
+      <h1 id="loginTitle" class="login-title">WithAlbum Admin</h1>
+      <p class="login-lead">내 컴퓨터에서 직접 운영하는 사진 서버예요.<span class="wide-only"><br>계정 · 저장장치 · 백업을 여기서 관리해요.</span></p>
+    </div>
+    <section class="login" aria-labelledby="loginTitle">
+      <div class="login-msg" id="loginFeedback" role="status" aria-live="polite"></div>
       <div id="loginState"></div>
+      <h2 class="t-title wide-only login-h2">로그인</h2>
       <form id="login" class="pane">
-        <label class="fl"><span>이메일 (또는 아이디)</span><input id="loginName" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-        <label class="fl"><span>비밀번호</span><input id="password" type="password" autocomplete="current-password" required></label>
+        <label class="fl"><span>이메일 또는 아이디</span><input id="loginName" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+        <div class="fl"><label for="password">비밀번호</label><span class="pw-field"><input id="password" type="password" autocomplete="current-password" required><button type="button" class="pw-toggle" id="pwToggle" aria-controls="password" aria-pressed="false">보기</button></span></div>
         <label class="fl" id="otpRow" hidden><span>OTP 앱의 6자리 번호 (또는 복구 코드)</span><input id="loginOtp" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="11"></label>
-        <button class="btn btn-solid btn-lg">로그인</button>
-        <button type="button" class="btn btn-weak" id="forgotOpen">비밀번호를 잊었어요</button>
-        <button type="button" class="btn btn-weak" id="appLoginOpen">비밀번호가 없어요 (Google·Apple 가입) · 앱으로 로그인</button>
+        <button class="btn btn-solid btn-lg btn-round">로그인</button>
+        <button type="button" class="link-btn" id="forgotOpen">비밀번호를 잊었어요</button>
+        <div class="or" aria-hidden="true"><span></span>또는<span></span></div>
+        <button type="button" class="btn btn-weak btn-lg btn-round" id="appLoginOpen"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>휴대폰 앱으로 로그인</button>
+        <p class="caption center">Google · Apple로 가입해 비밀번호가 없다면 여기로</p>
       </form>
       <div id="appLogin" class="pane" hidden>
         <h2 class="t-h2">앱으로 로그인</h2>
@@ -571,8 +611,15 @@
         <button class="btn btn-solid btn-lg" id="mustSubmit">새 비밀번호로 시작</button>
         <button type="button" class="btn btn-weak" id="mustCancel">로그아웃</button>
       </form>
-      <div class="feedback" id="loginFeedback" role="status" aria-live="polite"></div>
-      <div class="notice warn"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>개발 중 · 실험용</strong><span class="caption">로그인·앨범 권한·백업이 동작합니다. 같은 집 LAN 공개는 TLS(자체 서명 인증서 + 지문 확인)일 때만 가능하며, 인터넷에 공개하거나 중요한 사진의 유일한 보관 장소로 사용하지 마세요. 이 관리 화면은 서버 컴퓨터에서(localhost) 여는 것을 권장합니다.</span></div></div>
+      <details class="beta">
+        <summary><svg class="ico i18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.5h.01"/></svg><span>실험용 버전이에요</span><span>자세히</span></summary>
+        <ul>
+          <li>중요한 사진을 여기에만 보관하지 마세요.</li>
+          <li>인터넷에 공개하지 마세요.</li>
+          <li>집 안 연결은 보안 연결(TLS)과 지문 확인이 필요해요.</li>
+          <li>관리 화면은 서버 컴퓨터에서 여는 것을 권장해요.</li>
+        </ul>
+      </details>
     </section>
   </div>
 
@@ -2638,19 +2685,26 @@
       $('meLink').hidden = true; $('statusChip').hidden = true; statusTodo = null;
       $('loginState').replaceChildren();
       loginPane('login');
-      $('loginFeedback').textContent = message || '';
+      // A sign-out is good news (green); anything else is a problem (red).
+      loginSay(message || '', !!message && !/로그아웃/.test(message));
       me = null; users = []; activity = {}; activitySeq++;
     }
     function loginPane(id) {
       ['login', 'forgotForm', 'mustForm', 'appLogin'].forEach(x => { $(x).hidden = x !== id; });
       if (id !== 'appLogin') appLoginStop();
       $('loginFeedback').textContent = '';
-      $('loginFeedback').className = 'feedback';
+      $('loginFeedback').className = 'login-msg';
     }
     function loginSay(text, isError) {
       $('loginFeedback').textContent = text;
-      $('loginFeedback').className = isError ? 'feedback error' : 'feedback';
+      $('loginFeedback').className = isError ? 'login-msg error' : 'login-msg';
     }
+    $('pwToggle').addEventListener('click', () => {
+      const show = $('password').type === 'password';
+      $('password').type = show ? 'text' : 'password';
+      $('pwToggle').textContent = show ? '숨기기' : '보기';
+      $('pwToggle').setAttribute('aria-pressed', String(show));
+    });
     const waitText = s => s > 90 ? Math.ceil(s / 60) + '분' : (s || 60) + '초';
     $('forgotOpen').addEventListener('click', () => { loginPane('forgotForm'); $('forgotEmail').value = $('loginName').value.includes('@') ? $('loginName').value.trim() : ''; $('forgotEmail').focus(); });
     $('forgotBack').addEventListener('click', () => { loginPane('login'); $('loginName').focus(); });
@@ -3262,7 +3316,7 @@
     });
     $('logout').addEventListener('click', async () => {
       try { await api('/api/v1/auth/logout', {method: 'POST'}); } catch (err) {}
-      showLogin('로그아웃했습니다.');
+      showLogin('로그아웃했어요');
     });
     reload();
   </script>
