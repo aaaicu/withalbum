@@ -120,6 +120,7 @@
     .nav-foot strong { color: var(--fg-neutral); }
     .content { flex: 1 1 auto; min-width: 0; padding: var(--x6) var(--x6) var(--x10); display: flex; flex-direction: column; gap: var(--x3); }
     .pane { display: flex; flex-direction: column; gap: var(--x3); }
+    .app-code { font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: .12em; text-align: center; padding: var(--x3) 0; color: var(--fg-neutral); }
     .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--x4); padding: var(--x2) var(--x1) var(--x3); }
     .page-head > div:first-child { display: flex; flex-direction: column; gap: var(--x1_5); }
     .page-head h1:focus { outline: none; }
@@ -441,7 +442,7 @@
   <div id="loginBox" class="login-wrap" hidden>
     <section class="card login" aria-labelledby="loginTitle">
       <div class="brand"><svg class="logo mark big" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><rect class="logo-bg" width="100" height="100" rx="22.4"/><path class="logo-a" d="M20 31V53A15 15 0 0 0 50 53V31"/><path class="logo-b" d="M50 31V53A15 15 0 0 0 80 53V31"/><rect class="logo-edge" x=".3" y=".3" width="99.4" height="99.4" rx="22.2"/></svg><h1 id="loginTitle" class="t-title">WithAlbum 관리</h1></div>
-      <p class="note">내 컴퓨터에서 직접 운영하는 사진 서버입니다. 관리자는 이메일로 로그인해요.</p>
+      <p class="note">내 컴퓨터에서 직접 운영하는 사진 서버입니다. 이메일(아이디)과 비밀번호로, 또는 휴대폰 앱에서 승인해 로그인해요.</p>
       <div id="loginState"></div>
       <form id="login" class="pane">
         <label class="fl"><span>이메일 (또는 아이디)</span><input id="loginName" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
@@ -449,7 +450,16 @@
         <label class="fl" id="otpRow" hidden><span>OTP 앱의 6자리 번호 (또는 복구 코드)</span><input id="loginOtp" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="11"></label>
         <button class="btn btn-solid btn-lg">로그인</button>
         <button type="button" class="btn btn-weak" id="forgotOpen">비밀번호를 잊었어요</button>
+        <button type="button" class="btn btn-weak" id="appLoginOpen">비밀번호가 없어요 (Google·Apple 가입) · 앱으로 로그인</button>
       </form>
+      <div id="appLogin" class="pane" hidden>
+        <h2 class="t-h2">앱으로 로그인</h2>
+        <p class="note">휴대폰의 위드앨범 앱에서 <strong>설정 › 웹 관리 화면 로그인</strong>을 열고 아래 숫자를 넣어 주세요. 앱에서 승인하면 이 화면이 저절로 로그인돼요.</p>
+        <p class="app-code" id="appCode" aria-live="polite">· · ·</p>
+        <p class="caption" id="appCodeLeft"></p>
+        <button type="button" class="btn btn-solid btn-lg" id="appLoginNew" hidden>새 숫자 받기</button>
+        <button type="button" class="btn btn-weak" id="appLoginBack">비밀번호로 로그인</button>
+      </div>
       <form id="forgotForm" class="pane" novalidate hidden>
         <h2 class="t-h2">비밀번호 초기화</h2>
         <p class="note">확인을 마친 관리자 이메일로 임시 비밀번호를 보내요. 30분 안에 그 비밀번호로 로그인하면 새 비밀번호를 정하게 돼요. 로그인하기 전까지는 원래 비밀번호도 그대로예요.</p>
@@ -2368,7 +2378,8 @@
       me = null; users = []; activity = {}; activitySeq++;
     }
     function loginPane(id) {
-      ['login', 'forgotForm', 'mustForm'].forEach(x => { $(x).hidden = x !== id; });
+      ['login', 'forgotForm', 'mustForm', 'appLogin'].forEach(x => { $(x).hidden = x !== id; });
+      if (id !== 'appLogin') appLoginStop();
       $('loginFeedback').textContent = '';
       $('loginFeedback').className = 'feedback';
     }
@@ -2379,6 +2390,53 @@
     const waitText = s => s > 90 ? Math.ceil(s / 60) + '분' : (s || 60) + '초';
     $('forgotOpen').addEventListener('click', () => { loginPane('forgotForm'); $('forgotEmail').value = $('loginName').value.includes('@') ? $('loginName').value.trim() : ''; $('forgotEmail').focus(); });
     $('forgotBack').addEventListener('click', () => { loginPane('login'); $('loginName').focus(); });
+    // Sign-in approved in the app (M109): for accounts without a password
+    // (Google or Apple sign-up). The request_id stays in this closure only.
+    var appLoginRun = 0, appLoginTimer = null;
+    function appLoginStop() { appLoginRun++; if (appLoginTimer) clearTimeout(appLoginTimer); appLoginTimer = null; }
+    function appLoginEnded(text, isError) {
+      appLoginStop();
+      $('appCode').textContent = '· · ·'; $('appCodeLeft').textContent = '';
+      $('appLoginNew').hidden = false;
+      loginSay(text, isError);
+    }
+    async function appLoginStart() {
+      appLoginStop();
+      const run = appLoginRun;
+      $('appLoginNew').hidden = true; $('appCode').textContent = '· · ·'; $('appCodeLeft').textContent = ''; loginSay('');
+      let q;
+      try {
+        const r = await send('/api/v1/auth/web-sign-in', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({device_name: 'Web dashboard', platform: 'web'})});
+        if (r.status === 404 || r.status === 401) { appLoginEnded('이 서버는 아직 앱으로 로그인을 지원하지 않아요. 서버를 새 버전으로 올려 주세요.', true); return; }
+        if (!r.ok) { appLoginEnded('숫자를 받지 못했어요. 잠시 후 다시 시도해 주세요.', true); return; }
+        q = await r.json();
+      } catch (err) { if (err instanceof Offline) showOffline(); else appLoginEnded(err.message, true); return; }
+      if (run !== appLoginRun) return;
+      $('appCode').textContent = q.code.slice(0, 3) + ' ' + q.code.slice(3);
+      const end = Date.parse(q.expires_at), every = Math.max(1, q.poll_seconds || 2) * 1000;
+      const tick = async () => {
+        if (run !== appLoginRun) return;
+        const left = Math.round((end - Date.now()) / 1000);
+        if (left <= 0) { appLoginEnded('시간이 지났어요. 새 숫자를 받아 다시 해 주세요.'); return; }
+        $('appCodeLeft').textContent = Math.floor(left / 60) + '분 ' + String(left % 60).padStart(2, '0') + '초 안에 앱에서 승인해 주세요.';
+        let a;
+        try {
+          const r = await send('/api/v1/auth/web-sign-in/poll', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({request_id: q.request_id})});
+          a = r.ok ? await r.json() : {status: 'pending'};
+        } catch (err) { a = {status: 'pending'}; }
+        if (run !== appLoginRun) return;
+        if (a.status === 'approved') { appLoginStop(); await reload(); return; }
+        if (a.status === 'denied') { appLoginEnded('앱에서 거절했어요.', true); return; }
+        if (a.status === 'expired') { appLoginEnded('시간이 지났어요. 새 숫자를 받아 다시 해 주세요.'); return; }
+        appLoginTimer = setTimeout(tick, every);
+      };
+      appLoginTimer = setTimeout(tick, 0);
+    }
+    $('appLoginOpen').addEventListener('click', () => { loginPane('appLogin'); appLoginStart(); });
+    $('appLoginNew').addEventListener('click', appLoginStart);
+    $('appLoginBack').addEventListener('click', () => { loginPane('login'); $('loginName').focus(); });
     $('forgotForm').addEventListener('submit', async e => {
       e.preventDefault();
       const email = $('forgotEmail').value.trim();
@@ -2626,7 +2684,11 @@
         const prog = b.running.progress === 'restarting' ? '검증 통과 · 서버를 다시 시작하는 중' : b.running.progress;
         $('bkState').textContent = (kinds[b.running.kind] || '작업 중') + (prog ? ' · ' + prog : '') + ' (' + bkWhen(b.running.started_at) + ' 시작)';
       } else if (!b.configured) {
-        $('bkState').textContent = '아직 백업 폴더를 정하지 않았어요.';
+        // The button stays off until there is a folder to back up to; say why
+        // and where to choose one (folders are chosen on the server only).
+        $('bkState').textContent = b.local
+          ? '아직 백업 폴더를 정하지 않았어요. 아래에서 백업할 디스크를 고르면 지금 백업을 누를 수 있어요.'
+          : '아직 백업 폴더를 정하지 않아서 지금 백업을 누를 수 없어요. 서버 컴퓨터(Mac)의 브라우저 주소창에 127.0.0.1:8787 을 넣어 관리 화면을 열고 백업·복구에서 백업할 디스크를 먼저 골라 주세요.';
       } else if (b.last) {
         $('bkState').textContent = b.last.ok ? '마지막 백업 ' + bkWhen(b.last.finished_at) + ' · 정상' : '마지막 백업 실패 · ' + bkErr(b.last.error);
       } else {

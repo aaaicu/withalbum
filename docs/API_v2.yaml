@@ -881,6 +881,159 @@ paths:
                   revoked: {type: integer, minimum: 0}
         '401': {description: unauthorized}
         '403': {description: csrf_failed}
+  /api/v1/auth/web-sign-in:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Ask to sign the dashboard in by approving it in the app (M109)
+      description: >-
+        For accounts without a password (signed up with Google or Apple):
+        Google sign-in cannot run in the dashboard, whose address is a home
+        address. The browser gets a secret request_id and a six-digit code to
+        show; the person types the code into the app they are signed in to
+        (POST /me/web-sign-ins/approve), and the browser polls. The code
+        names the request, not an account. Requests live in memory for five
+        minutes and are used once; at most 3 per client address (the oldest
+        is dropped). Home connections only (403 not_available_via_relay
+        through the relay or Funnel). Server feature web_sign_in_approval.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_name, platform]
+              properties:
+                device_name: {type: string}
+                platform: {type: string, enum: [web]}
+      responses:
+        '201':
+          description: Request made
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request_id, code, expires_at, poll_seconds]
+                properties:
+                  request_id: {type: string, description: Secret of this browser; never shown}
+                  code: {type: string, pattern: '^[0-9]{6}$'}
+                  expires_at: {type: string, format: date-time}
+                  poll_seconds: {type: integer}
+        '400': {description: invalid_device (platform must be web)}
+        '403': {description: not_available_via_relay}
+  /api/v1/auth/web-sign-in/poll:
+    post:
+      tags: [Auth]
+      security: []
+      summary: The browser asks whether its sign-in was approved (M109)
+      description: >-
+        status pending, denied, expired (also for an unknown request_id), or
+        approved: then the reply is that of a dashboard login (cookies, csrf_token,
+        user) for the account that approved, made once — the request is gone
+        afterwards. A disabled account answers denied.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id]
+              properties:
+                request_id: {type: string}
+      responses:
+        '200':
+          description: The request's state; approved carries the new session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [pending, approved, denied, expired]}
+                  expires_at: {type: string, format: date-time}
+                  token_type: {type: string, enum: [cookie]}
+                  csrf_token: {type: string}
+                  user: {$ref: '#/components/schemas/User'}
+        '403': {description: not_available_via_relay}
+  /api/v1/me/web-sign-ins/lookup:
+    post:
+      tags: [Me]
+      summary: Show which browser waits behind a code before approving (M109)
+      description: >-
+        App sessions only (a browser session is 403 app_session_required).
+        Spaces and hyphens in the code are ignored. A wrong or expired code
+        is 404 code_not_found and counts against the account like a failed
+        login (429 rate_limited).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string}
+      responses:
+        '200':
+          description: The waiting request
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, browser, ip, created_at, expires_at]
+                properties:
+                  code: {type: string}
+                  browser: {type: string, description: 'e.g. "Chrome · Windows"; may be empty'}
+                  ip: {type: string}
+                  created_at: {type: string, format: date-time}
+                  expires_at: {type: string, format: date-time}
+        '401': {description: unauthorized}
+        '403': {description: app_session_required}
+        '404': {description: code_not_found}
+        '429': {description: rate_limited}
+  /api/v1/me/web-sign-ins/approve:
+    post:
+      tags: [Me]
+      summary: Sign the browser behind a code in to the own account (M109)
+      description: >-
+        Same rules as lookup. The code is used up; the browser's next poll
+        gets a dashboard session of this account, recorded in the audit log
+        (method app_approval, the approving device).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string}
+      responses:
+        '204': {description: Approved}
+        '401': {description: unauthorized}
+        '403': {description: app_session_required}
+        '404': {description: code_not_found}
+        '429': {description: rate_limited}
+  /api/v1/me/web-sign-ins/deny:
+    post:
+      tags: [Me]
+      summary: Refuse the browser behind a code (M109)
+      description: Same rules as lookup. The browser's next poll answers denied.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string}
+      responses:
+        '204': {description: Denied}
+        '401': {description: unauthorized}
+        '403': {description: app_session_required}
+        '404': {description: code_not_found}
+        '429': {description: rate_limited}
   /api/v1/me/sign-ins:
     get:
       tags: [Me]

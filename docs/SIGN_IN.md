@@ -76,6 +76,29 @@ an unknown key) and every 6 hours, and does not trust a file older than 72
 hours (`503 provider_unavailable`). In `compose.yaml` this is the `keys`
 container, which shares only the read-only key volume with the server.
 
+## The dashboard for accounts without a password (M109)
+
+An account made by signing up with Google or Apple has no password, and the
+provider's sign-in cannot run in the dashboard: Google accepts only
+registered web origins, and a home address such as `https://192.168.0.20:8787`
+cannot be one. So the dashboard signs in through the app instead:
+
+1. The login screen's "앱으로 로그인" asks `POST /api/v1/auth/web-sign-in`
+   and shows the six-digit code it gets (with a secret `request_id` it keeps).
+2. In the app, Settings › 웹 관리 화면 로그인 takes the code, shows which
+   browser and address wait (`POST /me/web-sign-ins/lookup`), and approves
+   or refuses (`/approve`, `/deny`). Only an app session can do this.
+3. The browser polls `POST /api/v1/auth/web-sign-in/poll` every two seconds;
+   once approved it gets an ordinary dashboard session of the approving
+   account.
+
+The code names a waiting request, not an account, so nothing about accounts
+is revealed, and typing a code can only sign a browser in to one's own
+account. Requests are kept in memory for five minutes, used once, at most
+three per client address; wrong codes count against the account like failed
+logins. The risk left is someone reading their code to you and asking you to
+type it — the app says not to.
+
 ## Security notes
 
 - **Linking needs the current password.** A stolen session or an unlocked
