@@ -553,11 +553,14 @@
     function finished(login) {
       csrf = '';
       $('doneLead').textContent = login ? '방금 만든 관리자 계정(' + login + ')으로 로그인하세요. 설치 화면은 이제 열리지 않아요.' : '이 저장소에는 관리자 계정이 이미 있어요. 그 계정으로 로그인하세요. 설치 화면은 이제 열리지 않아요.';
+      // M105: the whole path; steps 3-6 continue on the dashboard (서버 관리 › 상태 › 처음 설정).
       $('doneChecks').replaceChildren(
-        checkLine('info', '메일 연결: 대시보드에 처음 로그인하면 "메일 연결" 화면이 열려요. Gmail 주소와 앱 비밀번호를 넣고 관리자 이메일을 확인해야 비밀번호를 잊었을 때 메일로 되찾을 수 있어요.'),
-        checkLine('info', '자동 시작: 로그인할 때 서버를 켜려면 INSTALL_MACOS.md의 LaunchAgent 안내를 따르세요.'),
-        checkLine('info', '가족 기기 연결: 같은 집 LAN에서는 -tls -allow-lan 으로 다시 시작하고 지문을 확인하세요.'),
-        checkLine('bad', '백업: 원본이 디스크 1개에만 있어요. withalbum-server backup -to 로 다른 디스크에 백업하세요.'));
+        checkLine('ok', '1 저장 위치 · 고른 디스크에 사진 보관소를 만들었어요.'),
+        checkLine('ok', '2 관리자 · 계정을 만들었어요. 비밀번호를 잊으면 메일로 되찾을 수 있게 대시보드의 "메일 연결"을 해 두세요.'),
+        checkLine('info', '3 집 안 연결 · 휴대폰 앱에서 연결 QR을 비춰 사진이 오가는지 확인해요.'),
+        checkLine('info', '4 외장 백업 · 사진과 다른 디스크를 골라 매일 자동 백업을 켜요.'),
+        checkLine('info', '5 집 밖 연결 · 끔 / 사설 VPN / 공개 Funnel 중 직접 골라요(기본은 집 Wi-Fi에서만).'),
+        checkLine('info', '6 마무리 · 대시보드 › 서버 관리 › 상태의 "처음 설정"에서 3~5단계를 이어서 하고, 다 되면 그 목록이 사라져요.'));
       show(6);
     }
     $('openDashboard').addEventListener('click', () => { location.href = '/'; });

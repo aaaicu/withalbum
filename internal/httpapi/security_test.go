@@ -85,6 +85,9 @@ func TestAdminServerTLSEnabled(t *testing.T) {
 		t.Fatalf("tls info %v", m)
 	}
 	p := m["pairing"].([]any)[0].(map[string]any)
+	if q, _ := p["qr_png"].(string); len(q) < 100 {
+		t.Errorf("no pairing QR: %q", q)
+	}
 	if p["url"] != "https://192.0.2.10:8787" || p["payload"] != "withalbum://pair?x" {
 		t.Fatalf("pairing %v", p)
 	}

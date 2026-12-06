@@ -527,6 +527,10 @@
           </div>
         </div>
         <section class="status-hero" id="statusHero" role="status"><span class="hero-dot" id="heroDot"></span><div><div class="t-h2" id="heroTitle">확인 중</div><div class="caption" id="heroDetail"></div></div></section>
+        <section class="card" id="setupCard" aria-labelledby="setupTitle" hidden>
+          <div class="card-head"><h2 class="t-h2" id="setupTitle">처음 설정</h2><span class="caption" id="setupCount"></span></div>
+          <ol class="rows" id="setupSteps"></ol>
+        </section>
         <section class="card" id="todoCard" hidden>
           <div class="card-head"><h2 class="t-h2" id="todoTitle">할 일</h2></div>
           <ul class="rows" id="todoList"></ul>
@@ -1210,6 +1214,7 @@
       try {
         const t = await api('/api/v1/admin/server/tls');
         st.tls = t;
+        try { st.devices = (await api('/api/v1/me/devices')).devices; } catch (e) { st.devices = null; }
         const [out, outText] = outsideNow(t);
         $('ovAccess').textContent = (t.enabled ? 'TLS 켜짐 · LAN 기기는 지문 확인 후 연결' : 'TLS 꺼짐 · 이 컴퓨터(localhost)에서만 접속 · LAN 접속 꺼짐') + ' · ' + outText;
         st.out = out;
@@ -1225,6 +1230,7 @@
           + ' · ' + (b.schedule === 'off' ? '자동 백업 꺼짐' : bkPlan(b)) + ' · 백업·복구 탭에서 정해요';
       } catch (err) { if (err instanceof ApiError) $('ovBackupText').textContent = err.message; }
       renderStatus(st);
+      renderSetup(st);
     }
     // "N일 전" for a past time.
     function ago(t) {
@@ -1232,6 +1238,41 @@
       if (isNaN(d)) return '-';
       const m = Math.max(0, Math.round((Date.now() - d) / 60000));
       return m < 60 ? (m < 1 ? '방금' : m + '분 전') : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전';
+    }
+    // renderSetup (M105): the six steps of the release review's setup
+    // tutorial, from what the server reports; it disappears when all are
+    // done. Docker shows the same list (commands under "고급 정보").
+    const SETUP_HOME_KEY = 'wa.setup.home-only';
+    function setupHomeOnly() { try { return localStorage.getItem(SETUP_HOME_KEY) === '1'; } catch (e) { return false; } }
+    function renderSetup(st) {
+      const h = health || {}, t = st.tls || {}, b = st.backup, s = st.storage;
+      const phones = (st.devices || []).filter(d => d.platform === 'ios' || d.platform === 'android');
+      const steps = [
+        {done: h.storage === 'ok', title: '저장 위치', body: s && typeof s.free_bytes === 'number' ? '사진 보관 디스크 연결됨 · ' + fmtBytes(s.free_bytes) + ' 남음' : '사진 보관 디스크 연결됨', tab: 'storage', label: '저장장치'},
+        {done: !!me, title: '관리자', body: me && me.email_verified ? '관리자 계정과 비밀번호 찾기 메일이 준비됐어요' : '계정은 있어요 · 비밀번호를 잊었을 때를 위해 메일 연결을 권해요', tab: me && me.email_verified ? null : 'mail', label: '메일 연결'},
+        {done: !!t.enabled && phones.length > 0, title: '집 안 연결', body: !t.enabled ? '휴대폰이 접속하려면 집 안 연결(LAN)을 켜야 해요 — 메뉴 막대 앱 "LAN에서 접속 허용"'
+          : phones.length ? '휴대폰 ' + phones.length + '대 연결됨' : '휴대폰 위드앨범 앱에서 접속 화면의 연결 QR을 비춰 주세요', tab: 'server', label: '연결 QR',
+          adv: 'withalbum-server -tls -allow-lan (WITHALBUM_LISTEN=<집 주소>:8787) · Docker: WITHALBUM_LAN_URL, 포트 8787'},
+        {done: !!(b && b.last && b.last.ok && b.same_disk === false && b.schedule !== 'off'), title: '외장 백업', body: !b || !b.configured ? '사진과 다른 디스크를 골라 자동 백업을 켜요'
+          : b.same_disk ? '백업이 사진과 같은 디스크에 있어요 — 다른 디스크를 고르세요' : !(b.last && b.last.ok) ? '첫 백업을 해 두세요' : b.schedule === 'off' ? '자동 백업을 켜 두세요'
+          : '자동 백업 중' + (b.last_check && b.last_check.ok ? ' · 복원 검사 통과' : ''), tab: 'backup', label: '백업 디스크'},
+        {done: st.out === 'vpn' || st.out === 'funnel' || st.out === 'ready' || setupHomeOnly(), title: '집 밖 연결',
+          body: st.out === 'funnel' ? '공개 Funnel 사용 중' : st.out === 'vpn' ? '사설 VPN 사용 중' : st.out === 'ready' ? '집 밖 입구 준비됨' : setupHomeOnly() ? '집 Wi-Fi에서만 쓰기로 했어요' : '끔 · 사설 VPN · 공개 Funnel 중에서 골라요',
+          tab: 'server', label: '고르기', home: !setupHomeOnly() && st.out === 'off'},
+      ];
+      const allFive = steps.every(x => x.done);
+      steps.push({done: allFive, title: '마무리', body: allFive ? '서버·저장소·백업·접속이 모두 준비됐어요' : '위 단계를 마치면 이 목록이 사라져요'});
+      const n = steps.filter(x => x.done).length;
+      $('setupCard').hidden = allFive;
+      $('setupCount').textContent = n + ' / ' + steps.length;
+      $('setupSteps').replaceChildren(...steps.map((x, i) => {
+        const acts = el('span', {className: 'copy-row'});
+        if (!x.done && x.tab) acts.append(button(x.label, () => go(x.tab), 'btn btn-weak btn-pill'));
+        if (x.home) acts.append(button('집에서만 쓸게요', () => { try { localStorage.setItem(SETUP_HOME_KEY, '1'); } catch (e) {} renderSetup(st); }, 'btn btn-outline btn-pill'));
+        const text = el('div', {className: 'row-text'}, el('div', {className: 'row-title', text: (i + 1) + '. ' + x.title + (x.done ? ' · 됨' : '')}), el('div', {className: 'row-meta', text: x.body}));
+        if (x.adv && !x.done) text.append(el('details', {}, el('summary', {className: 'caption', text: '고급 정보'}), el('code', {text: x.adv})));
+        return el('li', {className: 'row'}, el('span', {className: 'row-icon'}, icon(x.done ? 'check' : 'dot', 'i20')), text, acts.childElementCount ? acts : null);
+      }));
     }
     // renderStatus answers "is everything fine?" in one sentence and lists
     // what to do next, worst first (2026-12-07 release review).
@@ -2271,6 +2312,8 @@
     }
     document.querySelectorAll('.out-opt').forEach(b => b.addEventListener('click', () => { outPick = b.dataset.out; renderOutside(lastTLS); }));
     let lastTLS = null;
+    let pairURLs = [];
+    function revokePairQR() { pairURLs.forEach(u => URL.revokeObjectURL(u)); pairURLs = []; }
     async function loadServer() {
       try {
         const t = await api('/api/v1/admin/server/tls');
@@ -2279,8 +2322,19 @@
         $('pairing').replaceChildren();
         if (!t.enabled) { $('tlsInfo').textContent = 'TLS 꺼짐: 루프백 전용 평문 HTTP로 실행 중이에요. LAN 기기를 연결하려면 -tls -allow-lan 으로 다시 시작하세요.'; return; }
         $('tlsInfo').textContent = '공개키 지문(SPKI SHA-256): ' + t.spki_sha256.match(/../g).join(':').toUpperCase() + ' · 인증서 만료: ' + t.not_after;
-        t.pairing.forEach(p => $('pairing').append(el('li', {className: 'row'}, el('span', {className: 'row-icon small'}, icon('device', 'i14')),
-          el('div', {className: 'row-text'}, el('div', {className: 'row-title', text: p.url}), el('code', {text: p.payload})))));
+        revokePairQR();
+        t.pairing.forEach(p => {
+          let qr = null;
+          if (p.qr_png) {
+            const bin = atob(p.qr_png), bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const u = URL.createObjectURL(new Blob([bytes], {type: 'image/png'}));
+            pairURLs.push(u);
+            qr = el('img', {src: u, alt: p.url + ' 연결 QR', className: 'otp-qr', width: 200, height: 200});
+          }
+          $('pairing').append(el('li', {className: 'row'}, el('span', {className: 'row-icon small'}, icon('device', 'i14')),
+            el('div', {className: 'row-text'}, el('div', {className: 'row-title', text: p.url}), qr, el('code', {text: p.payload}))));
+        });
       } catch (err) { if (err instanceof ApiError) $('tlsInfo').textContent = 'TLS 정보를 불러오지 못했어요: ' + err.message; else fail(err); }
     }
 
