@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>위드앨범 초대</title>
 <style>
-:root { --fg: #1a1c20; --muted: #555d6d; --line: #dcdee3; --bg: #f7f8f9; --brand: #1f7a4d; --on-brand: #ffffff; }
+:root { --fg: #1a1c20; --muted: #555d6d; --line: #dcdee3; --bg: #f7f8f9; --brand: #5b3df5; --on-brand: #ffffff; }
 * { box-sizing: border-box; }
 body { margin: 0; padding: 32px 20px; background: var(--bg); color: var(--fg);
   font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
@@ -19,12 +19,15 @@ a.button { display: block; text-align: center; margin: 20px 0 16px; padding: 14p
   background: var(--brand); color: var(--on-brand); font-weight: 600; text-decoration: none; }
 ol { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
 li { margin-bottom: 6px; }
-.brand { font-size: 13px; font-weight: 600; color: var(--brand); margin-bottom: 12px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--brand); margin-bottom: 12px; }
+.logo { width: 24px; height: 24px; flex: none; isolation: isolate; }
+.logo path { fill: none; stroke-width: 15; stroke-linecap: round; mix-blend-mode: multiply; }
+.logo-bg { fill: #fff; } .logo-a { stroke: #6b4eff; } .logo-b { stroke: #ff6b8b; } .logo-edge { fill: none; stroke: #0000001f; stroke-width: .6; }
 </style>
 </head>
 <body>
 <main>
-<div class="brand">위드앨범</div>
+<div class="brand"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><rect class="logo-bg" width="100" height="100" rx="22.4"/><path class="logo-a" d="M20 31V53A15 15 0 0 0 50 53V31"/><path class="logo-b" d="M50 31V53A15 15 0 0 0 80 53V31"/><rect class="logo-edge" x=".3" y=".3" width="99.4" height="99.4" rx="22.2"/></svg>위드앨범</div>
 {{if .OK}}
 <h1>{{.InviterName}}님이 ‘{{.FolderName}}’ 앨범에 초대했어요</h1>
 <p class="meta">{{.Role}} 권한으로 참여해요.{{if .Until}} 이 링크는 {{.Until}}까지 쓸 수 있어요.{{end}}</p>

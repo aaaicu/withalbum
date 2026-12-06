@@ -36,7 +36,7 @@
 | 저작권 | 주식회사 당근마켓 (Daangn Market Co., Ltd.) |
 | 라이선스 | Apache License 2.0 — https://www.apache.org/licenses/LICENSE-2.0 |
 | 사용 범위 | 시맨틱 색 토큰(라이트·다크), 타입 스케일(t2–t10), dimension(간격)·radius·shadow 값 |
-| 변경 | 브랜드 계열(`bg-brand-solid`·`bg-brand-weak`·`fg-brand`·`fg-brand-contrast`·`stroke-brand-weak`)을 SEED 팔레트 green 계열(라이트 `#00745F`, 다크 `#117956`)로 교체한 WithAlbum "보관 그린" 테마. 원격 글꼴(Pretendard) 대신 시스템 서체 스택, 작은 필수 글자는 대비 4.5:1을 위해 `fg-neutral-subtle` 대신 `fg-neutral-muted` 사용 |
+| 변경 | 브랜드 계열(`bg-brand-solid`·`bg-brand-weak`·`fg-brand`·`fg-brand-contrast`·`stroke-brand-weak`)을 바이올렛(라이트 `#5B3DF5`, 다크 `#6A52FF`, 연한 면 `#F1EEFF`/`#262040`)으로 교체한 WithAlbum "위드 바이올렛" 테마(2026-12-06, 그전 SEED green 계열 "보관 그린" `#00745F`/`#117956`). 로고(두 U 획)는 WithAlbum 자체 디자인으로 인라인 SVG·`macos/Support/AppIcon.icns`. 원격 글꼴(Pretendard) 대신 시스템 서체 스택, 작은 필수 글자는 대비 4.5:1을 위해 `fg-neutral-subtle` 대신 `fg-neutral-muted` 사용 |
 
 Mac 메뉴 막대 앱(`macos/Sources/WithAlbumServerApp/Windows.swift`의 `Theme`)은 같은 파생 값 중 색 7개(brand·positive·warning·warning-weak·critical·neutral-weak·neutral-muted, 라이트·다크)만 쓴다. 앱 번들의 `Contents/Resources/third_party/seed-design/`에 같은 고지가 들어간다. Mac 앱 자체는 Apple 시스템 프레임워크(SwiftUI·AppKit·WebKit·CryptoKit·ServiceManagement)만 쓰고 서드파티 Swift 패키지가 없다.
 
