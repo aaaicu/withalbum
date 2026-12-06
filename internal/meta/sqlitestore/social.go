@@ -44,10 +44,11 @@ func managerCond(f, u string) string {
 		OR EXISTS(SELECT 1 FROM folder_members mm WHERE mm.folder_id = ` + f + ` AND mm.user_id = ` + u + ` AND mm.role = 'CONTRIBUTOR'))`
 }
 
-// readerName selects the display name of account U while it can read
-// folder F (readerCond), else NULL.
+// readerName selects the name account U goes by in folder F (its album
+// nickname, else its display name) while it can read F (readerCond), else
+// NULL.
 func readerName(f, u string) string {
-	return `(SELECT nu.display_name FROM users nu WHERE nu.user_id = ` + u + ` AND ` + readerCond(f, u) + `)`
+	return `(SELECT ` + albumName(f, u, "nu.display_name") + ` FROM users nu WHERE nu.user_id = ` + u + ` AND ` + readerCond(f, u) + `)`
 }
 
 // assetInFolder returns meta.ErrAssetNotFound unless the asset is linked to
@@ -139,7 +140,7 @@ func (s *Store) ListLikes(ctx context.Context, folderID, assetID string, view me
 		return nil, err
 	}
 	// #nosec G202 -- readerCond is constant SQL over column names; values are arguments
-	rows, err := s.db.QueryContext(ctx, `SELECT l.user_id, u.display_name, l.created_at FROM asset_likes l JOIN users u ON u.user_id = l.user_id
+	rows, err := s.db.QueryContext(ctx, `SELECT l.user_id, `+albumName("l.folder_id", "l.user_id", "u.display_name")+`, l.created_at FROM asset_likes l JOIN users u ON u.user_id = l.user_id
 		WHERE l.folder_id = ? AND l.asset_id = ? AND `+readerCond("l.folder_id", "l.user_id")+` ORDER BY l.created_at, l.user_id`, folderID, assetID)
 	if err != nil {
 		return nil, err
@@ -571,7 +572,7 @@ func (s *Store) ListCommentLikes(ctx context.Context, folderID, assetID, comment
 		return nil, err
 	}
 	// #nosec G202 -- readerCond is constant SQL over column names; values are arguments
-	rows, err := s.db.QueryContext(ctx, `SELECT k.user_id, u.display_name, k.created_at FROM comment_likes k JOIN users u ON u.user_id = k.user_id
+	rows, err := s.db.QueryContext(ctx, `SELECT k.user_id, `+albumName("?1", "k.user_id", "u.display_name")+`, k.created_at FROM comment_likes k JOIN users u ON u.user_id = k.user_id
 		WHERE k.comment_id = ?2 AND `+readerCond("?1", "k.user_id")+` ORDER BY k.created_at, k.user_id`, folderID, commentID)
 	if err != nil {
 		return nil, err

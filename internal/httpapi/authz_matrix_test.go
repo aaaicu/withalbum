@@ -130,6 +130,7 @@ var matrixClasses = map[string]matrixClass{
 	"POST /api/v1/admin/folders/{folderID}/owner":             classAdmin,
 
 	"GET /api/v1/folders/{folderID}":                                                   classMeta,
+	"PUT /api/v1/folders/{folderID}/nickname":                                          classMeta,
 	"PATCH /api/v1/folders/{folderID}":                                                 classOwner,
 	"DELETE /api/v1/folders/{folderID}":                                                classOwner,
 	"POST /api/v1/folders/{folderID}/archive":                                          classOwner,

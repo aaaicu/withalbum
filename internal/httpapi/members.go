@@ -25,6 +25,7 @@ import (
 
 func (s *Server) memberRoutes(rt *router) {
 	rt.handleAlbum("GET /api/v1/folders/{folderID}/members", s.listMembers)
+	rt.handleAlbum("PUT /api/v1/folders/{folderID}/nickname", s.setNickname)
 	rt.handleAlbum("PATCH /api/v1/folders/{folderID}/members/{userID}", s.setMemberRole)
 	rt.handleAlbum("DELETE /api/v1/folders/{folderID}/members/{userID}", s.removeMember)
 	rt.handleAlbum("POST /api/v1/folders/{folderID}/owner", s.transferOwner)
@@ -183,6 +184,8 @@ func membershipError(w http.ResponseWriter, what string, err error) {
 		errorReply(w, 404, "invitee_not_found")
 	case errors.Is(err, meta.ErrMemberNotFound):
 		errorReply(w, 404, "member_not_found")
+	case errors.Is(err, meta.ErrNicknameTaken):
+		errorReply(w, 409, "nickname_taken")
 	case errors.Is(err, meta.ErrInvitationNotFound):
 		errorReply(w, 404, "invitation_not_found")
 	case errors.Is(err, meta.ErrInvitationGone):
@@ -483,7 +486,13 @@ func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	if !s.storageReady(w) {
 		return
 	}
-	fa, err := s.members.AcceptInvitation(r.Context(), s.inviteeChange(id, r.PathValue("invitationID")))
+	nick, ok := acceptNickname(w, r)
+	if !ok {
+		return
+	}
+	c := s.inviteeChange(id, r.PathValue("invitationID"))
+	c.Nickname = nick
+	fa, err := s.members.AcceptInvitation(r.Context(), c)
 	if err != nil {
 		membershipError(w, "accept invitation", err)
 		return

@@ -35,6 +35,9 @@ type Folder struct {
 	CoverAssetID  string `json:"-"`
 	CoverHidden   bool   `json:"-"`
 	CoverImageSHA string `json:"-"`
+	// MyNickname (M108) is the caller's own nickname in the album, "" when
+	// it goes by its account name there (FolderAccess of the caller only).
+	MyNickname string `json:"-"`
 }
 
 // Location is where an original was taken, as read from its metadata by
@@ -810,6 +813,10 @@ type AlbumChange struct {
 	// ReplacePending (CreateInvitation): a pending invitation of the same
 	// folder and account is revoked (ReasonReplaced) instead of refused.
 	ReplacePending bool
+	// Nickname (AcceptInvitation, M108): the name the invitee goes by in
+	// the album from the start, already validated; "" = the account name.
+	// ErrNicknameTaken refuses the whole acceptance.
+	Nickname string
 	// Authorize re-checks the caller inside the write transaction, with the
 	// account, session, owner and membership as stored at that moment. It is
 	// required; its error aborts the change and is returned wrapped.
@@ -834,7 +841,10 @@ var (
 	// ErrNotInvitee: the invitation names another account.
 	ErrNotInvitee     = errors.New("invitation is addressed to another account")
 	ErrMemberNotFound = errors.New("member not found")
-	ErrTargetIsOwner  = errors.New("target is the owner")
+	// ErrNicknameTaken (M108): another member of the album goes by that
+	// name there (nickname or account name).
+	ErrNicknameTaken = errors.New("nickname taken")
+	ErrTargetIsOwner = errors.New("target is the owner")
 	// ErrNewOwnerInactive: the member chosen as new owner cannot log in.
 	ErrNewOwnerInactive = errors.New("new owner account is not active")
 	// ErrNewOwnerNotFound: no account has the ID chosen as new owner.
@@ -973,6 +983,13 @@ type Memberships interface {
 	// EventAssetUpdated to every folder holding an asset that account
 	// uploaded and that has a location; an unchanged value writes nothing.
 	SetHideMyLocation(ctx context.Context, userID string, hide bool) error
+	// SetNickname (M108) sets the caller's own nickname in folder
+	// c.FolderID (already validated; "" = the account name again) and
+	// returns it. The caller must be its owner or a member
+	// (ErrMemberNotFound); ErrNicknameTaken when another member goes by
+	// that name there. Every asset the caller put in the album gets an
+	// asset_updated event (its uploader name changed).
+	SetNickname(ctx context.Context, c AlbumChange, nickname string) (string, error)
 	// OwnedFolders reports the folders userID owns (for account
 	// administration: an account that owns folders cannot be disabled).
 	OwnedFolders(ctx context.Context, userID string) (OwnedFolders, error)

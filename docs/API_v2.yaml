@@ -745,6 +745,9 @@ paths:
                       "album_folders": folders inside an album
                       (subfolders, asset subfolder_id, POST .../move).
                       "album_transfer": POST /folders/{id}/transfer.
+                      "album_nicknames": per-album nicknames (PUT
+                      /folders/{id}/nickname, my_nickname on albums,
+                      nickname on accepting an invitation).
                       Absent on older servers; clients must ignore unknown
                       values.
                   relay:
@@ -2809,19 +2812,32 @@ paths:
         One transaction: membership with the invited role, invitation marked
         accepted, audit row. Ownership transfer and archiving revoke pending
         invitations; an invitation whose author is no longer the owner is
-        refused as well. No request body. Cookie sessions need X-CSRF-Token.
+        refused as well. No request body, or on "album_nicknames" servers
+        optionally {"nickname"}: the name the caller goes by in the album
+        from the start (see PUT /folders/{folder_id}/nickname); a name taken
+        there refuses the whole acceptance (409 nickname_taken). Cookie
+        sessions need X-CSRF-Token.
       parameters:
         - $ref: '#/components/parameters/InvitationID'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nickname: {type: string, maxLength: 12, description: 'trimmed; "" or absent = the account name'}
       responses:
         '200':
           description: Membership created; the album as the caller now sees it
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Folder'}
+        '400': {description: 'invalid_json, invalid_nickname'}
         '401': {description: unauthorized}
         '403': {description: 'forbidden (the invitation names another account; administrators included) or csrf_failed'}
         '404': {description: invitation_not_found}
-        '409': {description: already_member}
+        '409': {description: 'already_member, nickname_taken'}
         '410': {description: 'invitation_gone {reason}: accepted, declined, expired, revoked, revoked_by_owner, album_deleted, album_archived, owner_changed, replaced', content: {application/json: {schema: {$ref: '#/components/schemas/Gone'}}}}
   /api/v1/invitations/{invitation_id}/decline:
     post:
@@ -4578,6 +4594,50 @@ paths:
         '401': {description: unauthorized}
         '403': {description: 'forbidden (the OWNER) or csrf_failed'}
         '404': {description: folder_not_found}
+  /api/v1/folders/{folder_id}/nickname:
+    parameters:
+      - $ref: '#/components/parameters/FolderID'
+    put:
+      tags: [Albums]
+      summary: Set the name the caller goes by in this album (owner and every member; M108)
+      description: >-
+        "album_nicknames" servers. Inside this album the nickname replaces
+        the account's display name wherever people are named: comment
+        authors and mentions, likes, activity, members and the uploader of
+        its photos (every photo the caller put in the album gets an
+        asset_updated event). Other albums and the account name are not
+        changed. Only one's own; "" goes back to the account name. Trimmed,
+        at most 12 characters, no control characters. Another member of the
+        album going by the same name there (nickname or account name, case
+        ignored) is 409 nickname_taken. Upload-only members may set one; it
+        is seen by the owner only, like the rest of them. Audited as
+        "member.set_nickname". The nickname goes when the person leaves or
+        is removed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nickname]
+              properties:
+                nickname: {type: string, maxLength: 12}
+      responses:
+        '200':
+          description: Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nickname]
+                properties:
+                  nickname: {type: string, description: '"" = the account name'}
+        '400': {description: 'invalid_json, invalid_nickname'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden or csrf_failed'}
+        '404': {description: folder_not_found}
+        '409': {description: nickname_taken}
+        '415': {description: json_required}
   /api/v1/folders/{folder_id}/mentionable:
     get:
       tags: [Social]
@@ -4787,6 +4847,7 @@ components:
             asset_id: {type: string}
             image_sha256: {type: string}
         can_set_cover: {type: boolean, description: 'readers only, "album_covers" servers: the caller may choose, replace or clear the cover (OWNER, MANAGER)'}
+        my_nickname: {type: string, maxLength: 12, description: '"album_nicknames" servers: the name the caller goes by in this album (PUT /folders/{id}/nickname); absent = the account name'}
         is_manager: {type: boolean, description: '"album_managers" servers, only when true: the caller is a MANAGER (role CONTRIBUTOR) and may also rename the album, change the roles of the other members (never the owner or a manager), invite named accounts and decide proposals'}
         can_read: {type: boolean, description: 'may list, sync and download'}
         can_upload: {type: boolean}

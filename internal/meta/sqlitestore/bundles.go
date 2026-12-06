@@ -372,7 +372,7 @@ func (s *Store) commitBundle(ctx context.Context, req meta.BundleCommit) (meta.C
 	}
 
 	// The folder's assets with this still (removed ones do not count).
-	rows, err := tx.QueryContext(ctx, "SELECT "+assetColumns+`, (SELECT count(*) FROM folder_assets o WHERE o.asset_id = a.asset_id AND o.folder_id <> fa.folder_id)
+	rows, err := tx.QueryContext(ctx, "SELECT "+folderAssetColumns+`, (SELECT count(*) FROM folder_assets o WHERE o.asset_id = a.asset_id AND o.folder_id <> fa.folder_id)
 		FROM folder_assets fa JOIN assets a ON a.asset_id = fa.asset_id JOIN blobs b ON b.sha256 = a.original_sha256
 		WHERE fa.folder_id = ? AND a.original_sha256 = ? AND fa.removed_at IS NULL ORDER BY fa.rowid LIMIT 100`, ref.FolderID, still.SHA256)
 	if err != nil {

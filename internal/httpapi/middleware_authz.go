@@ -128,6 +128,8 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/folders", AccessSession, ""},
 	{"POST /api/v1/folders", AccessServer, authz.CreateAlbum},
 	{"GET /api/v1/folders/{folderID}", AccessAlbum, authz.GetAlbumMetadata},
+	// M108: the caller's own album nickname; every member and the owner.
+	{"PUT /api/v1/folders/{folderID}/nickname", AccessAlbum, authz.GetAlbumMetadata},
 	// Name (OWNER, MANAGER: RenameAlbum) and hide_location (OWNER:
 	// UpdateAlbumSettings), each decided in the handler (M94).
 	{"PATCH /api/v1/folders/{folderID}", AccessAlbum, authz.GetAlbumMetadata},

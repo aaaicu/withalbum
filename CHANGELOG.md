@@ -10,6 +10,9 @@
 - Setup guidance (M105): the setup screen ends with the six steps (storage, administrator, home connection, backup disk, out-of-home choice, wrap-up); the status page shows a "처음 설정" checklist computed from what the server reports (LAN on and a phone signed in, backup on another disk with automatic backups, an out-of-home choice or "home only") that disappears when everything is done; console and Docker details are folded under "고급 정보". `GET /admin/server/tls` pairing entries add `qr_png` so the dashboard shows the connection QR.
 - `GET /admin/backup` adds `same_disk`, `target_free_bytes`, `target_total_bytes`; `GET /admin/server/storage` adds `total_bytes`.
 
+### Added (album nicknames, M108)
+- Each person may go by another name inside one album: `PUT /api/v1/folders/{id}/nickname` (owner and every member, their own only; trimmed, at most 12 characters; 409 `nickname_taken` when another member goes by that name there; `""` goes back to the account name). Inside that album the nickname replaces the account name for comment authors and mentions, likes, activity, members, the uploader of its photos (with `asset_updated` events) and the trash. Albums carry `my_nickname`; accepting an invitation may set one (`{"nickname"}`). The nickname goes when the person leaves or is removed. Feature `album_nicknames`; migration 0031. The dashboard's member list lets the owner change their own.
+
 ### Changed (documentation, M107)
 - README is now a short user guide; the former README is `docs/DEVELOPMENT.md`. Linux, macOS, Docker and Funnel guides match the current server (tailnet-only `tailscale serve` option, release-tag Docker updates).
 

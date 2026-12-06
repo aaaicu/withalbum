@@ -446,6 +446,12 @@ func (s *Store) acceptInvitation(ctx context.Context, c meta.AlbumChange) (meta.
 		inv.FolderID, c.ActorID, string(inv.Role), ts); err != nil {
 		return meta.FolderAccess{}, err
 	}
+	if c.Nickname != "" {
+		if err := setNicknameTx(ctx, tx, inv.FolderID, c.ActorID, c.Nickname); err != nil {
+			return meta.FolderAccess{}, err
+		}
+	}
+	fa.Folder.MyNickname = c.Nickname
 	// The member count as it is with the new member.
 	if err := tx.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM folder_members mm JOIN users u ON u.user_id = mm.user_id WHERE mm.folder_id = ? AND "+activeUser+
 		") + (SELECT count(*) FROM users u WHERE u.user_id = ? AND "+activeUser+")", inv.FolderID, fa.Access.OwnerID).Scan(&fa.MemberCount); err != nil {
@@ -511,10 +517,11 @@ func (s *Store) declineInvitation(ctx context.Context, c meta.AlbumChange) error
 
 // ListMembers implements meta.Memberships.
 func (s *Store) ListMembers(ctx context.Context, folderID string) ([]meta.Member, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT u.user_id, u.display_name, 'OWNER', u.status, substr(u.password_hash, 1, 1), f.created_at, 0
+	// #nosec G202 -- constant SQL over column names (albumName, uploaderNameIn); values are arguments
+	rows, err := s.db.QueryContext(ctx, `SELECT u.user_id, `+albumName("f.folder_id", "u.user_id", "u.display_name")+`, 'OWNER', u.status, substr(u.password_hash, 1, 1), f.created_at, 0
 			FROM folders f JOIN users u ON u.user_id = f.owner_user_id WHERE f.folder_id = ? AND f.archived_at IS NULL AND f.deleted_at IS NULL
 		UNION ALL
-		SELECT u.user_id, u.display_name, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END, u.status, substr(u.password_hash, 1, 1), m.joined_at, 1
+		SELECT u.user_id, `+albumName("m.folder_id", "u.user_id", "u.display_name")+`, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END, u.status, substr(u.password_hash, 1, 1), m.joined_at, 1
 			FROM folder_members m JOIN folders f ON f.folder_id = m.folder_id JOIN users u ON u.user_id = m.user_id
 			WHERE m.folder_id = ? AND f.archived_at IS NULL AND f.deleted_at IS NULL
 		ORDER BY 7, 6, 1`, folderID, folderID)
@@ -545,7 +552,7 @@ func (s *Store) ListMembers(ctx context.Context, folderID string) ([]meta.Member
 func getMember(ctx context.Context, q queryer, folderID, userID string) (meta.Member, error) {
 	var m meta.Member
 	var status, hashPrefix string
-	err := q.QueryRowContext(ctx, `SELECT u.user_id, u.display_name, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END, u.status, substr(u.password_hash, 1, 1), m.joined_at
+	err := q.QueryRowContext(ctx, `SELECT u.user_id, `+albumName("m.folder_id", "u.user_id", "u.display_name")+`, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END, u.status, substr(u.password_hash, 1, 1), m.joined_at
 		FROM folder_members m JOIN users u ON u.user_id = m.user_id WHERE m.folder_id = ? AND m.user_id = ?`, folderID, userID).
 		Scan(&m.UserID, &m.DisplayName, &m.Role, &status, &hashPrefix, &m.JoinedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -613,6 +620,9 @@ func (s *Store) RemoveMember(ctx context.Context, c meta.AlbumChange) error {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM folder_members WHERE folder_id = ? AND user_id = ?", c.FolderID, c.TargetID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM album_nicknames WHERE folder_id = ? AND user_id = ?", c.FolderID, c.TargetID); err != nil {
 			return err
 		}
 		// Its likes go; its comments stay, shown without author.

@@ -900,6 +900,7 @@
     const MEMBER_ROLES = ['MANAGER', ...INVITE_ROLES];
     const SERVER_ROLE = {SERVER_ADMIN: '서버 관리자', USER: '일반 사용자'};
     const ERR = {
+      nickname_taken: '이미 이 앨범에서 쓰는 이름이에요. 다른 이름을 골라 주세요', invalid_nickname: '닉네임은 12자까지, 줄바꿈 없이 적어 주세요',
       invalid_email: '이메일 주소 형식이 올바르지 않아요.', mail_unavailable: '이 서버에 메일이 연결되지 않았어요. 서버 컴퓨터에서 admin reset-password로 되찾을 수 있어요(docs/ADMIN_EMAIL.md).', unknown_provider: '지원하지 않는 메일 서비스예요.', otp_invalid: '번호가 맞지 않거나 이미 쓴 번호예요. 앱에 새로 나온 번호를 넣어 주세요.', otp_setup_expired: '10분이 지났거나 여러 번 틀렸어요. QR 코드를 다시 만들어 주세요.', otp_enabled: '2단계 인증이 이미 켜져 있어요.', otp_disabled: '2단계 인증이 꺼져 있어요.', invalid_app_password: '앱 비밀번호 형식이 올바르지 않아요(띄어쓰기 없이 8자 이상, 영문·숫자·기호).', mail_not_configurable: '메일 발송 담당(mailer)이 응답하지 않거나 화면 설정을 지원하지 않아요.',
       mail_failed: '메일을 보내지 못했어요. 서버의 메일 설정을 확인해 주세요.', code_invalid: '번호가 맞지 않아요. 다시 확인해 주세요.',
       code_expired: '번호가 만료됐거나 여러 번 틀렸어요. 번호를 다시 받아 주세요.', password_change_required: '새 비밀번호를 먼저 정해 주세요.',
@@ -1650,7 +1651,7 @@
       const rows = members.map(m => {
         const self = me && m.user_id === me.user.user_id;
         const name = m.display_name + (self ? ' (나)' : '');
-        if (m.role === 'OWNER') return memberRow(name, '오너', tag('오너', 'solid'));
+        if (m.role === 'OWNER') return memberRow(name, self ? '오너 · ' + nickMeta() : '오너', tag('오너', 'solid'), self ? nicknameTools(base) : undefined);
         const meta = (m.active ? '' : '비활성 계정 · ') + fmtDay(m.joined_at) + ' 참여';
         const sel = el('select', {'aria-label': m.display_name + ' 역할'}, ...MEMBER_ROLES.map(r => new Option(ROLE[r], r, false, r === m.role)));
         return memberRow(name, meta, tag(ROLE[m.role] || m.role, 'muted'), [sel,
@@ -1663,6 +1664,25 @@
         el('span', {className: 'caption', text: '수락 전이라 앨범이 보이지 않아요 · ' + fmtDay(inv.expires_at) + '까지'}),
         button('초대 취소', () => albumAct(async () => { await api(base + '/invitations/' + enc(inv.id), {method: 'DELETE'}); }, '초대를 취소했어요.'), 'btn btn-weak')])));
       $('memberRows').replaceChildren(...rows);
+    }
+    // nickMeta / nicknameTools (M108): the name I go by in this album.
+    // Only my own; it replaces my account name here (comments, likes,
+    // members, uploader) and nowhere else.
+    function nickMeta() {
+      return album && album.my_nickname ? '이 앨범 닉네임' : '계정 이름 그대로';
+    }
+    function nicknameTools(base) {
+      const input = el('input', {type: 'text', maxLength: 12, value: (album && album.my_nickname) || (me ? me.user.display_name : ''), 'aria-label': '이 앨범에서 쓸 닉네임'});
+      const save = () => {
+        const v = input.value.trim();
+        if (!v) { say('닉네임을 입력해 주세요.', true); return; }
+        albumAct(async () => { await api(base + '/nickname', json('PUT', {nickname: v})); }, '이 앨범 닉네임을 ‘' + v + '’(으)로 바꿨어요. 이전 댓글의 이름도 함께 바뀌어요.');
+      };
+      return [
+        el('label', {className: 'fl narrow'}, el('span', {text: '이 앨범에서 쓸 닉네임 (12자까지)'}), input),
+        button('저장', save, 'btn'),
+        button('계정 이름으로', () => albumAct(async () => { await api(base + '/nickname', json('PUT', {nickname: ''})); }, '이 앨범에서 계정 이름을 쓸게요.'), 'btn btn-weak'),
+        el('span', {className: 'caption', text: '이 앨범 멤버에게만 보여요. 다른 앨범과 계정 이름은 그대로예요.'})];
     }
     function renderSettings(base, members) {
       const transferSelect = el('select', {'aria-label': '새 오너'}, new Option('새 오너 선택', ''));
