@@ -135,6 +135,7 @@ type Server struct {
 	linkLimit        *ratelimit.Limiter // invite link token lookups
 	socialLimit      *socialLimiter
 	tls              *TLSInfo
+	outside          outsideSeen // M106: tailnet vs internet requests on the public route
 	relay            *RelayInfo
 	public           *PublicRoute
 	startup          *StartupCheck
@@ -270,7 +271,7 @@ func (s *Server) Handler() http.Handler {
 	s.memberRoutes(rt)
 	s.albumRoutes(rt)
 	s.adminRoutes(rt)
-	return securityHeaders(rt.finish())
+	return securityHeaders(s.noteOutside(rt.finish()))
 }
 
 // metaReadFailed replies to an unexpected metadata read error.
@@ -311,6 +312,9 @@ type folderJSON struct {
 	// CanSetCover (readers only, "album_covers"): the caller may choose,
 	// replace or clear the cover (OWNER, MANAGER).
 	CanSetCover *bool `json:"can_set_cover,omitempty"`
+	// MyNickname ("album_nicknames", M108): the name the caller goes by in
+	// this album; absent = its account name.
+	MyNickname string `json:"my_nickname,omitempty"`
 }
 
 func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
@@ -318,6 +322,9 @@ func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
 		CanRead:   authz.Allowed(p, authz.ListAlbumAssets, &fa.Access),
 		CanUpload: authz.Allowed(p, authz.UploadAsset, &fa.Access),
 		IsManager: fa.Access.OwnerID != p.UserID && fa.Access.HasMembership && fa.Access.MemberRole == authz.Manager}
+	if fa.Access.OwnerID == p.UserID || fa.Access.HasMembership {
+		v.MyNickname = fa.Folder.MyNickname
+	}
 	if v.CanRead {
 		n, hide, manage := fa.MemberCount, fa.Folder.HideLocation, authz.Allowed(p, authz.DeleteAsset, &fa.Access)
 		v.MemberCount, v.HideLocation, v.CanManageAssets = &n, &hide, &manage

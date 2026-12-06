@@ -745,6 +745,9 @@ paths:
                       "album_folders": folders inside an album
                       (subfolders, asset subfolder_id, POST .../move).
                       "album_transfer": POST /folders/{id}/transfer.
+                      "album_nicknames": per-album nicknames (PUT
+                      /folders/{id}/nickname, my_nickname on albums,
+                      nickname on accepting an invitation).
                       Absent on older servers; clients must ignore unknown
                       values.
                   relay:
@@ -1718,6 +1721,9 @@ paths:
                   next_run: {type: [string, 'null'], format: date-time, description: Next scheduled backup}
                   target: {type: string, description: 'Backup folder (local only; empty: none)'}
                   target_state: {type: string, enum: [unset, ok, missing, not_registered, unavailable], description: local only}
+                  same_disk: {type: boolean, description: 'M104: the backup folder is on the disk of the photo library (absent when unknown or no folder)'}
+                  target_free_bytes: {type: integer, description: 'M104: free bytes of the backup disk (absent when unknown)'}
+                  target_total_bytes: {type: integer, description: 'M104: size of the backup disk (absent when unknown)'}
                   snapshots:
                     type: array
                     description: Finished snapshots, newest first, at most 30 (local only)
@@ -1738,7 +1744,13 @@ paths:
         not overlap the storage root. A folder that is not a backup target
         yet is registered (like backup -init, mode 0700) only with
         register true; otherwise 409 target_not_registered. Omit target to
-        keep the current folder, "" to clear it.
+        keep the current folder, "" to clear it. M104: "disk" (a path from
+        GET /admin/backup/disks) instead of target: the server creates (or
+        reuses) the folder "WithAlbum Backup" directly on that disk — a mount
+        point re-checked right before, or the home folder of the system disk
+        — registers it and uses it. When automatic backups are on, the newest
+        snapshot is also verified completely once a week (last_check,
+        trigger schedule).
       requestBody:
         required: true
         content:
@@ -1749,6 +1761,7 @@ paths:
               properties:
                 target: {type: string, description: Absolute path}
                 register: {type: boolean}
+                disk: {type: string, description: 'M104: a disk path from GET /admin/backup/disks (instead of target)'}
                 schedule: {type: string, enum: ['off', daily, weekly]}
                 hour: {type: integer, minimum: 0, maximum: 23}
                 weekday: {type: integer, minimum: 0, maximum: 6}
@@ -1767,8 +1780,44 @@ paths:
         '400': {description: 'invalid_request, target_not_absolute, target_missing, target_not_directory, target_overlaps_storage, target_unavailable, target_not_writable'}
         '401': {description: unauthorized}
         '403': {description: 'forbidden, csrf_failed, local_only (not on this computer)'}
+        '404': {description: 'disk_not_found (the disk is not mounted any more)'}
         '409': {description: 'target_not_registered, target_unset (a schedule needs a folder), backup_running'}
         '415': {description: json_required}
+  /api/v1/admin/backup/disks:
+    get:
+      tags: [Server Admin]
+      summary: Disks a backup could go to (SERVER_ADMIN on this computer, M104)
+      description: >-
+        The system disk (the home folder) and every mounted disk (/Volumes on
+        macOS; /mnt, /media on Linux), each once, with free space and
+        whether the photo library is on it. Paths: this computer only.
+      responses:
+        '200':
+          description: Disks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [disks, folder_name]
+                properties:
+                  folder_name: {type: string, description: 'The folder created on a chosen disk ("WithAlbum Backup")'}
+                  disks:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, path, folder, system, same_disk, free_bytes, total_bytes, has_folder, registered]
+                      properties:
+                        name: {type: string}
+                        path: {type: string, description: Mount point, or the home folder of the system disk}
+                        folder: {type: string, description: The backup folder on this disk}
+                        system: {type: boolean}
+                        same_disk: {type: boolean, description: The photo library is on this disk}
+                        free_bytes: {type: [integer, 'null']}
+                        total_bytes: {type: [integer, 'null']}
+                        has_folder: {type: boolean}
+                        registered: {type: boolean, description: The folder is already a backup target}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (not a SERVER_ADMIN), local_only (not on this computer)'}
   /api/v1/admin/backup/run:
     post:
       tags: [Server Admin]
@@ -1915,6 +1964,7 @@ paths:
                   storage: {type: string, enum: [ok, unavailable], description: 'unavailable: the storage disk is missing or was replaced. It stays unavailable until the server is restarted, also after the disk is reconnected.'}
                   integrity: {type: string, enum: [ok, warning]}
                   free_bytes: {type: [integer, 'null'], description: 'Free bytes of the volume; null where the platform cannot tell'}
+                  total_bytes: {type: integer, description: 'M104: size of the volume (absent where the platform cannot tell)'}
                   min_free_bytes: {type: integer, description: Reserve every upload must leave free}
                   usage:
                     type: object
@@ -1991,6 +2041,7 @@ paths:
                       properties:
                         url: {type: string, example: 'https://192.0.2.10:8787'}
                         payload: {type: string, example: 'withalbum://pair?relay=relay.example.org%3A443&rid=...&spki_sha256=...&url=https%3A%2F%2F192.0.2.10%3A8787&v=1', description: 'relay and rid only when the server uses a relay; public_url and public_route only with -funnel-url'}
+                        qr_png: {type: string, description: 'M105: the payload as a QR code, base64 PNG (absent if it cannot be encoded)'}
                   relay:
                     type: object
                     description: Only with -relay. Not available through the relay itself (403 not_available_via_relay).
@@ -2006,6 +2057,19 @@ paths:
                     properties:
                       url: {type: string}
                       route: {type: string, enum: [funnel]}
+                  outside:
+                    type: object
+                    description: >-
+                      M106 (with TLS): whether a public route is configured and when
+                      requests last arrived on it since the server started — from
+                      Tailscale addresses (100.64.0.0/10, fd7a:115c:a1e0::/48: the
+                      tailnet, tailscale serve) or from anywhere else (the internet,
+                      Funnel), by the client address of the PROXY header.
+                    required: [configured, last_tailnet_at, last_internet_at]
+                    properties:
+                      configured: {type: boolean}
+                      last_tailnet_at: {type: [string, 'null'], format: date-time}
+                      last_internet_at: {type: [string, 'null'], format: date-time}
         '401': {description: unauthorized}
         '403': {description: forbidden (not a SERVER_ADMIN)}
   /api/v1/folders:
@@ -2748,19 +2812,32 @@ paths:
         One transaction: membership with the invited role, invitation marked
         accepted, audit row. Ownership transfer and archiving revoke pending
         invitations; an invitation whose author is no longer the owner is
-        refused as well. No request body. Cookie sessions need X-CSRF-Token.
+        refused as well. No request body, or on "album_nicknames" servers
+        optionally {"nickname"}: the name the caller goes by in the album
+        from the start (see PUT /folders/{folder_id}/nickname); a name taken
+        there refuses the whole acceptance (409 nickname_taken). Cookie
+        sessions need X-CSRF-Token.
       parameters:
         - $ref: '#/components/parameters/InvitationID'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nickname: {type: string, maxLength: 12, description: 'trimmed; "" or absent = the account name'}
       responses:
         '200':
           description: Membership created; the album as the caller now sees it
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Folder'}
+        '400': {description: 'invalid_json, invalid_nickname'}
         '401': {description: unauthorized}
         '403': {description: 'forbidden (the invitation names another account; administrators included) or csrf_failed'}
         '404': {description: invitation_not_found}
-        '409': {description: already_member}
+        '409': {description: 'already_member, nickname_taken'}
         '410': {description: 'invitation_gone {reason}: accepted, declined, expired, revoked, revoked_by_owner, album_deleted, album_archived, owner_changed, replaced', content: {application/json: {schema: {$ref: '#/components/schemas/Gone'}}}}
   /api/v1/invitations/{invitation_id}/decline:
     post:
@@ -4517,6 +4594,50 @@ paths:
         '401': {description: unauthorized}
         '403': {description: 'forbidden (the OWNER) or csrf_failed'}
         '404': {description: folder_not_found}
+  /api/v1/folders/{folder_id}/nickname:
+    parameters:
+      - $ref: '#/components/parameters/FolderID'
+    put:
+      tags: [Albums]
+      summary: Set the name the caller goes by in this album (owner and every member; M108)
+      description: >-
+        "album_nicknames" servers. Inside this album the nickname replaces
+        the account's display name wherever people are named: comment
+        authors and mentions, likes, activity, members and the uploader of
+        its photos (every photo the caller put in the album gets an
+        asset_updated event). Other albums and the account name are not
+        changed. Only one's own; "" goes back to the account name. Trimmed,
+        at most 12 characters, no control characters. Another member of the
+        album going by the same name there (nickname or account name, case
+        ignored) is 409 nickname_taken. Upload-only members may set one; it
+        is seen by the owner only, like the rest of them. Audited as
+        "member.set_nickname". The nickname goes when the person leaves or
+        is removed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nickname]
+              properties:
+                nickname: {type: string, maxLength: 12}
+      responses:
+        '200':
+          description: Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nickname]
+                properties:
+                  nickname: {type: string, description: '"" = the account name'}
+        '400': {description: 'invalid_json, invalid_nickname'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden or csrf_failed'}
+        '404': {description: folder_not_found}
+        '409': {description: nickname_taken}
+        '415': {description: json_required}
   /api/v1/folders/{folder_id}/mentionable:
     get:
       tags: [Social]
@@ -4726,6 +4847,7 @@ components:
             asset_id: {type: string}
             image_sha256: {type: string}
         can_set_cover: {type: boolean, description: 'readers only, "album_covers" servers: the caller may choose, replace or clear the cover (OWNER, MANAGER)'}
+        my_nickname: {type: string, maxLength: 12, description: '"album_nicknames" servers: the name the caller goes by in this album (PUT /folders/{id}/nickname); absent = the account name'}
         is_manager: {type: boolean, description: '"album_managers" servers, only when true: the caller is a MANAGER (role CONTRIBUTOR) and may also rename the album, change the roles of the other members (never the owner or a manager), invite named accounts and decide proposals'}
         can_read: {type: boolean, description: 'may list, sync and download'}
         can_upload: {type: boolean}

@@ -231,7 +231,7 @@ func TestAdminServerStorageUnavailable(t *testing.T) {
 	}
 	r := e.as(t, "root", "GET", "/api/v1/admin/server/storage", nil, nil)
 	m := wantJSON(t, "storage", r, 200)
-	wantKeys(t, "storage", m, "storage", "integrity", "free_bytes", "min_free_bytes", "usage", "playback", "deleted_albums")
+	wantKeys(t, "storage", m, "storage", "integrity", "free_bytes", "total_bytes", "min_free_bytes", "usage", "playback", "deleted_albums")
 	if m["storage"] != "unavailable" {
 		t.Fatalf("storage %v", m)
 	}
@@ -305,7 +305,7 @@ func TestAdminServerStorage(t *testing.T) {
 	}
 	r := e.as(t, "root", "GET", "/api/v1/admin/server/storage", nil, nil)
 	m := wantJSON(t, "admin", r, 200)
-	wantKeys(t, "storage", m, "storage", "integrity", "free_bytes", "min_free_bytes", "usage", "playback", "deleted_albums")
+	wantKeys(t, "storage", m, "storage", "integrity", "free_bytes", "total_bytes", "min_free_bytes", "usage", "playback", "deleted_albums")
 	if m["storage"] != "ok" || m["integrity"] != "ok" {
 		t.Fatalf("storage %v", m)
 	}

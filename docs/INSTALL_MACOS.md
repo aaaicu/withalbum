@@ -1,6 +1,8 @@
 # macOS 설치 (Apple Silicon 우선)
 
-> **현재는 실험용**입니다. 서명·공증된 DMG는 아직 발행되지 않았습니다. 아래 메뉴 막대 앱은 소스에서 직접 빌드할 수 있고, 다른 방법으로는 서버 실행 파일과 개발용 LaunchAgent 스크립트를 씁니다.
+> **현재는 실험판**입니다. **서명·공증된 DMG는 아직 릴리스에 없습니다**(릴리스에는 실행 파일 ZIP과 `checksums.txt`만 있음). 그래서 지금 설치 방법은 둘입니다.
+> - **실행 파일 ZIP**(가장 빠름): 아래 "실행 파일 준비" → "설치 화면으로 시작하기". 자동 시작은 "로그인할 때 자동 시작".
+> - **메뉴 막대 앱**: 소스에서 직접 빌드한 서명 없는 앱(아래 "소스에서 빌드"). 아래 "설치" 1단계의 DMG는 직접 빌드한 것을 말하며, 서명·공증본이 릴리스에 올라오면 이 안내를 바꿉니다.
 
 ## 메뉴 막대 앱 "WithAlbum Server" (M32, macOS 13 이상)
 
@@ -52,7 +54,7 @@ bash scripts/build-macos-app.sh --version 0.1.0-alpha.1   # dist/macos/ 에 .app
 
 ## 실행 파일 준비
 
-GitHub Releases에서 Mac CPU에 맞는 ZIP을 선택해 압축을 풉니다. 아직 릴리스가 없다면 소스 폴더에서 `go build -o withalbum-server ./server`를 실행합니다.
+[GitHub Releases](https://github.com/aaaicu/withalbum/releases/latest)에서 Mac CPU에 맞는 ZIP과 `checksums.txt`를 받아 `shasum -a 256 -c checksums.txt --ignore-missing`로 확인하고 압축을 풉니다. 서명 전 실행 파일이라 브라우저로 받으면 macOS가 처음 실행을 막을 수 있습니다 — 터미널의 `curl -LO`로 받거나(README "5분 시작"), 시스템 설정 > 개인정보 보호 및 보안 > "그래도 열기"를 쓰세요. 소스에서 만들려면 `go build -o withalbum-server ./server`.
 
 - Apple Silicon M1/M2/M3/M4 이상: `darwin_arm64`
 - Intel Mac: `darwin_amd64`

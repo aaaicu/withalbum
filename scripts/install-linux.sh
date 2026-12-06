@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Developer-only systemd user service. Still localhost-only and unauthenticated.
+# systemd user service (experimental). Starts on loopback only; see docs/INSTALL_LINUX.md for LAN (TLS).
 set -euo pipefail
 if [[ "$(uname -s)" != Linux ]]; then echo 'Linux only' >&2; exit 1; fi
 if [[ $# -ne 2 ]]; then echo 'Usage: bash install-linux.sh /path/to/withalbum-server /existing/storage/root' >&2; exit 2; fi
@@ -17,7 +17,7 @@ mkdir -p "$BIN_DIR" "$UNIT_DIR"
 install -m 0755 "$BINARY" "$BIN_DIR/withalbum-server"
 cat > "$UNIT_DIR/withalbum-server.service" <<SERVICE
 [Unit]
-Description=WithAlbum Server (experimental local-only)
+Description=WithAlbum Server (experimental)
 After=default.target
 [Service]
 Type=simple

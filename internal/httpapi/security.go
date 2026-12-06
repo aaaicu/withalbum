@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"rsc.io/qr"
+
 	"github.com/aaaicu/withalbum/internal/auth/ratelimit"
 	"github.com/aaaicu/withalbum/internal/tlsid"
 )
@@ -164,9 +166,15 @@ func (s *Server) serverTLS(w http.ResponseWriter, r *http.Request) {
 		jsonReply(w, 200, map[string]any{"enabled": false})
 		return
 	}
-	pairing := s.tls.Pairing
-	if pairing == nil {
-		pairing = []Pairing{}
+	// M105: each payload also as a QR image for the dashboard (the phone
+	// scans it there; nothing secret is in it).
+	pairing := []map[string]any{}
+	for _, p := range s.tls.Pairing {
+		v := map[string]any{"url": p.URL, "payload": p.Payload}
+		if code, err := qr.Encode(p.Payload, qr.M); err == nil {
+			v["qr_png"] = base64.StdEncoding.EncodeToString(code.PNG())
+		}
+		pairing = append(pairing, v)
 	}
 	body := map[string]any{"enabled": true, "spki_sha256": s.tls.SPKISHA256, "cert_sha256": s.tls.CertSHA256,
 		"not_after": ts(s.tls.NotAfter), "pairing": pairing}
@@ -176,5 +184,15 @@ func (s *Server) serverTLS(w http.ResponseWriter, r *http.Request) {
 	if s.public != nil {
 		body["public"] = s.publicJSON()
 	}
+	body["outside"] = s.outsideJSON()
 	jsonReply(w, 200, body)
+}
+
+// outsideJSON (M106): is a public route configured, and when did requests
+// last come through it from the tailnet (tailscale serve) and from the
+// internet (Funnel). Since the server started; nothing is stored.
+func (s *Server) outsideJSON() map[string]any {
+	v := s.outside.json()
+	v["configured"] = s.public != nil
+	return v
 }

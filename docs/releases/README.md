@@ -1,0 +1,24 @@
+# 릴리스 노트
+
+모든 릴리스는 prerelease(실험판)입니다. 파일은 [GitHub Releases](https://github.com/aaaicu/withalbum/releases), 요약은 [CHANGELOG](../../CHANGELOG.md).
+
+| 버전 | 주요 내용 | 상태 |
+|---|---|---|
+| [v0.1.0-alpha.18 릴리스 노트](v0.1.0-alpha.18.md) | 앨범별 닉네임, 역할별 관리 화면·백업 디스크 고르기·설치 점검표·집 밖 연결 선택, 문서 정리 | prerelease |
+| [v0.1.0-alpha.17 릴리스 노트](v0.1.0-alpha.17.md) | 이메일로 앨범 초대·초대 제안(로그인 이름 또는 연결한 Google·Apple 이메일) | prerelease |
+| [v0.1.0-alpha.16 릴리스 노트](v0.1.0-alpha.16.md) | 앨범 커버(앨범 사진·별도 이미지), 위드 바이올렛 브랜드·새 로고, Mac 앱 아이콘 | prerelease |
+| [v0.1.0-alpha.15 릴리스 노트](v0.1.0-alpha.15.md) | 관리 화면에서 원본 검사·복원, 복원 뒤 서버 지문 유지, 지운 사진의 원본 공간 회수 | prerelease |
+| [v0.1.0-alpha.14 릴리스 노트](v0.1.0-alpha.14.md) | 앨범 관리자·이름 바꾸기·초대 제안, 앨범 안 폴더, 다른 앨범으로 복제·이동 | prerelease |
+| [v0.1.0-alpha.13 릴리스 노트](v0.1.0-alpha.13.md) | 관리 화면에서 백업(폴더·지금 백업·자동 일정·검증) | prerelease |
+| [v0.1.0-alpha.12 릴리스 노트](v0.1.0-alpha.12.md) | 관리자가 사용자 계정 삭제, 휴대폰 너비 관리 화면 | prerelease |
+| [v0.1.0-alpha.11 릴리스 노트](v0.1.0-alpha.11.md) | 관리 화면에서 메일 계정 설정, 2단계 인증(Google OTP) | prerelease |
+| [v0.1.0-alpha.10 릴리스 노트](v0.1.0-alpha.10.md) | 관리 화면 메일 연결(처음 설정 안내·이메일 확인) | prerelease |
+| [v0.1.0-alpha.9 릴리스 노트](v0.1.0-alpha.9.md) | 관리자 이메일 로그인, 비밀번호 초기화 메일, 비밀번호 화면 | prerelease |
+| [v0.1.0-alpha.8 릴리스 노트](v0.1.0-alpha.8.md) | 즐겨찾기, 답글과 댓글 좋아요, 새 소식 종류 | prerelease |
+| [v0.1.0-alpha.7 릴리스 노트](v0.1.0-alpha.7.md) | 사진·댓글 신고, 앨범 나가기 | prerelease |
+| [v0.1.0-alpha.6 릴리스 노트](v0.1.0-alpha.6.md) | Google 계정을 기본 계정으로, 앱 안 계정 삭제, 보안 보완 | prerelease |
+| [v0.1.0-alpha.5 릴리스 노트](v0.1.0-alpha.5.md) | Google·Apple로 가입(초대 링크 즉시, 링크 없으면 관리자 승인) | prerelease |
+| [v0.1.0-alpha.4 릴리스 노트](v0.1.0-alpha.4.md) | Google·Apple 로그인 거절 이유를 서버 로그에 남김(무반응 진단) | prerelease 게시 |
+| [v0.1.0-alpha.3 릴리스 노트](v0.1.0-alpha.3.md) | Docker 구성에서 Google 로그인(키는 keys 컨테이너, 서버 격리 유지) | prerelease 게시 |
+| [v0.1.0-alpha.2 릴리스 노트](v0.1.0-alpha.2.md) | 두 번째 prerelease (Docker 격리, Google·Apple 로그인, 빠른 동기화, 초대 링크) | prerelease 게시 |
+| [v0.1.0-alpha.1 릴리스 노트](v0.1.0-alpha.1.md) | 첫 prerelease | 태그 발행 |

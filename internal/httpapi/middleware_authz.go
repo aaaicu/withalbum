@@ -117,6 +117,7 @@ var routePolicies = []RoutePolicy{
 	// is for an administrator on this Mac only (checked in the handler).
 	{"GET /api/v1/admin/backup", AccessServer, authz.ManageServer},
 	{"PUT /api/v1/admin/backup/settings", AccessServer, authz.ManageServer},
+	{"GET /api/v1/admin/backup/disks", AccessServer, authz.ManageServer},
 	{"POST /api/v1/admin/backup/run", AccessServer, authz.ManageServer},
 	{"POST /api/v1/admin/backup/check", AccessServer, authz.ManageServer},
 	{"POST /api/v1/admin/backup/verify", AccessServer, authz.ManageServer},
@@ -127,6 +128,8 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/folders", AccessSession, ""},
 	{"POST /api/v1/folders", AccessServer, authz.CreateAlbum},
 	{"GET /api/v1/folders/{folderID}", AccessAlbum, authz.GetAlbumMetadata},
+	// M108: the caller's own album nickname; every member and the owner.
+	{"PUT /api/v1/folders/{folderID}/nickname", AccessAlbum, authz.GetAlbumMetadata},
 	// Name (OWNER, MANAGER: RenameAlbum) and hide_location (OWNER:
 	// UpdateAlbumSettings), each decided in the handler (M94).
 	{"PATCH /api/v1/folders/{folderID}", AccessAlbum, authz.GetAlbumMetadata},
