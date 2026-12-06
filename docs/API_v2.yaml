@@ -2038,6 +2038,7 @@ paths:
                       properties:
                         url: {type: string, example: 'https://192.0.2.10:8787'}
                         payload: {type: string, example: 'withalbum://pair?relay=relay.example.org%3A443&rid=...&spki_sha256=...&url=https%3A%2F%2F192.0.2.10%3A8787&v=1', description: 'relay and rid only when the server uses a relay; public_url and public_route only with -funnel-url'}
+                        qr_png: {type: string, description: 'M105: the payload as a QR code, base64 PNG (absent if it cannot be encoded)'}
                   relay:
                     type: object
                     description: Only with -relay. Not available through the relay itself (403 not_available_via_relay).

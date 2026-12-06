@@ -7,6 +7,7 @@
 - `GET /api/v1/admin/backup/disks` (this computer only): the system disk and mounted disks with free space and whether the photo library is on the same disk (same device, or the same APFS container). Choosing one (`"disk"` in `PUT /admin/backup/settings`) creates "WithAlbum Backup" on it, registers it and turns on daily backups.
 - With automatic backups on, the newest snapshot is verified completely once a week (`last_check`, trigger `schedule`).
 - "접속" (was "서버 설정") explains the three ways out of the home — off, tailnet VPN (`tailscale serve`, recommended), public Funnel (only after confirming the login screen is public) — and shows which one is really in use: `GET /admin/server/tls` adds `outside` (`configured`, `last_tailnet_at`, `last_internet_at`, by the PROXY-header client address; memory only). Internet requests put a to-do on the status page (M106).
+- Setup guidance (M105): the setup screen ends with the six steps (storage, administrator, home connection, backup disk, out-of-home choice, wrap-up); the status page shows a "처음 설정" checklist computed from what the server reports (LAN on and a phone signed in, backup on another disk with automatic backups, an out-of-home choice or "home only") that disappears when everything is done; console and Docker details are folded under "고급 정보". `GET /admin/server/tls` pairing entries add `qr_png` so the dashboard shows the connection QR.
 - `GET /admin/backup` adds `same_disk`, `target_free_bytes`, `target_total_bytes`; `GET /admin/server/storage` adds `total_bytes`.
 
 ### Changed (documentation, M107)
