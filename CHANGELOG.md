@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed (signed Mac DMG)
+- The menu bar app DMG for v0.1.0-alpha.18 (`WithAlbumServer_0.1.0-alpha.18.dmg`) is signed with a Developer ID, notarized and stapled, and attached to that release; its SHA-256 is in the release notes. README and `docs/INSTALL_MACOS.md` now point to it. The CLI ZIP binaries stay unsigned.
+
 ## [0.1.0-alpha.18] — 2026-12-07 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.18.md](docs/releases/v0.1.0-alpha.18.md)
