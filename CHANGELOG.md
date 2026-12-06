@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.20] — 2026-12-07 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.20.md](docs/releases/v0.1.0-alpha.20.md)
+
 ### Changed (dashboard redesign, admin web improvement boards)
 - Five menus instead of nine: 홈 · 앨범 · 서버 · 사용자 · 설정. Wide screens keep a side menu (logo, menus, the signed-in account and server version); phones get a header and a bottom tab bar. The header chip "확인할 일 N" (or "모두 정상") opens 서버 › 상태; the 서버 menu shows the same count.
 - 서버 holds 상태 · 저장 · 백업 as one page with three tabs. 상태 answers in one line ("확인할 일 N개" / "모두 정상이에요"), lists each to-do as its own card with one button, then four numbers (server, disk, free space, last backup) and the reach (outside route with a badge, home devices). 저장 shows the photo disk as one usage bar (originals, other files, upload reserve, free), counts of kept originals and album items with the space saved by keeping one copy, and the checks in plain words; console commands are folded under "고급". 백업 shows three steps (choose a disk → turn on automatic backups → first backup), the quick and full library checks as two rows, and what a restore does in three lines.
