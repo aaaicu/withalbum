@@ -1718,6 +1718,9 @@ paths:
                   next_run: {type: [string, 'null'], format: date-time, description: Next scheduled backup}
                   target: {type: string, description: 'Backup folder (local only; empty: none)'}
                   target_state: {type: string, enum: [unset, ok, missing, not_registered, unavailable], description: local only}
+                  same_disk: {type: boolean, description: 'M104: the backup folder is on the disk of the photo library (absent when unknown or no folder)'}
+                  target_free_bytes: {type: integer, description: 'M104: free bytes of the backup disk (absent when unknown)'}
+                  target_total_bytes: {type: integer, description: 'M104: size of the backup disk (absent when unknown)'}
                   snapshots:
                     type: array
                     description: Finished snapshots, newest first, at most 30 (local only)
@@ -1738,7 +1741,13 @@ paths:
         not overlap the storage root. A folder that is not a backup target
         yet is registered (like backup -init, mode 0700) only with
         register true; otherwise 409 target_not_registered. Omit target to
-        keep the current folder, "" to clear it.
+        keep the current folder, "" to clear it. M104: "disk" (a path from
+        GET /admin/backup/disks) instead of target: the server creates (or
+        reuses) the folder "WithAlbum Backup" directly on that disk — a mount
+        point re-checked right before, or the home folder of the system disk
+        — registers it and uses it. When automatic backups are on, the newest
+        snapshot is also verified completely once a week (last_check,
+        trigger schedule).
       requestBody:
         required: true
         content:
@@ -1749,6 +1758,7 @@ paths:
               properties:
                 target: {type: string, description: Absolute path}
                 register: {type: boolean}
+                disk: {type: string, description: 'M104: a disk path from GET /admin/backup/disks (instead of target)'}
                 schedule: {type: string, enum: ['off', daily, weekly]}
                 hour: {type: integer, minimum: 0, maximum: 23}
                 weekday: {type: integer, minimum: 0, maximum: 6}
@@ -1767,8 +1777,44 @@ paths:
         '400': {description: 'invalid_request, target_not_absolute, target_missing, target_not_directory, target_overlaps_storage, target_unavailable, target_not_writable'}
         '401': {description: unauthorized}
         '403': {description: 'forbidden, csrf_failed, local_only (not on this computer)'}
+        '404': {description: 'disk_not_found (the disk is not mounted any more)'}
         '409': {description: 'target_not_registered, target_unset (a schedule needs a folder), backup_running'}
         '415': {description: json_required}
+  /api/v1/admin/backup/disks:
+    get:
+      tags: [Server Admin]
+      summary: Disks a backup could go to (SERVER_ADMIN on this computer, M104)
+      description: >-
+        The system disk (the home folder) and every mounted disk (/Volumes on
+        macOS; /mnt, /media on Linux), each once, with free space and
+        whether the photo library is on it. Paths: this computer only.
+      responses:
+        '200':
+          description: Disks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [disks, folder_name]
+                properties:
+                  folder_name: {type: string, description: 'The folder created on a chosen disk ("WithAlbum Backup")'}
+                  disks:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, path, folder, system, same_disk, free_bytes, total_bytes, has_folder, registered]
+                      properties:
+                        name: {type: string}
+                        path: {type: string, description: Mount point, or the home folder of the system disk}
+                        folder: {type: string, description: The backup folder on this disk}
+                        system: {type: boolean}
+                        same_disk: {type: boolean, description: The photo library is on this disk}
+                        free_bytes: {type: [integer, 'null']}
+                        total_bytes: {type: [integer, 'null']}
+                        has_folder: {type: boolean}
+                        registered: {type: boolean, description: The folder is already a backup target}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (not a SERVER_ADMIN), local_only (not on this computer)'}
   /api/v1/admin/backup/run:
     post:
       tags: [Server Admin]
@@ -1915,6 +1961,7 @@ paths:
                   storage: {type: string, enum: [ok, unavailable], description: 'unavailable: the storage disk is missing or was replaced. It stays unavailable until the server is restarted, also after the disk is reconnected.'}
                   integrity: {type: string, enum: [ok, warning]}
                   free_bytes: {type: [integer, 'null'], description: 'Free bytes of the volume; null where the platform cannot tell'}
+                  total_bytes: {type: integer, description: 'M104: size of the volume (absent where the platform cannot tell)'}
                   min_free_bytes: {type: integer, description: Reserve every upload must leave free}
                   usage:
                     type: object

@@ -188,3 +188,64 @@ func TestDashboardBackup(t *testing.T) {
 	wantError(t, "restore unconfirmed", e.adminFrom(t, "root", thisMac, "POST", "/api/v1/admin/backup/restore", `{"snapshot":"`+snap+`","confirm":"yes"}`), 400, "invalid_request")
 	wantError(t, "restore no restart", e.adminFrom(t, "root", thisMac, "POST", "/api/v1/admin/backup/restore", `{"snapshot":"`+snap+`","confirm":"복원"}`), 409, "restart_unavailable")
 }
+
+// TestBackupDisks (M104): this Mac lists where a backup could go (the home
+// folder of the system disk here, the photo library's disk marked), and
+// choosing a disk creates "WithAlbum Backup" on it, registers it and uses
+// it; the LAN dashboard sees no paths; an unknown disk is refused.
+func TestBackupDisks(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	e := newACLEnv(t)
+	wantError(t, "lan", e.adminFrom(t, "root", lanPC, "GET", "/api/v1/admin/backup/disks", ""), 403, "local_only")
+	wantError(t, "user", e.adminFrom(t, "owner", thisMac, "GET", "/api/v1/admin/backup/disks", ""), 403, "forbidden")
+	m := wantJSON(t, "disks", e.adminFrom(t, "root", thisMac, "GET", "/api/v1/admin/backup/disks", ""), 200)
+	disks, _ := m["disks"].([]any)
+	if len(disks) == 0 || m["folder_name"] != "WithAlbum Backup" {
+		t.Fatalf("disks %v", m)
+	}
+	sys := disks[0].(map[string]any)
+	if sys["system"] != true || sys["path"] != home || sys["has_folder"] != false {
+		t.Fatalf("system disk %v", sys)
+	}
+	wantError(t, "unknown disk", e.adminFrom(t, "root", thisMac, "PUT", "/api/v1/admin/backup/settings",
+		`{"disk":"/nowhere","schedule":"daily","hour":3,"weekday":0,"keep":14}`), 404, "disk_not_found")
+	r := wantJSON(t, "choose", e.adminFrom(t, "root", thisMac, "PUT", "/api/v1/admin/backup/settings",
+		`{"disk":`+jsonString(home)+`,"schedule":"daily","hour":3,"weekday":0,"keep":14}`), 200)
+	real, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(real, "WithAlbum Backup")
+	if r["target"] != folder || r["registered"] != true || r["target_state"] != "ok" {
+		t.Fatalf("choose %v", r)
+	}
+	if fi, err := os.Stat(folder); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("folder %v %v", fi, err)
+	}
+	b := wantJSON(t, "state", e.adminFrom(t, "root", thisMac, "GET", "/api/v1/admin/backup", ""), 200)
+	if _, ok := b["same_disk"].(bool); !ok {
+		t.Errorf("no same_disk: %v", b)
+	}
+	if _, ok := b["target_free_bytes"].(float64); !ok {
+		t.Errorf("no target_free_bytes: %v", b)
+	}
+	lan := wantJSON(t, "lan state", e.adminFrom(t, "root", lanPC, "GET", "/api/v1/admin/backup", ""), 200)
+	if _, ok := lan["target"]; ok {
+		t.Errorf("LAN sees the path: %v", lan)
+	}
+	// Choosing the same disk again reuses the folder.
+	r = wantJSON(t, "again", e.adminFrom(t, "root", thisMac, "PUT", "/api/v1/admin/backup/settings",
+		`{"disk":`+jsonString(home)+`,"schedule":"weekly","hour":4,"weekday":0,"keep":14}`), 200)
+	if r["target"] != folder {
+		t.Fatalf("again %v", r)
+	}
+	m = wantJSON(t, "disks again", e.adminFrom(t, "root", thisMac, "GET", "/api/v1/admin/backup/disks", ""), 200)
+	if d := m["disks"].([]any)[0].(map[string]any); d["has_folder"] != true || d["registered"] != true {
+		t.Fatalf("disk after %v", d)
+	}
+}
+
+func jsonString(s string) string {
+	return `"` + strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `"`, `\"`) + `"`
+}
