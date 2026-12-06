@@ -65,7 +65,7 @@ goreleaser check && goreleaser release --snapshot --clean
    ```
 4. Actions의 "GitHub Release"가 테스트 → 초안 prerelease(압축 파일 5개 + `checksums.txt` + 릴리스 노트)를 만듭니다.
 5. GitHub Releases 화면에서 초안을 검토: "Set as a pre-release" 체크 상태, 파일 5개+체크섬, 노트의 알려진 제약·미검증 항목. 받은 zip 하나를 `shasum -a 256 -c checksums.txt --ignore-missing`로 확인한 뒤 **Publish release**.
-6. README 다운로드 표의 "미게시"를 갱신.
+6. `docs/releases/README.md` 표에 한 줄 추가, 루트 README의 "5분 시작" 예시 버전(`V=`)과 `docs/INSTALL_LINUX.md` 예시 버전을 새 버전으로. 서명·공증 DMG를 올렸다면 README 지원 플랫폼 표·`INSTALL_MACOS.md` 머리말도 바꾼다.
 
 정식 태그(`v1.0.0`처럼 접미사 없는 태그)는 워크플로를 시작하지 않습니다. 정식판으로 가려면 아래 조건과 함께 워크플로·설정을 의도적으로 바꿔야 합니다.
 

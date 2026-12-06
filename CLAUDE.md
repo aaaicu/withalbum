@@ -1,6 +1,6 @@
 # CLAUDE.md — 위드앨범 개발 에이전트의 작업 원칙
 
-<!-- Claude Code에게: 이 문서는 프로젝트 루트의 지속 규칙이다. 작업마다 README.md 및 최신 사용자 변경사항과 함께 읽을 것. -->
+<!-- Claude Code에게: 이 문서는 프로젝트 루트의 지속 규칙이다. 작업마다 docs/DEVELOPMENT.md(옛 README) 및 최신 사용자 변경사항과 함께 읽을 것. 루트 README.md는 사용자용 안내. -->
 
 ## 프로젝트 본질
 
@@ -14,7 +14,7 @@
 ## 신뢰도 및 기준 문서
 
 1. 현재 사용자의 명시적 요구
-2. 루트 [`README.md`](README.md) — 최신 통합 사용/설계/코드 상태와 **HTML 주석** 모두 읽기
+2. [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)(2026-12-07까지의 README) — 최신 통합 설계/코드 상태와 **HTML 주석** 모두 읽기. 루트 [`README.md`](README.md)는 사용자용 안내(제품·지원 플랫폼·다운로드·시작·집 밖 연결·백업) — 사용자에게 보이는 사실이 바뀌면 같이 고친다
 3. [`docs/PRODUCT_ARCHITECTURE_v1.4.md`](docs/PRODUCT_ARCHITECTURE_v1.4.md), [`docs/ACCESS_CONTROL_v1.4.md`](docs/ACCESS_CONTROL_v1.4.md)
 4. `docs/STORAGE_ARCHITECTURE_v1.3.md`, `docs/CLIENT_SYNC_STATES.md`, `docs/GOOGLE_DRIVE_MODE_v1.3.md`
 5. 과거 v1.2/v1.3/아카이브 (결정 변경의 맥락 확인용, 최신 설계 대체 금지)
@@ -26,7 +26,7 @@
 3. 구현 계획/영향 범위/테스트 계획을 작성하고 **작고 검증 가능한 변경 단위**로 작업한다.
 4. 안전한 DB 및 파일 저장, 로그인·ACL을 먼저 완성한다. 모바일·Drive는 기본 아키텍처를 깨지 않도록 경계만 설계하고 우선 구현하지 않는다.
 5. 변경마다 테스트를 추가하고 `go test -race ./...`, `go vet ./...`, `gofmt`를 수행. Mac/Pi 빌드 통과만으로 실기기 동작했다고 말하지 않는다.
-6. README/Feature Status/관련 API·스키마 문서를 코드 변경과 동시에 갱신한다. 체크박스는 통합 검증을 거쳐서만 완료로 바꾼다.
+6. README(사용자용)·docs/DEVELOPMENT.md/Feature Status/관련 API·스키마 문서를 코드 변경과 동시에 갱신한다. 체크박스는 통합 검증을 거쳐서만 완료로 바꾼다.
 
 ## 현재 코드의 진짜 상태 (절대 혼동 금지)
 
@@ -62,7 +62,7 @@
 - 앨범 커버(M102, 마이그레이션 0030 `folder_covers`): 사진(asset_id, FK 아님 — 휴지통·정리 뒤엔 읽을 때 빠짐) 또는 DB BLOB 이미지(≤4MB JPEG/PNG, `image.DecodeConfig`로 확인). folderAccessQuery가 커버 열을 함께 읽고 `coverView`가 비공개·휴지통을 거른다. 권한 `authz.SetAlbumCover`(오너·관리자), 앨범 삭제 정리는 CASCADE.
 - 원본 회수(M99, 마이그레이션 0029): 휴지통 정리(`PurgeTrash`)는 `purged_at`만 표시하고 자산·blobs 행은 남긴다(피드 이벤트가 참조). `PurgeExpired` 끝에 `ReclaimOriginals`가 어느 앨범에서도 닿지 않는(링크가 모두 purged인) 자산만 붙잡은 원본·미리보기·짝 영상을 `reclaimed_at`으로 표시하고 앨범 정리와 같은 detach(쓰기 잠금 안, 커밋 직전) → `RemoveDetached`. 같은 바이트 업로드는 `ON CONFLICT ... SET reclaimed_at = NULL`. 회수된 행은 파일이 없는 게 정상: ForEachBlob·HasBlob·StorageUsage·verify·backup 매니페스트(스키마 29 이상)·미리보기/캡처/재생 대기열이 모두 제외한다. blobs를 새로 읽는 코드는 `reclaimed_at IS NULL`을 잊지 말 것.
 - 이 저장소에 Flutter/iOS/Android 앱 코드는 없음(비공개 앱 저장소가 `docs/API_v2.yaml`만 사용). 서버의 OAuth Drive·외부 통신(M54 로그인 공개키 받기만 예외), 실시간 푸시, 원격/클라우드 백업은 없음. 관리 화면 백업(M89, `internal/httpapi/backup_admin.go`): 같은 `backup.Backup`을 백그라운드로·매일/매주 일정(서버 실행 중, 1분마다 확인)·스냅샷 검증, 설정 `.system/backup.json`, **백업 폴더 지정은 주 리스너+루프백 주소에서만**(`localAdmin`, LAN 관리 화면엔 경로·목록 숨김), 폴더를 만들지 않음. M100: 원본 전체 검사(verify, 백그라운드·읽기 전용)·**복원은 이 Mac 관리 화면에서**(스냅샷 전수 검증 → 저장소 루트에 복원 요청 → 서버가 스스로 exec 재시작 → 다음 시작이 openApp 전에 `backup.RunPendingRestore` → 결과 파일), 복원은 `.system/tls`·`backup.json`을 유지(콘솔 포함). httptest·실제 Chrome·실바이너리 재시작 복원 스모크로 검증. 메뉴 막대 앱 DMG는 서명 없음.
-- README v1.5는 **기획·인수인계 정리판**이고 새 기능 릴리스가 아님.
+- docs/DEVELOPMENT.md(옛 README v1.5)는 **기획·인수인계 정리판**이고 새 기능 릴리스가 아님. 루트 README는 2026-12-07 사용자용으로 새로 씀(M107).
 
 ## 보안 불변식 (위반하는 변경 금지)
 
