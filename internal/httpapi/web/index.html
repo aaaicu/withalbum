@@ -79,11 +79,17 @@
     /* the shield with a check marks only originals the server verified and keeps */
     .kept { color: var(--fg-positive); }
 
-    /* top bar */
-    .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--x4); min-height: 56px; padding: var(--x2) var(--x5); background: var(--bg-layer); border-bottom: 1px solid var(--stroke-neutral-weak); }
-    .brand { display: flex; align-items: center; gap: var(--x2); font-size: 18px; line-height: 24px; font-weight: 700; }
-    .mark { width: 28px; height: 28px; }
-    .mark.big { width: 44px; height: 44px; }
+    /* chips (status labels, not buttons) */
+    .chip { display: inline-flex; align-items: center; gap: var(--x1); min-height: 24px; padding: var(--x1) var(--x2); border-radius: var(--r1_5); background: var(--bg-neutral-weak); color: var(--fg-neutral); font-size: 12px; line-height: 16px; font-weight: 500; }
+    .chip-critical { background: var(--bg-critical-weak); color: var(--fg-critical-contrast); }
+    .chip-warn { background: var(--bg-warning-weak); color: var(--fg-warning-contrast); }
+    .chip .ico.warnmark { color: var(--fg-warning); }
+    .chip-critical .ico.warnmark { color: var(--fg-critical); }
+    .count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--bg-brand-solid); color: var(--fg-on-brand-solid); font-size: 12px; line-height: 20px; font-weight: 700; text-align: center; }
+    .dot-alert { margin-left: auto; width: 8px; height: 8px; border-radius: 4px; background: var(--fg-critical); flex: none; }
+
+    /* app shell (2026-12-07 admin web redesign): side menu on wide screens,
+       a header and a bottom tab bar on phones */
     /* WithAlbum logo (2026-12-06 "With Violet"): two U strokes over a tile,
        multiplied on light, screened on dark. Same shape as the app icon. */
     .logo { display: block; flex: none; isolation: isolate; }
@@ -94,43 +100,50 @@
       .logo-bg { fill: #16171b; } .logo-a { stroke: #9b8cff; } .logo-b { stroke: #ff8fa8; }
       .logo path { mix-blend-mode: screen; } .logo-edge { stroke: #ffffff17; }
     }
-    .top-right { margin-left: auto; display: flex; align-items: center; gap: var(--x2); }
-    .user { display: inline-flex; align-items: center; gap: var(--x2); min-height: var(--touch); padding: 0 var(--x2_5) 0 var(--x1); border-radius: var(--r2); text-decoration: none; font-size: 14px; line-height: 19px; font-weight: 500; }
-    .user:hover { background: var(--bg-neutral-weak); color: var(--fg-neutral); }
-    .avatar { width: 32px; height: 32px; border-radius: 16px; background: var(--bg-neutral-weak); display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; }
-    .user small { color: var(--fg-neutral-muted); font-size: 12px; }
-
-    /* chips (status labels, not buttons) */
-    .chip { display: inline-flex; align-items: center; gap: var(--x1); min-height: 24px; padding: var(--x1) var(--x2); border-radius: var(--r1_5); background: var(--bg-neutral-weak); color: var(--fg-neutral); font-size: 12px; line-height: 16px; font-weight: 500; }
-    .chip-critical { background: var(--bg-critical-weak); color: var(--fg-critical-contrast); }
-    .chip-warn { background: var(--bg-warning-weak); color: var(--fg-warning-contrast); }
-    .chip .ico.warnmark { color: var(--fg-warning); }
-    .chip-critical .ico.warnmark { color: var(--fg-critical); }
-    .count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--bg-brand-solid); color: var(--fg-on-brand-solid); font-size: 12px; line-height: 20px; font-weight: 700; text-align: center; }
-    .dot-alert { margin-left: auto; width: 8px; height: 8px; border-radius: 4px; background: var(--fg-critical); flex: none; }
-
-    /* layout: side menu + content */
-    .layout { display: flex; min-height: calc(100vh - 56px); }
-    .sidenav { flex: 0 0 240px; padding: var(--x4) var(--x3); background: var(--bg-layer); border-right: 1px solid var(--stroke-neutral-weak); display: flex; flex-direction: column; gap: 2px; }
-    .nav-group { padding: var(--x2) var(--x3) var(--x1_5); font-size: 13px; line-height: 18px; font-weight: 700; color: var(--fg-neutral-muted); }
-    .sidenav a { display: flex; align-items: center; gap: var(--x2_5); min-height: var(--touch); padding: var(--x2_5) var(--x3); border-radius: var(--r2_5); color: var(--fg-neutral-muted); text-decoration: none; font-size: 16px; line-height: 22px; }
-    .sidenav a:hover { background: var(--bg-layer-pressed); color: var(--fg-neutral); }
-    .sidenav > a[aria-current] { background: var(--bg-neutral-weak); color: var(--fg-neutral); font-weight: 700; }
-    .nav-foot { margin-top: auto; padding: var(--x3); border-radius: var(--r2_5); background: var(--bg-neutral-muted); font-size: 13px; line-height: 18px; color: var(--fg-neutral-muted); }
+    .wordmark { font-size: 19px; line-height: 1.15; font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; color: var(--fg-neutral); }
+    .mark { width: 32px; height: 32px; }
+    .mark.big { width: 44px; height: 44px; }
+    .brand { display: flex; align-items: center; gap: 9px; color: var(--fg-neutral); text-decoration: none; font-size: 18px; line-height: 24px; font-weight: 700; }
+    .brand:hover { color: var(--fg-neutral); }
+    .layout { display: flex; min-height: 100vh; }
+    .sidenav { flex: 0 0 240px; position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: var(--x6) var(--x4); background: var(--bg-layer); box-shadow: 1px 0 0 var(--stroke-neutral-muted); display: flex; flex-direction: column; gap: var(--x6); z-index: 20; }
+    .nav-brand { display: flex; align-items: center; gap: 9px; padding: 0 6px; text-decoration: none; }
+    .nav-items { display: flex; flex-direction: column; gap: var(--x1); }
+    .nav-items a { position: relative; display: flex; align-items: center; gap: var(--x3); min-height: 48px; padding: 0 var(--x3_5); border-radius: var(--r3); color: var(--fg-neutral-muted); text-decoration: none; font-size: 15px; line-height: 22px; font-weight: 500; white-space: nowrap; }
+    .nav-items a:hover { background: var(--bg-layer-pressed); color: var(--fg-neutral); }
+    .nav-items a[aria-current] { background: var(--bg-brand-weak); color: var(--fg-brand-contrast); font-weight: 700; }
+    .nav-ico { display: grid; place-items: center; }
+    .count.bad { background: var(--fg-critical); color: #fff; }
+    .nav-foot { margin-top: auto; display: flex; align-items: center; gap: var(--x2_5); padding: var(--x2) var(--x3_5); border-radius: var(--r3); color: var(--fg-neutral-muted); text-decoration: none; font-size: 13px; line-height: 20px; }
+    .nav-foot:hover { background: var(--bg-layer-pressed); color: var(--fg-neutral-muted); }
     .nav-foot strong { color: var(--fg-neutral); }
-    .content { flex: 1 1 auto; min-width: 0; padding: var(--x6) var(--x6) var(--x10); display: flex; flex-direction: column; gap: var(--x3); }
+    .nav-foot .caption { display: block; }
+    .who-text { min-width: 0; overflow-wrap: anywhere; }
+    .avatar { width: 32px; height: 32px; border-radius: 16px; background: var(--bg-neutral-weak); display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; color: var(--fg-neutral); }
+    .main-col { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+    .apphead { display: flex; align-items: center; justify-content: flex-end; gap: var(--x2); min-height: 64px; padding: var(--x4) 32px 0; }
+    .apphead .brand { display: none; }
+    #statusChip { min-height: 32px; padding: 0 var(--x3); border-radius: 16px; font-size: 13px; font-weight: 700; text-decoration: none; }
+    .chip-ok { background: var(--bg-positive-weak); color: var(--fg-positive); }
+    .chip-dot { width: 8px; height: 8px; border-radius: 4px; background: currentColor; flex: none; }
+    .content { flex: 1 1 auto; width: 100%; max-width: 1136px; margin: 0 auto; min-width: 0; padding: var(--x2) 32px var(--x10); display: flex; flex-direction: column; gap: var(--x4); }
     .pane { display: flex; flex-direction: column; gap: var(--x3); }
     .app-code { font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: .12em; text-align: center; padding: var(--x3) 0; color: var(--fg-neutral); }
     .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--x4); padding: var(--x2) var(--x1) var(--x3); }
     .page-head > div:first-child { display: flex; flex-direction: column; gap: var(--x1_5); }
     .page-head h1:focus { outline: none; }
+    .back { display: inline-flex; align-items: center; gap: 2px; align-self: flex-start; min-height: var(--touch); margin-left: -6px; color: var(--fg-neutral-muted); text-decoration: none; font-size: 15px; font-weight: 700; }
+    .subtabs { display: flex; padding: var(--x1); border-radius: var(--r-full); background: var(--bg-neutral-weak); max-width: 420px; width: 100%; }
+    .subtabs a { flex: 1; min-height: 40px; display: grid; place-items: center; border-radius: var(--r-full); color: var(--fg-neutral-muted); text-decoration: none; font-size: 15px; font-weight: 700; }
+    .subtabs a[aria-current] { background: var(--bg-layer); color: var(--fg-neutral); box-shadow: 0 1px 3px #0000001a; }
+    .center { text-align: center; }
     .actions { display: flex; flex-wrap: wrap; gap: var(--x2); }
 
     /* cards and grids */
-    .card { background: var(--bg-layer); border-radius: var(--r4); padding: var(--x5); display: flex; flex-direction: column; gap: var(--x3); min-width: 0; }
+    .card { background: var(--bg-layer); border-radius: 20px; padding: var(--x5); display: flex; flex-direction: column; gap: var(--x3); min-width: 0; }
     .card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--x3); }
     .more { display: inline-flex; align-items: center; gap: 2px; min-height: var(--touch); font-size: 14px; line-height: 19px; color: var(--fg-neutral-muted); text-decoration: none; }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: var(--x3); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: var(--x3); }
     .stat { gap: var(--x1_5); }
     .stat-label { display: flex; align-items: center; gap: var(--x1_5); font-size: 13px; line-height: 18px; color: var(--fg-neutral-muted); }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: var(--x3); align-items: start; }
@@ -255,6 +268,7 @@
 
     /* users table (D-07): white card, light header, hairline row tops */
     .card.table-card { padding: var(--x2) 0; gap: 0; }
+    .card.table-card > .card-head { padding: var(--x3) var(--x5) var(--x1); }
     .utable { min-width: 760px; }
     .utable th, .utable td { padding: var(--x3); border-bottom: 0; }
     .utable th { font-weight: 500; color: var(--fg-neutral-subtle); }
@@ -289,7 +303,10 @@
     .rchip.bad { background: var(--bg-critical-weak); color: var(--fg-critical-contrast); }
     .rchip.wait { background: var(--bg-layer); box-shadow: inset 0 0 0 1px var(--stroke-neutral-weak); }
     /* small tags (D-05/07): account state in the users table, roles in the member list */
-    .tag { display: inline-flex; align-items: center; min-height: 20px; padding: 2px var(--x1_5); border-radius: 4px; background: var(--bg-neutral-weak); color: var(--fg-neutral); font-size: 11px; line-height: 15px; font-weight: 500; white-space: nowrap; flex: none; }
+    .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--x2_5); border-radius: 12px; background: var(--bg-neutral-weak); color: var(--fg-neutral); font-size: 13px; line-height: 18px; font-weight: 700; white-space: nowrap; flex: none; }
+    .tag.ok { background: var(--bg-positive-weak); color: var(--fg-positive); }
+    .tag.brand { background: var(--bg-brand-weak); color: var(--fg-brand-contrast); }
+    .tag.critical { background: var(--bg-critical-weak); color: var(--fg-critical-contrast); }
     .tag.muted { color: var(--fg-neutral-muted); }
     .tag.solid { background: var(--bg-neutral-solid); color: var(--fg-on-neutral-solid); }
     .tag.warn { background: var(--bg-warning-weak); color: var(--fg-warning-contrast); }
@@ -343,11 +360,6 @@
     .album-row { display: flex; align-items: center; gap: var(--x3); min-height: 64px; padding: var(--x2_5) var(--x5); color: var(--fg-neutral); text-decoration: none; }
     .album-row:hover { background: var(--bg-layer-pressed); color: var(--fg-neutral); }
     .stats-line { font-size: 14px; line-height: 19px; color: var(--fg-neutral-muted); overflow-wrap: anywhere; }
-    /* side menu: the open album list under "내 앨범" */
-    .nav-sub { display: flex; flex-direction: column; gap: 2px; padding: var(--x1) 0 var(--x2) 32px; }
-    .sidenav .nav-sub a { min-height: 36px; padding: 7px var(--x3); border-radius: var(--r2); font-size: 14px; line-height: 19px; overflow-wrap: anywhere; }
-    .sidenav .nav-sub a[aria-current="page"] { background: transparent; color: var(--fg-neutral); font-weight: 700; }
-    .sidenav .nav-sub a:hover { background: var(--bg-layer-pressed); }
     /* album detail: photos take the room, members sit beside them */
     .album-grid { display: flex; flex-wrap: wrap; gap: var(--x3); align-items: flex-start; }
     .album-grid > .card { flex: 1 1 100%; }
@@ -359,26 +371,105 @@
     .tile { aspect-ratio: 1; border-radius: var(--r1_5); background: var(--bg-neutral-weak); color: var(--fg-neutral-subtle); display: grid; place-items: center; overflow: hidden; }
     .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
     /* home (2026-12-07): album covers like the app, status sentence for administrators */
-    .cover-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr)); gap: var(--x4) var(--x3); }
-    .cover { display: flex; flex-direction: column; gap: var(--x1); color: var(--fg-neutral); text-decoration: none; min-width: 0; }
-    .cover-img { aspect-ratio: 1; border-radius: var(--r3); background: var(--bg-neutral-weak); color: var(--fg-neutral-subtle); display: grid; place-items: center; overflow: hidden; }
-    .cover-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .cover-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cover-meta { font-size: 13px; color: var(--fg-neutral-muted); }
-    .cover:focus-visible .cover-img { outline: 2px solid var(--stroke-focus-ring); outline-offset: 2px; }
     .invite-card { background: var(--bg-brand-weak); }
     .out-opts { display: grid; gap: var(--x2); }
-    .out-opt { text-align: left; display: flex; flex-direction: column; gap: var(--x1); padding: var(--x3) var(--x4); border-radius: var(--r3); border: 1px solid var(--stroke-neutral-weak); background: var(--bg-layer-default, transparent); color: var(--fg-neutral); font: inherit; cursor: pointer; }
-    .out-opt[aria-checked="true"] { border: 2px solid var(--bg-brand-solid); background: var(--bg-brand-weak); }
-    .out-opt.now strong::after { content: " · 지금"; color: var(--fg-brand); }
-    .status-hero { display: flex; gap: var(--x3); align-items: center; padding: var(--x4) var(--x5); border-radius: var(--r4); background: var(--bg-layer); }
-    .status-hero.ok { background: var(--bg-positive-weak, var(--bg-layer)); }
+    .out-opts { gap: var(--x2_5); }
+    .out-opt { width: 100%; text-align: left; display: flex; flex-direction: column; gap: var(--x2); padding: var(--x3_5) var(--x4); border: 0; border-radius: var(--r4); background: var(--bg-layer); box-shadow: inset 0 0 0 2px var(--stroke-neutral-weak); color: var(--fg-neutral); font: inherit; cursor: pointer; }
+    .out-opt[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--bg-brand-solid); }
+    .out-opt.now[aria-checked="true"][data-out="funnel"] { box-shadow: inset 0 0 0 2px var(--fg-warning); }
+    .opt-head { display: flex; align-items: center; gap: var(--x2_5); }
+    .opt-head strong { flex: 1; font-size: 16px; line-height: 22px; }
+    .opt-head .ico { color: var(--fg-neutral-muted); }
+    .safety { display: flex; gap: 3px; align-items: center; }
+    .safety > span:not(.caption) { width: 30px; height: 6px; border-radius: 3px; background: var(--stroke-neutral-weak); }
+    .safety[data-level="3"] > span:nth-child(-n+3), .safety[data-level="2"] > span:nth-child(-n+2) { background: #8e78f8; }
+    .safety[data-level="1"] > span:nth-child(1) { background: #e8a317; }
+    .safety .caption { margin-left: var(--x1_5); }
+    .warn-card { background: var(--bg-warning-weak); }
+    .agree { align-items: flex-start; }
+    .qr-list { display: flex; flex-wrap: wrap; gap: var(--x3); }
+    .qr-item { flex: 1 1 240px; display: flex; flex-direction: column; gap: var(--x2); }
+    .qr-box { display: flex; flex-direction: column; align-items: center; gap: var(--x2_5); padding: var(--x4); border-radius: var(--r4); background: var(--bg-neutral-weak); }
+    .pair-qr { width: 168px; height: 168px; image-rendering: pixelated; background: #fff; border-radius: var(--r2); }
+    .status-hero { display: flex; gap: var(--x3); align-items: center; padding: var(--x5); border-radius: 20px; background: var(--bg-layer); }
+    .status-hero.ok { background: var(--bg-positive-weak); }
     .status-hero.warn { background: var(--bg-warning-weak); }
     .status-hero.critical { background: var(--bg-critical-weak); }
-    .hero-dot { width: 28px; height: 28px; border-radius: 50%; flex: none; background: var(--fg-neutral-subtle); }
-    .status-hero.ok .hero-dot { background: var(--fg-positive); }
-    .status-hero.warn .hero-dot { background: var(--fg-warning); }
-    .status-hero.critical .hero-dot { background: var(--fg-critical); }
+    .hero-icon, .summary-icon { width: 44px; height: 44px; border-radius: 22px; flex: none; display: grid; place-items: center; background: var(--bg-layer); color: var(--fg-neutral-subtle); }
+    .ok > .hero-icon, .ok > .summary-icon { color: var(--fg-positive); }
+    .warn > .hero-icon, .warn > .summary-icon { color: var(--fg-warning); }
+    .critical > .hero-icon, .critical > .summary-icon { color: var(--fg-critical); }
+    .hero-title { font-size: 22px; line-height: 30px; font-weight: 700; }
+    .status-hero.warn .caption, .summary.warn .caption { color: var(--fg-warning-contrast); }
+    .status-hero.critical .caption, .summary.critical .caption { color: var(--fg-critical-contrast); }
+    .summary { flex-direction: row; align-items: center; gap: var(--x3); color: var(--fg-neutral); text-decoration: none; }
+    .summary:hover { color: var(--fg-neutral); }
+    .summary.warn { background: var(--bg-warning-weak); }
+    .summary.critical { background: var(--bg-critical-weak); }
+    .summary-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .summary-title { font-size: 17px; line-height: 24px; font-weight: 700; }
+    .todo-list { display: flex; flex-direction: column; gap: var(--x3); }
+    .todo-list:empty { display: none; }
+    .todo { flex-direction: row; align-items: flex-start; gap: var(--x3); }
+    .todo .row-text { display: flex; flex-direction: column; gap: var(--x1_5); }
+    .todo .row-title { font-size: 16px; line-height: 22px; font-weight: 700; }
+    .todo-icon { width: 40px; height: 40px; border-radius: 20px; flex: none; display: grid; place-items: center; background: var(--bg-warning-weak); color: var(--fg-warning); }
+    .todo-critical .todo-icon { background: var(--bg-critical-weak); color: var(--fg-critical); }
+    .todo-info .todo-icon { background: var(--bg-informative-weak); color: var(--fg-informative); }
+    /* home: first setup with a progress bar, albums and activity side by side on wide screens */
+    .home-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--x4); }
+    .home-main { flex: 3 1 520px; min-width: 0; display: flex; flex-direction: column; gap: var(--x4); }
+    .home-side { flex: 2 1 360px; min-width: 0; display: flex; flex-direction: column; gap: var(--x4); }
+    .setup-count { font-size: 14px; font-weight: 700; color: var(--fg-brand); }
+    .progress { height: 8px; border-radius: 4px; background: var(--stroke-neutral-weak); overflow: hidden; }
+    .progress span { display: block; width: 0; height: 8px; background: var(--bg-brand-solid); }
+    .setup-done { display: flex; align-items: center; gap: var(--x2); font-size: 14px; line-height: 20px; color: var(--fg-neutral-muted); }
+    .setup-done .ico { color: var(--fg-positive); }
+    .setup-steps { display: flex; flex-direction: column; }
+    .setup-steps .row { padding: var(--x3) 0; border-top: 1px solid var(--stroke-neutral-muted); flex-wrap: wrap; }
+    .setup-steps .row-text { flex: 1 1 160px; }
+    .step-num { flex: none; width: 28px; height: 28px; border-radius: 14px; box-shadow: inset 0 0 0 2px var(--stroke-neutral-weak); display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--fg-neutral-muted); }
+    .setup-foot { padding-top: var(--x3); border-top: 1px solid var(--stroke-neutral-muted); }
+    .thumb.round { width: 40px; height: 40px; border-radius: 20px; overflow: hidden; }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    /* 서버 › 저장: one usage bar and plain counts */
+    .meter { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--stroke-neutral-weak); }
+    .meter span { height: 100%; }
+    .seg-photo { background: var(--bg-brand-solid); }
+    .seg-other { background: var(--fg-neutral-subtle); }
+    .seg-reserve { background: #e8a317; }
+    .seg-free { background: var(--stroke-neutral-weak); }
+    .legend { display: flex; flex-direction: column; gap: var(--x2); font-size: 14px; line-height: 20px; }
+    .legend li { display: flex; align-items: center; gap: var(--x2); }
+    .legend strong { margin-left: auto; }
+    .key { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+    .bignums { display: grid; grid-template-columns: 1fr 1fr; gap: var(--x3); }
+    .bignums > div { display: flex; flex-direction: column; gap: 2px; padding: var(--x3_5); border-radius: var(--r4); background: var(--bg-neutral-muted); }
+    .bignums strong { font-size: 24px; line-height: 32px; }
+    details.adv > summary, details.fold > summary { cursor: pointer; }
+    details.adv > summary { min-height: var(--touch); display: flex; align-items: center; font-size: 14px; font-weight: 700; color: var(--fg-neutral); }
+    details.fold > summary { list-style: none; display: flex; align-items: center; gap: var(--x3); min-height: var(--touch); }
+    details.fold > summary::-webkit-details-marker { display: none; }
+    details.fold[open] > summary .chev { transform: rotate(180deg); }
+    details.fold > :not(summary) { margin-top: var(--x3); }
+    /* 서버 › 백업: three steps */
+    .tracker { display: flex; flex-wrap: wrap; gap: var(--x2); }
+    .tracker li { flex: 1 1 140px; display: flex; align-items: center; gap: var(--x2); padding: var(--x2_5) var(--x3); border-radius: var(--r3); background: var(--bg-neutral-muted); font-size: 14px; line-height: 20px; color: var(--fg-neutral-muted); }
+    .tracker .num { background: var(--stroke-neutral-weak); color: var(--fg-neutral-muted); }
+    .tracker li.done { background: var(--bg-positive-weak); color: var(--fg-neutral); }
+    .tracker li.done .num { background: var(--fg-positive); color: #fff; }
+    /* 설정 › 메일: two steps */
+    .stepper { display: flex; gap: var(--x2); }
+    .stepper li { flex: 1; display: flex; align-items: center; gap: var(--x2); padding: var(--x2_5) var(--x3); border-radius: var(--r3); background: var(--bg-layer); font-size: 14px; font-weight: 700; color: var(--fg-neutral-muted); }
+    .stepper li.now { box-shadow: inset 0 0 0 2px var(--bg-brand-solid); color: var(--fg-neutral); }
+    .stepper li.done .num { background: var(--fg-positive); color: #fff; }
+    /* 설정 menu */
+    .set-group { display: flex; flex-direction: column; gap: var(--x2); }
+    .group-title { font-size: 14px; line-height: 20px; font-weight: 700; color: var(--fg-neutral-muted); padding: 0 var(--x1); }
+    .set-group .card.flush { padding: var(--x1) 0; }
+    .album-row .row-title .tag, .row-title .tag { margin-left: var(--x1_5); vertical-align: middle; }
+    .user-card { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+    .narrow-only { display: none; }
     .tile.live { position: relative; }
     .tile .live-mark { position: absolute; top: var(--x1); left: var(--x1); padding: 0 var(--x1); border-radius: var(--r1_5); background: var(--bg-neutral-weak); color: var(--fg-neutral); font-size: 11px; line-height: 16px; font-weight: 600; }
     .mrows { display: flex; flex-direction: column; }
@@ -397,14 +488,25 @@
 
     @media (max-width: 760px) {
       .layout { flex-direction: column; }
-      .sidenav { flex: none; flex-direction: row; overflow-x: auto; padding: var(--x2); border-right: 0; border-bottom: 1px solid var(--stroke-neutral-weak); }
-      .sidenav a { flex: none; white-space: nowrap; }
-      .nav-group, .nav-foot, .nav-sub { display: none; }
-      .content { padding: var(--x4) var(--x4) var(--x10); }
-      .topbar { padding: var(--x2) var(--x4); }
-      .user .who-text { display: none; }
+      .sidenav { position: fixed; left: 0; right: 0; bottom: 0; top: auto; height: auto; overflow: visible; flex-direction: row; gap: 0; padding: var(--x1_5) var(--x2) calc(var(--x1_5) + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -1px 0 var(--stroke-neutral-muted); }
+      .nav-brand, .nav-foot { display: none !important; }
+      .nav-items { flex: 1; flex-direction: row; gap: 0; }
+      .nav-items a { flex: 1; flex-direction: column; justify-content: center; gap: 3px; min-height: 56px; padding: 0; border-radius: 0; font-size: 12px; line-height: 16px; }
+      .nav-items a:hover, .nav-items a[aria-current] { background: transparent; }
+      .nav-items a[aria-current] { color: var(--fg-brand); }
+      .nav-ico { width: 52px; height: 30px; border-radius: 15px; }
+      .nav-items a[aria-current] .nav-ico { background: var(--bg-brand-weak); }
+      .nav-items .count { position: absolute; top: 2px; right: calc(50% - 26px); margin: 0; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; line-height: 18px; }
+      .nav-items .dot-alert { position: absolute; top: 6px; right: calc(50% - 20px); margin: 0; }
+      .apphead { position: sticky; top: 0; z-index: 10; justify-content: space-between; min-height: 56px; padding: max(var(--x2_5), env(safe-area-inset-top, 0px)) var(--x4) var(--x2_5); background: var(--bg-layer); }
+      .apphead .brand { display: flex; }
+      .content { padding: var(--x2) var(--x4) calc(96px + env(safe-area-inset-bottom, 0px)); gap: var(--x3); }
+      .home-grid, .home-main, .home-side { gap: var(--x3); }
+      .wide-only { display: none; }
+      .narrow-only { display: flex; }
       .alert { padding: var(--x5); }
       .alert-actions { flex: 1 1 100%; }
+      .stepper li { padding: var(--x2) var(--x2_5); }
     }
     @media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
   </style>
@@ -430,14 +532,6 @@
     <svg data-i="offline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8.5a15 15 0 0120 0M5 12a10 10 0 0114 0M8.5 15.5a5 5 0 017 0"/><path d="M12 19h.01M3 3l18 18"/></svg>
   </div>
 
-  <header class="topbar">
-    <div class="brand"><svg class="logo mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><rect class="logo-bg" width="100" height="100" rx="22.4"/><path class="logo-a" d="M20 31V53A15 15 0 0 0 50 53V31"/><path class="logo-b" d="M50 31V53A15 15 0 0 0 80 53V31"/><rect class="logo-edge" x=".3" y=".3" width="99.4" height="99.4" rx="22.2"/></svg>WithAlbum</div>
-    <span id="statusChip" class="chip" role="status" hidden></span>
-    <div class="top-right">
-      <a id="meLink" class="user" href="#devices" hidden><span class="avatar" id="avatar" aria-hidden="true"></span><span class="who-text"><span id="who">-</span> <small id="whoRole"></small></span></a>
-      <button id="logout" class="btn btn-weak" type="button" hidden>로그아웃</button>
-    </div>
-  </header>
 
   <div id="loginBox" class="login-wrap" hidden>
     <section class="card login" aria-labelledby="loginTitle">
@@ -483,99 +577,209 @@
   </div>
 
   <div id="app" class="layout" hidden>
-    <nav id="tabs" class="sidenav" aria-label="메뉴">
-      <div class="nav-group">내 위드앨범</div>
-      <a href="#overview" data-tab="overview"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>홈</a>
-      <a href="#albums" data-tab="albums"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8"/></svg>앨범<span id="navInvites" class="count" hidden></span></a>
-      <div id="navAlbums" class="nav-sub" aria-label="내 앨범 목록" role="group" hidden></div>
-      <a href="#devices" data-tab="devices"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/></svg>내 계정</a>
-      <div class="nav-group" data-admin="1" hidden>서버 관리</div>
-      <a href="#status" data-tab="status" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>상태<span id="navStatusDot" class="dot-alert" role="img" aria-label="확인 필요" hidden></span></a>
-      <a href="#storage" data-tab="storage" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg>저장장치<span id="navStorageDot" class="dot-alert" role="img" aria-label="오류" hidden></span></a>
-      <a href="#users" data-tab="users" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/></svg>사용자</a>
-      <a href="#backup" data-tab="backup" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/></svg>백업·복구</a>
-      <a href="#server" data-tab="server" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>접속</a>
-      <a href="#mail" data-tab="mail" data-admin="1" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>메일 연결<span id="navMailDot" class="dot-alert" role="img" aria-label="확인 필요" hidden></span></a>
-      <div class="nav-foot">v<span id="version">-</span> · <strong>개발자용 설치</strong><br>실험용입니다. 인터넷에 공개하거나 사진의 유일한 보관 장소로 쓰지 마세요.</div>
+    <!-- 2026-12-07 redesign (admin web improvement boards): five menus.
+         Wide screens: side menu. Phones: a header and a bottom tab bar. -->
+    <nav id="tabs" class="sidenav" aria-label="관리 메뉴">
+      <a class="nav-brand" href="#overview"><svg class="logo mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><rect class="logo-bg" width="100" height="100" rx="22.4"/><path class="logo-a" d="M20 31V53A15 15 0 0 0 50 53V31"/><path class="logo-b" d="M50 31V53A15 15 0 0 0 80 53V31"/><rect class="logo-edge" x=".3" y=".3" width="99.4" height="99.4" rx="22.2"/></svg><span class="wordmark">위드앨범</span></a>
+      <div class="nav-items">
+        <a href="#overview" data-tab="overview"><span class="nav-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11l8-7 8 7v8a2 2 0 01-2 2h-3.5v-6h-5v6H6a2 2 0 01-2-2z"/></svg></span><span class="nav-label">홈</span></a>
+        <a href="#albums" data-tab="albums"><span class="nav-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8"/></svg></span><span class="nav-label">앨범</span><span id="navInvites" class="count" hidden></span></a>
+        <a href="#status" data-tab="status" data-admin="1" hidden><span class="nav-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span><span class="nav-label">서버</span><span id="navStatusDot" class="count bad" hidden></span></a>
+        <a href="#users" data-tab="users" data-admin="1" hidden><span class="nav-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18.5 14.4c1.7.9 3 2.7 3 5.6"/></svg></span><span class="nav-label">사용자</span></a>
+        <a href="#settings" data-tab="settings"><span class="nav-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg></span><span class="nav-label">설정</span><span id="navMailDot" class="dot-alert" role="img" aria-label="확인 필요" hidden></span></a>
+      </div>
+      <a id="meLink" class="nav-foot" href="#devices" hidden><span class="avatar" id="avatar" aria-hidden="true"></span><span class="who-text"><strong id="who">-</strong> · <span id="whoRole"></span><span class="caption">서버 버전 <span id="version">-</span></span></span></a>
     </nav>
 
+    <div class="main-col">
+      <header class="apphead">
+        <a class="brand" href="#overview"><svg class="logo mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><rect class="logo-bg" width="100" height="100" rx="22.4"/><path class="logo-a" d="M20 31V53A15 15 0 0 0 50 53V31"/><path class="logo-b" d="M50 31V53A15 15 0 0 0 80 53V31"/><rect class="logo-edge" x=".3" y=".3" width="99.4" height="99.4" rx="22.2"/></svg><span class="wordmark">위드앨범</span></a>
+        <a id="statusChip" class="chip" role="status" hidden></a>
+      </header>
     <main class="content">
       <div id="banner"></div>
       <div id="emailNotice"></div>
       <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
       <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-      <!-- home: invitations, my albums, recent activity (every user) -->
+      <!-- home: one-line status (administrators), first setup, my albums, recent activity -->
       <div id="tab-overview" class="pane" data-pane="1">
         <div class="page-head">
           <div><h1 class="t-title" tabindex="-1" id="homeTitle">홈</h1><p class="note" id="ovSub">내 앨범과 최근 소식</p></div>
-          <div class="actions">
-            <a class="btn btn-solid" href="#albums" id="ovNewAlbum" hidden>새 앨범</a>
-          </div>
         </div>
         <div id="ovState"></div>
+        <a class="card summary" id="homeStatus" href="#status" hidden><span class="summary-icon" id="homeStatusIcon"><svg class="ico i22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.5h.01"/></svg></span><span class="summary-text"><span class="summary-title" id="homeStatusTitle">확인 중</span><span class="caption" id="homeStatusDetail"></span></span><svg class="ico i18 chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a>
         <section class="card invite-card" id="invitesCard" hidden>
           <div class="card-head"><h2 class="t-h2" id="invitesTitle">받은 초대</h2></div>
           <ul class="rows" id="myInvites"></ul>
         </section>
+        <div class="home-grid">
+          <div class="home-main">
+            <section class="card" id="setupCard" aria-labelledby="setupTitle" hidden>
+              <div class="card-head"><h2 class="t-h2" id="setupTitle">처음 설정</h2><span class="setup-count" id="setupCount"></span></div>
+              <div class="progress" role="presentation"><span id="setupBar"></span></div>
+              <p class="setup-done" id="setupDone" hidden></p>
+              <ol class="setup-steps" id="setupSteps"></ol>
+              <p class="caption setup-foot">모두 끝나면 이 카드는 사라져요.</p>
+            </section>
+            <section class="card" id="homeAlbumsCard">
+              <div class="card-head"><h2 class="t-h2">내 앨범</h2><a class="more" href="#albums">모두 보기</a></div>
+              <div id="homeAlbums" class="rows" role="list" aria-label="내 앨범"></div>
+            </section>
+          </div>
+          <div class="home-side">
+            <section class="card" id="activityCard">
+              <div class="card-head"><h2 class="t-h2">최근 활동</h2></div>
+              <ul class="rows" id="homeActivity"></ul>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- 서버 › 상태 (administrators): one sentence, then what to do, then the numbers -->
+      <div id="tab-status" class="pane" data-pane="1" hidden>
+        <div class="page-head"><div><h1 class="t-title" tabindex="-1">서버</h1><p class="note">원본 저장 · 백업 · 접속을 한눈에</p></div></div>
+        <nav class="subtabs" aria-label="서버 메뉴"><a href="#status" aria-current="page">상태</a><a href="#storage">저장</a><a href="#backup">백업</a></nav>
+        <section class="status-hero" id="statusHero" role="status"><span class="hero-icon" id="heroIcon"><svg class="ico i22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.5h.01"/></svg></span><div><div class="hero-title" id="heroTitle">확인 중</div><div class="caption" id="heroDetail"></div></div></section>
+        <div class="todo-list" id="todoList"></div>
+        <div class="stats">
+          <div class="card stat"><div class="stat-label">서버</div><div class="t-value" id="health">확인 중</div><div class="caption" id="healthDetail"></div></div>
+          <div class="card stat"><div class="stat-label">저장장치</div><div class="t-value" id="storageValue">-</div><div class="caption" id="storageDetail"></div></div>
+          <div class="card stat" id="freeCard" hidden><div class="stat-label">여유 공간</div><div class="t-value" id="freeValue">-</div><div class="caption" id="freeDetail"></div></div>
+          <div class="card stat"><div class="stat-label">마지막 백업</div><div class="t-value" id="bkValue">-</div><div class="caption" id="bkDetail"></div></div>
+        </div>
         <section class="card">
-          <div class="card-head"><h2 class="t-h2">내 앨범</h2><a class="more" href="#albums">모두 보기</a></div>
-          <div id="homeAlbums" class="cover-grid" role="list" aria-label="내 앨범"></div>
-        </section>
-        <section class="card" id="activityCard">
-          <div class="card-head"><h2 class="t-h2">최근 활동</h2></div>
-          <ul class="rows" id="homeActivity"></ul>
+          <div class="card-head"><h2 class="t-h2">접속 범위</h2><a class="more" href="#server">바꾸기</a></div>
+          <ul class="rows">
+            <li class="row"><div class="row-text"><span class="row-title">집 밖 연결</span><span class="row-meta" id="ovAccess">확인 중</span></div><span class="tag" id="ovAccessTag" hidden></span></li>
+            <li class="row"><div class="row-text"><span class="row-title">기기 연결</span><span class="row-meta" id="ovLan">확인 중</span></div><span class="tag" id="ovLanTag" hidden></span></li>
+          </ul>
         </section>
       </div>
 
-      <!-- server status (administrators): one sentence first, then the numbers -->
-      <div id="tab-status" class="pane" data-pane="1" hidden>
-        <div class="page-head">
-          <div><h1 class="t-title" tabindex="-1">서버 상태</h1><p class="note" id="statusSub">원본 저장·백업·접속을 한눈에</p></div>
-          <div class="actions">
-            <a class="btn btn-outline" href="#users" id="ovAddUser">사용자 추가</a>
-          </div>
-        </div>
-        <section class="status-hero" id="statusHero" role="status"><span class="hero-dot" id="heroDot"></span><div><div class="t-h2" id="heroTitle">확인 중</div><div class="caption" id="heroDetail"></div></div></section>
-        <section class="card" id="setupCard" aria-labelledby="setupTitle" hidden>
-          <div class="card-head"><h2 class="t-h2" id="setupTitle">처음 설정</h2><span class="caption" id="setupCount"></span></div>
-          <ol class="rows" id="setupSteps"></ol>
+      <!-- 서버 › 저장 (D-03) -->
+      <div id="tab-storage" class="pane" data-pane="1" hidden>
+        <div class="page-head"><div><h1 class="t-title" tabindex="-1">서버</h1><p class="note">원본이 저장되는 디스크의 상태</p></div></div>
+        <nav class="subtabs" aria-label="서버 메뉴"><a href="#status">상태</a><a href="#storage" aria-current="page">저장</a><a href="#backup">백업</a></nav>
+        <section id="storageAlert" class="alert" role="alert" hidden></section>
+        <section class="card" id="diskCard">
+          <div class="card-head"><h2 class="t-h2">사진 보관 디스크</h2><span class="tag" id="diskTag"></span></div>
+          <p class="note" id="diskNote">확인 중</p>
+          <div class="meter" id="diskMeter" role="img" aria-label="디스크 사용량" hidden></div>
+          <ul class="legend" id="diskLegend"></ul>
         </section>
-        <section class="card" id="todoCard" hidden>
-          <div class="card-head"><h2 class="t-h2" id="todoTitle">할 일</h2></div>
-          <ul class="rows" id="todoList"></ul>
+        <section class="card" id="keepCard" hidden>
+          <h2 class="t-h2">보관 현황</h2>
+          <div class="bignums"><div><span class="caption">보관됨 · 원본</span><strong id="keptCount">-</strong></div><div><span class="caption">앨범에 담긴 것</span><strong id="albumCount">-</strong></div></div>
+          <p class="note" id="dedupNote"></p>
         </section>
-        <div class="stats">
-          <div class="card stat"><div class="stat-label">서버 실행 상태</div><div class="t-value" id="health">확인 중</div><div class="caption" id="healthDetail"></div></div>
-          <div class="card stat"><div class="stat-label">저장장치</div><div class="t-value" id="storageValue">-</div><div class="caption" id="storageDetail"></div></div>
-          <div class="card stat" id="freeCard" hidden><div class="stat-label">여유 공간</div><div class="t-value" id="freeValue">-</div><div class="caption" id="freeDetail"></div></div>
-          <div class="card stat"><div class="stat-label">최근 백업</div><div class="t-value" id="bkValue">-</div><div class="caption" id="bkDetail"></div></div>
-                  </div>
-        <div class="grid2">
-          <section class="card" id="ovStorage">
-            <div class="card-head"><h2 class="t-h2">저장장치 상태</h2><a class="more" href="#storage">자세히<svg class="ico i14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a></div>
-            <ul class="rows" id="ovStorageList"></ul>
-            <p class="caption">업로드는 서버가 받은 바이트의 SHA-256을 기록하고, 쓰기 직전마다 디스크 표식을 다시 확인합니다. 원본 전체 해시 검사는 서버 콘솔의 <code>verify -hash</code>로 실행합니다.</p>
-          </section>
-          </div>
-        <div class="notices">
-          <div class="notice warn" id="ovBackup"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>백업</strong><span class="caption" id="ovBackupText">확인 중</span></div></div>
-          <div class="notice"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg><div><strong>접속 범위</strong><span class="caption" id="ovAccess">확인 중</span></div></div>
-          <div class="notice"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg><div><strong>개인 앨범은 보이지 않아요</strong><span class="caption">관리자도 초대받지 않은 앨범의 사진은 볼 수 없어요.</span></div></div>
-        </div>
+        <section class="card">
+          <div class="card-head"><h2 class="t-h2">점검 결과</h2><span class="tag" id="checksTag" hidden></span></div>
+          <ul class="rows" id="checks"></ul>
+          <details class="adv" id="storageHelp">
+            <summary>고급 · 서버 콘솔 명령</summary>
+            <ul class="steps">
+              <li class="cmd"><code>withalbum-server verify</code><span class="caption">빠른 검사: 모든 원본이 있고 크기가 맞는지, 아무것도 바꾸지 않아요</span></li>
+              <li class="cmd"><code>withalbum-server verify -hash</code><span class="caption">전체 검사: 모든 원본을 다시 읽어 비교해요(SHA-256)</span></li>
+            </ul>
+          </details>
+        </section>
+        <section class="card" id="restart" hidden>
+          <h2 class="t-h2">다시 시작하려면</h2>
+          <ol class="steps">
+            <li><span class="num">1</span><span>외장 디스크를 서버 컴퓨터에 다시 연결하세요.</span></li>
+            <li><span class="num">2</span><span>Finder 사이드바(또는 <code>mount</code>)에 디스크가 보이는지 확인하세요.</span></li>
+            <li><span class="num">3</span><span><strong>재검사</strong>로 상태를 확인하세요. 다시 연결하면 장치 번호가 바뀌어 계속 "연결 안 됨"일 수 있어요. 그때는 서버를 다시 시작하세요.</span></li>
+          </ol>
+          <div class="notice info"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg><div><span class="caption">가족 휴대폰 앱에는 "서버 저장 중단"이 보여요. 서버가 원본을 확인하기 전에는 휴대폰에서 사진을 지우지 않아요.</span></div></div>
+        </section>
+      </div>
+
+      <!-- 서버 › 백업 (M89, M100) -->
+      <div id="tab-backup" class="pane" data-pane="1" hidden>
+        <div class="page-head"><div><h1 class="t-title" tabindex="-1">서버</h1><p class="note">사진 원본과 DB를 다른 디스크에 복사해 둬요</p></div></div>
+        <nav class="subtabs" aria-label="서버 메뉴"><a href="#status">상태</a><a href="#storage">저장</a><a href="#backup" aria-current="page">백업</a></nav>
+        <div class="notice warn" id="bkWarn"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>원본이 디스크 하나에만 있어요</strong><span class="caption" id="bkWarnText">디스크가 고장 나면 되돌릴 수 없어요. 다른 디스크에 백업해 두세요.</span></div></div>
+        <section class="card" aria-labelledby="bkStatusTitle">
+          <div class="card-head"><h2 class="t-h2" id="bkStatusTitle">백업 상태</h2><span class="tag" id="bkTag"></span></div>
+          <ol class="tracker" id="bkSteps"></ol>
+          <ul class="steps" id="bkFacts"></ul>
+          <div class="copy-row"><button type="button" class="btn btn-solid" id="bkRun" disabled>지금 백업</button></div>
+          <p class="caption" id="bkState" role="status">확인 중</p>
+        </section>
+        <section class="card" aria-labelledby="bkDiskTitle" id="bkDiskCard" hidden>
+          <div class="card-head"><h2 class="t-h2" id="bkDiskTitle">백업 디스크</h2></div>
+          <p class="note">사진을 보관하는 디스크와 <strong>다른 디스크</strong>를 고르세요. 고르면 그 디스크에 "WithAlbum Backup" 폴더를 만들어 매일 새벽 3시에 자동으로 백업하고, 일주일에 한 번 최근 백업을 끝까지 검사해요.</p>
+          <ul class="rows" id="bkDisks"></ul>
+        </section>
+        <section class="card" aria-labelledby="bkSetTitle" id="bkSetCard">
+          <h2 class="t-h2" id="bkSetTitle">백업 폴더와 자동 백업</h2>
+          <p class="note" id="bkLocalNote"></p>
+          <form id="bkForm" class="pw-form" novalidate>
+            <label class="fl"><span>백업 폴더 (다른 디스크)</span><input id="bkTarget" type="text" placeholder="예: /Volumes/백업디스크/WithAlbum-Backup" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            <p class="note">위 "백업 디스크"에서 고르면 폴더를 만들어 줘요. 여기에 직접 적는 폴더는 미리 만들어 두세요 — 디스크가 빠졌을 때 엉뚱한 곳에 쓰지 않도록 서버는 아무 경로에나 폴더를 만들지 않아요.</p>
+            <label class="fl"><span>자동 백업</span><select id="bkSchedule"><option value="off">끔</option><option value="daily">매일</option><option value="weekly">매주</option></select></label>
+            <label class="fl" id="bkWeekdayWrap"><span>요일</span><select id="bkWeekday"></select></label>
+            <label class="fl" id="bkHourWrap"><span>시각</span><select id="bkHour"></select></label>
+            <label class="fl"><span>남길 백업 수</span><select id="bkKeep"><option value="0">모두 남김</option><option value="7">최근 7개</option><option value="14">최근 14개</option><option value="30">최근 30개</option><option value="90">최근 90개</option></select></label>
+            <div class="notice" id="bkRegister" hidden><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>이 폴더를 백업 폴더로 등록할까요?</strong><span class="caption">처음 쓰는 폴더예요. 등록하면 표시 파일을 하나 만들고, 이 Mac의 이 계정만 읽을 수 있게 권한을 바꿔요(사진과 비밀번호 해시가 들어가요).</span><span class="copy-row"><button type="button" class="btn btn-solid" id="bkRegisterYes">등록하고 저장</button><button type="button" class="btn btn-weak" id="bkRegisterNo">취소</button></span></div></div>
+            <div class="copy-row"><button class="btn btn-solid" id="bkSave">저장</button></div>
+          </form>
+        </section>
+        <section class="card" aria-labelledby="bkSnapTitle" id="bkSnapCard" hidden>
+          <h2 class="t-h2" id="bkSnapTitle">백업 목록</h2>
+          <p class="note">백업마다 그 시점의 DB와 원본 전체가 들어 있어요. 원본은 백업끼리 나눠 써서, 매번 바뀐 사진만 복사해요. 검증은 모든 원본을 다시 읽어 비교하고 아무것도 바꾸지 않아요.</p>
+          <p class="note" id="bkCheckState" role="status"></p>
+          <div class="scroll"><table class="utable"><thead><tr><th scope="col">백업 시각</th><th scope="col">이름</th><th scope="col"><span class="sr-only">동작</span></th></tr></thead><tbody id="bkSnaps"></tbody></table></div>
+        </section>
+        <section class="card" aria-labelledby="bkVerifyTitle">
+          <h2 class="t-h2" id="bkVerifyTitle">원본 검사</h2>
+          <p class="note" id="bkVerifyState" role="status"></p>
+          <ul class="rows">
+            <li class="row"><div class="row-text"><span class="row-title">빠른 검사</span><span class="row-meta">파일이 있고 크기가 맞는지 봐요 · 몇 초</span></div><button type="button" class="btn btn-weak btn-pill" id="bkVerifyQuick">시작</button></li>
+            <li class="row"><div class="row-text"><span class="row-title">전체 검사</span><span class="row-meta">모든 원본을 다시 읽어 비교해요 · 사진이 많으면 오래 걸려요</span></div><button type="button" class="btn btn-weak btn-pill" id="bkVerifyFull">시작</button></li>
+          </ul>
+        </section>
+        <section class="card" aria-labelledby="bkRestoreTitle">
+          <h2 class="t-h2" id="bkRestoreTitle">복원</h2>
+          <p class="note" id="bkRestoreNote">백업을 고르면 먼저 끝까지 검증한 뒤 바꿔 끼워요. 서버 컴퓨터(이 Mac)에서만 할 수 있어요.</p>
+          <ul class="rows">
+            <li class="row"><span class="row-icon small"><svg class="ico i14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 00-14.9-3M4 13a8 8 0 0014.9 3"/><path d="M4 4v4h4M20 20v-4h-4"/></svg></span><div class="row-text"><span class="row-title">서버가 잠깐 멈춰요</span><span class="row-meta">복원이 끝나면 다시 시작해요.</span></div></li>
+            <li class="row"><span class="row-icon small"><svg class="ico i14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/></svg></span><div class="row-text"><span class="row-title">모든 기기가 다시 로그인해요</span><span class="row-meta">백업 이후에 올린 사진은 기기에서 다시 보내야 해요.</span></div></li>
+            <li class="row"><span class="row-icon small kept"><svg class="ico i14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span><div class="row-text"><span class="row-title">지금 데이터는 지우지 않고 보관해요</span><span class="row-meta">서버 연결 정보와 백업 설정은 그대로예요.</span></div></li>
+          </ul>
+          <p class="note" id="bkRestoreState" role="status"></p>
+          <div class="notice warn" id="bkRestoreConfirm" hidden><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div>
+            <strong id="bkRestoreWhat">이 백업으로 복원할까요?</strong>
+            <span class="caption">검증에 실패하면 아무것도 바꾸지 않아요. 확인하려면 아래 칸에 <b>복원</b>이라고 적어 주세요.</span>
+            <label class="fl"><span>확인</span><input id="bkRestoreWord" type="text" autocomplete="off" placeholder="복원"></label>
+            <span class="copy-row"><button type="button" class="btn btn-solid" id="bkRestoreGo" disabled>검증 후 복원</button><button type="button" class="btn btn-weak" id="bkRestoreCancel">취소</button></span>
+          </div></div>
+          <details class="adv">
+            <summary>고급 · 서버 콘솔에서 복원</summary>
+            <p class="note">관리 화면을 열 수 없을 때(서버가 시작되지 않을 때 등) 서버를 멈추고 터미널에서 실행해요.</p>
+            <ul class="steps">
+              <li class="cmd"><code id="bkCmdCheck">withalbum-server restore -from &lt;백업 폴더&gt;/snapshots/&lt;이름&gt; -check</code><span class="caption">검증만, 아무것도 바꾸지 않음</span></li>
+              <li class="cmd"><code id="bkCmdRestore">withalbum-server restore -from &lt;백업 폴더&gt;/snapshots/&lt;이름&gt; -replace</code><span class="caption">전수 검증 후 바꿔 끼움(지금 데이터는 옆에 보존)</span></li>
+            </ul>
+          </details>
+        </section>
       </div>
 
       <!-- albums list -->
       <div id="tab-albums" class="pane" data-pane="1" hidden>
-        <div class="page-head"><div><h1 class="t-title" tabindex="-1">내 앨범</h1><p class="note">내가 소유하거나 초대를 수락한 앨범만 보여요. 앨범을 열어 사진과 멤버를 확인하세요.</p></div></div>
+        <div class="page-head">
+          <div><h1 class="t-title" tabindex="-1">앨범</h1><p class="note">내가 소유하거나 초대를 수락한 앨범이에요.</p></div>
+          <div class="actions"><button type="button" class="btn btn-solid" id="newAlbumBtn" hidden><svg class="ico i16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>새 앨범</button></div>
+        </div>
         <section class="card" id="createCard" hidden>
           <h2 class="t-h2">새 앨범</h2>
           <form id="create" class="form-row"><label class="fl"><span>앨범 이름</span><input id="folderName" type="text" maxlength="80" placeholder="예: 가족여행" required></label><button class="btn btn-solid">앨범 만들기</button></form>
         </section>
         <div class="notice" id="noCreate" hidden><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg><div><strong>앨범을 만들 권한이 없어요</strong><span class="caption">참여 중인 앨범은 그대로 쓸 수 있어요. 새 앨범이 필요하면 서버 관리자에게 앨범 생성 권한을 요청하세요.</span></div></div>
         <section class="card flush">
-          <div class="card-head"><h2 class="t-h2">앨범</h2></div>
           <div class="rows" id="folders"></div>
+          <p class="caption table-note">앨범을 열면 사진과 멤버를 볼 수 있어요.</p>
         </section>
       </div>
 
@@ -611,16 +815,67 @@
         </div>
       </div>
 
-      <!-- devices and own account -->
+      <!-- 사용자 (D-07): cards on phones, a table on wide screens -->
+      <div id="tab-users" class="pane" data-pane="1" hidden>
+        <div class="page-head">
+          <div><h1 class="t-title" tabindex="-1">사용자</h1><p class="note">계정을 만들어도 앨범은 보이지 않아요. 앨범 오너가 초대해야 볼 수 있어요.</p></div>
+          <div class="actions"><button type="button" class="btn btn-solid" id="addUserBtn"><svg class="ico i16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>추가</button></div>
+        </div>
+        <section class="card table-card" id="signUpCard" hidden>
+          <div class="card-head"><h2 class="t-h2">가입 요청 <span id="signUpCount" class="caption"></span></h2></div>
+          <p class="caption table-note">초대 링크 없이 Google·Apple로 가입을 요청한 사람이에요. 승인하면 로그인할 수 있고, 거절하면 요청한 계정이 지워져요. 승인해도 앨범 오너가 초대하기 전에는 볼 수 있는 앨범이 없어요.</p>
+          <div class="scroll"><table class="utable"><thead><tr><th scope="col">이름</th><th scope="col">계정</th><th scope="col">요청</th><th scope="col"><span class="sr-only">결정</span></th></tr></thead><tbody id="signUpRows"></tbody></table></div>
+        </section>
+        <section class="card table-card">
+          <div class="card-head"><h2 class="t-h2" id="userCountTitle">계정</h2></div>
+          <div class="scroll wide-only"><table class="utable"><thead><tr><th scope="col">이름</th><th scope="col">사용자 ID</th><th scope="col">역할</th><th scope="col">기기</th><th scope="col">마지막 접속</th><th scope="col">상태</th><th scope="col">앨범 만들기</th></tr></thead><tbody id="userRows"></tbody></table></div>
+          <div class="rows narrow-only" id="userCards"></div>
+          <p class="caption table-note">이름을 누르면 권한 · 계정 상태 · 기기를 관리해요. 접속 기기는 로그인 갱신 시각 기준이라 최대 15분 늦을 수 있어요.</p>
+          <div id="userDetail" class="panel" hidden></div>
+        </section>
+        <section class="card">
+          <h2 class="t-h2">권한 정책</h2>
+          <ul class="rows">
+            <li class="row"><span class="row-icon"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></span><div class="row-text"><span class="row-title">관리자도 사진은 볼 수 없어요</span><span class="row-meta">계정 · 용량 · 기기만 관리하고, 앨범은 초대받은 사람만 봐요.</span></div></li>
+            <li class="row"><span class="row-icon"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 9v6M9 12h6"/></svg></span><div class="row-text"><span class="row-title">앨범 만들기 허용</span><span class="row-meta">끄면 새 앨범은 못 만들지만, 초대받은 앨범에는 계속 참여해요. 사람마다 표의 스위치나 이름을 눌러 바꿔요.</span></div></li>
+          </ul>
+        </section>
+      </div>
+
+      <!-- 설정: account, connection, recovery -->
+      <div id="tab-settings" class="pane" data-pane="1" hidden>
+        <div class="page-head"><div><h1 class="t-title" tabindex="-1">설정</h1></div></div>
+        <div class="set-group"><h2 class="group-title">내 계정</h2>
+          <section class="card flush"><div class="rows">
+            <a class="album-row" href="#devices"><span class="row-text"><span class="row-title">내 계정 · 비밀번호</span><span class="row-meta">사용자 ID, 2단계 인증, 비밀번호 변경</span></span><svg class="ico i16 chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a>
+            <a class="album-row" href="#devices"><span class="row-text"><span class="row-title">내 기기</span><span class="row-meta" id="setDevices">로그인된 기기</span></span><svg class="ico i16 chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a>
+          </div></section>
+        </div>
+        <div class="set-group" data-admin="1" hidden><h2 class="group-title">연결</h2>
+          <section class="card flush"><div class="rows">
+            <a class="album-row" href="#server"><span class="row-text"><span class="row-title">접속 방식</span><span class="row-meta" id="setOut">확인 중</span></span><span class="tag" id="setOutTag" hidden></span><svg class="ico i16 chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a>
+            <a class="album-row" href="#server"><span class="row-text"><span class="row-title">기기 연결 QR</span><span class="row-meta">가족 휴대폰 앱에 서버 추가</span></span><svg class="ico i16 chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a>
+          </div></section>
+        </div>
+        <div class="set-group" data-admin="1" hidden><h2 class="group-title">복구</h2>
+          <section class="card flush"><div class="rows">
+            <a class="album-row" href="#mail"><span class="row-text"><span class="row-title">비밀번호 찾기 메일</span><span class="row-meta" id="setMail">확인 중</span></span><span class="tag" id="setMailTag" hidden></span><svg class="ico i16 chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a>
+          </div></section>
+        </div>
+        <button id="logout" class="btn btn-weak btn-block" type="button">로그아웃</button>
+        <p class="caption center">서버 버전 <span id="setVersion">-</span></p>
+      </div>
+
+      <!-- 설정 › 내 계정 -->
       <div id="tab-devices" class="pane" data-pane="1" hidden>
-        <div class="page-head"><div><h1 class="t-title" tabindex="-1">기기 · 내 계정</h1><p class="note">로그인된 기기와 비밀번호를 관리해요.</p></div></div>
+        <div class="page-head"><div><a class="back" href="#settings"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg>설정</a><h1 class="t-title" tabindex="-1">내 계정</h1><p class="note">사용자 ID, 보안, 로그인된 기기</p></div></div>
         <section class="card">
           <h2 class="t-h2">내 사용자 ID</h2>
-          <p class="note">앨범 초대를 받으려면 이 ID를 앨범 오너에게 알려 주세요. 서버는 다른 사용자 목록을 일반 사용자에게 보여주지 않아요.</p>
+          <p class="note">앨범 초대를 받으려면 이 ID를 앨범 오너에게 알려 주세요.</p>
           <div class="copy-row"><code id="myID">-</code><button type="button" class="btn btn-weak" id="copyID">복사</button></div>
         </section>
         <section class="card" id="otpCard">
-          <h2 class="t-h2">2단계 인증 (Google OTP)</h2>
+          <div class="card-head"><h2 class="t-h2">2단계 인증</h2><span class="tag" id="otpTag" hidden></span></div>
           <p class="note" id="otpState">확인 중</p>
           <form id="otpStartForm" class="pw-form" novalidate hidden>
             <p class="note">Google OTP(Google Authenticator) 같은 앱을 휴대폰에 설치해 두세요. 켜면 비밀번호로 로그인할 때마다 앱의 6자리 번호도 넣어야 해요(관리 화면과 앱 모두). 메일로 받은 임시 비밀번호로 로그인할 때도 필요해요.</p>
@@ -648,8 +903,8 @@
           <div class="feedback" id="otpFeedback" role="alert"></div>
         </section>
         <section class="card">
-          <h2 class="t-h2">비밀번호 변경</h2>
-          <p class="note">변경하면 이 브라우저를 제외한 모든 기기가 로그아웃됩니다.</p>
+          <details class="fold" id="pwFold">
+            <summary><span class="row-text"><span class="row-title">비밀번호 변경</span><span class="row-meta">바꾸면 이 브라우저 외의 모든 기기가 로그아웃돼요</span></span><svg class="ico i18 chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg></summary>
           <form id="pwForm" class="pw-form" novalidate>
             <input id="pwUser" type="text" autocomplete="username" tabindex="-1" aria-hidden="true" hidden>
             <label class="fl"><span>현재 비밀번호</span><input id="pwCurrent" type="password" autocomplete="current-password" aria-describedby="pwFeedback"></label>
@@ -661,129 +916,19 @@
             <div class="feedback" id="pwFeedback" role="alert"></div>
             <button class="btn btn-solid" id="pwSubmit">비밀번호 변경</button>
           </form>
-        </section>
-        <section class="card">
-          <h2 class="t-h2">내 기기</h2>
-          <p class="note">잃어버린 기기는 해지하세요. 현재 브라우저를 해지하면 로그아웃됩니다.</p>
-          <div class="scroll"><table><thead><tr><th>기기</th><th>플랫폼</th><th>마지막 사용</th><th><span class="sr-only">동작</span></th></tr></thead><tbody id="myDevices"></tbody></table></div>
-        </section>
-      </div>
-
-      <!-- D-03 storage -->
-      <div id="tab-storage" class="pane" data-pane="1" hidden>
-        <div class="page-head"><div><h1 class="t-title" tabindex="-1">저장장치</h1><p class="note">원본이 저장되는 디스크의 연결과 쓰기 상태</p></div></div>
-        <section id="storageAlert" class="alert" role="alert" hidden></section>
-        <div class="grid2">
-          <section class="card"><h2 class="t-h2">점검 결과</h2><ul class="rows" id="checks"></ul></section>
-          <section class="card" id="restart" hidden>
-            <h2 class="t-h2">다시 시작하려면</h2>
-            <ol class="steps">
-              <li><span class="num">1</span><span>외장 디스크를 서버 컴퓨터에 다시 연결하세요.</span></li>
-              <li><span class="num">2</span><span>Finder 사이드바(또는 <code>mount</code>)에 디스크가 보이는지 확인하세요.</span></li>
-              <li><span class="num">3</span><span><strong>재검사</strong>로 상태를 확인하세요. 다시 연결하면 장치 번호가 바뀌어 계속 "연결 안 됨"일 수 있어요. 그때는 서버를 다시 시작하세요.</span></li>
-            </ol>
-            <div class="notice info"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg><div><span class="caption">가족 기기의 앱은 "서버 저장 중단"(503 storage_unavailable) 응답을 받아요. 서버가 원본을 확인하기 전에는 기기에서 사진을 지우지 않아요.</span></div></div>
-          </section>
-          <section class="card" id="storageHelp">
-            <h2 class="t-h2">원본 검사</h2>
-            <p class="note">이 화면은 서버 시작 시 점검 결과와 지금의 연결 상태를 보여 줍니다. 원본 전체 검사는 백업·복구 메뉴에서 할 수 있어요.</p>
-            <ul class="steps">
-              <li class="cmd"><code>withalbum-server verify</code><span class="caption">빠른 검사: 모든 원본의 존재·크기 확인, 아무것도 바꾸지 않음</span></li>
-              <li class="cmd"><code>withalbum-server verify -hash</code><span class="caption">전수 검사: 모든 원본의 SHA-256 재계산</span></li>
-            </ul>
-          </section>
-        </div>
-      </div>
-
-      <!-- users (D-07) -->
-      <div id="tab-users" class="pane" data-pane="1" hidden>
-        <div class="page-head">
-          <div><h1 class="t-title" tabindex="-1">사용자</h1><p class="note">계정을 만들어도 앨범은 보이지 않아요. 앨범 오너가 초대해야 볼 수 있어요.</p></div>
-          <div class="actions"><button type="button" class="btn btn-solid" id="addUserBtn"><svg class="ico i16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>사용자 추가</button></div>
-        </div>
-        <section class="card table-card" id="signUpCard" hidden>
-          <div class="card-head"><h2 class="t-h2">가입 요청 <span id="signUpCount" class="caption"></span></h2></div>
-          <p class="caption table-note">초대 링크 없이 Google·Apple로 가입을 요청한 사람이에요. 승인하면 로그인할 수 있고, 거절하면 요청한 계정이 지워져요. 승인해도 앨범 오너가 초대하기 전에는 볼 수 있는 앨범이 없어요.</p>
-          <div class="scroll"><table class="utable"><thead><tr><th scope="col">이름</th><th scope="col">계정</th><th scope="col">요청</th><th scope="col"><span class="sr-only">결정</span></th></tr></thead><tbody id="signUpRows"></tbody></table></div>
-        </section>
-        <section class="card table-card">
-          <div class="scroll"><table class="utable"><thead><tr><th scope="col">이름</th><th scope="col">역할</th><th scope="col">상태</th><th scope="col">기기</th><th scope="col">마지막 접속</th><th scope="col">앨범 생성 허용</th></tr></thead><tbody id="userRows"></tbody></table></div>
-          <p class="caption table-note">이름을 누르면 권한·계정 상태·기기를 관리해요. 기기와 마지막 접속은 지금 로그인된 기기 기준이에요(로그인·연결 갱신 시각이라 최대 15분쯤 늦을 수 있어요).</p>
-          <div id="userDetail" class="panel" hidden></div>
-        </section>
-        <div class="notices wide">
-          <div class="notice"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg><div><strong>관리자도 사진은 볼 수 없어요</strong><span class="caption">계정·용량·기기만 관리하고, 앨범 내용은 초대받은 사람만 봐요</span></div></div>
-          <div class="notice"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 9v6M9 12h6"/></svg><div><strong>앨범 생성 허용</strong><span class="caption">끄면 새 앨범은 못 만들지만, 초대받은 앨범에는 계속 참여할 수 있어요</span></div></div>
-        </div>
-      </div>
-
-      <!-- backup (dashboard, M89), library check and restore (dashboard, M100) -->
-      <div id="tab-backup" class="pane" data-pane="1" hidden>
-        <div class="page-head"><div><h1 class="t-title" tabindex="-1">백업·복구</h1><p class="note">사진 원본과 DB를 다른 디스크에 복사해 둬요. 서버가 실행 중이어도 백업할 수 있어요.</p></div></div>
-        <div class="notice warn" id="bkWarn"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>원본이 디스크 하나에만 있으면 위험해요</strong><span class="caption" id="bkWarnText">디스크가 고장 나면 되돌릴 수 없어요. 다른 디스크를 백업 폴더로 정하고 자동 백업을 켜 두세요.</span></div></div>
-        <section class="card" aria-labelledby="bkDiskTitle" id="bkDiskCard" hidden>
-          <div class="card-head"><h2 class="t-h2" id="bkDiskTitle">백업 디스크</h2></div>
-          <p class="note">사진을 보관하는 디스크와 <strong>다른 디스크</strong>를 고르세요. 고르면 그 디스크에 "WithAlbum Backup" 폴더를 만들어 매일 새벽 3시에 자동으로 백업하고, 일주일에 한 번 최근 백업을 끝까지 검사해요.</p>
-          <ul class="rows" id="bkDisks"></ul>
-        </section>
-        <div class="grid2">
-          <section class="card" aria-labelledby="bkStatusTitle">
-            <h2 class="t-h2" id="bkStatusTitle">백업 상태</h2>
-            <p class="note" id="bkState" role="status">확인 중</p>
-            <ul class="steps" id="bkFacts"></ul>
-            <div class="copy-row"><button type="button" class="btn btn-solid" id="bkRun" disabled>지금 백업</button></div>
-          </section>
-          <section class="card" aria-labelledby="bkSetTitle">
-            <h2 class="t-h2" id="bkSetTitle">백업 폴더와 자동 백업</h2>
-            <p class="note" id="bkLocalNote"></p>
-            <form id="bkForm" class="pw-form" novalidate>
-              <label class="fl"><span>백업 폴더 (다른 디스크)</span><input id="bkTarget" type="text" placeholder="예: /Volumes/백업디스크/WithAlbum-Backup" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-              <p class="note">위 "백업 디스크"에서 고르면 폴더를 만들어 줘요. 여기에 직접 적는 폴더는 미리 만들어 두세요 — 디스크가 빠졌을 때 엉뚱한 곳에 쓰지 않도록 서버는 아무 경로에나 폴더를 만들지 않아요.</p>
-              <label class="fl"><span>자동 백업</span><select id="bkSchedule"><option value="off">끔</option><option value="daily">매일</option><option value="weekly">매주</option></select></label>
-              <label class="fl" id="bkWeekdayWrap"><span>요일</span><select id="bkWeekday"></select></label>
-              <label class="fl" id="bkHourWrap"><span>시각</span><select id="bkHour"></select></label>
-              <label class="fl"><span>남길 백업 수</span><select id="bkKeep"><option value="0">모두 남김</option><option value="7">최근 7개</option><option value="14">최근 14개</option><option value="30">최근 30개</option><option value="90">최근 90개</option></select></label>
-              <div class="notice" id="bkRegister" hidden><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>이 폴더를 백업 폴더로 등록할까요?</strong><span class="caption">처음 쓰는 폴더예요. 등록하면 표시 파일을 하나 만들고, 이 Mac의 이 계정만 읽을 수 있게 권한을 바꿔요(사진과 비밀번호 해시가 들어가요).</span><span class="copy-row"><button type="button" class="btn btn-solid" id="bkRegisterYes">등록하고 저장</button><button type="button" class="btn btn-weak" id="bkRegisterNo">취소</button></span></div></div>
-              <div class="copy-row"><button class="btn btn-solid" id="bkSave">저장</button></div>
-            </form>
-          </section>
-        </div>
-        <section class="card" aria-labelledby="bkSnapTitle" id="bkSnapCard" hidden>
-          <h2 class="t-h2" id="bkSnapTitle">백업 목록</h2>
-          <p class="note">백업마다 그 시점의 DB와 원본 전체가 들어 있어요. 원본은 백업끼리 나눠 써서, 매번 바뀐 사진만 복사해요. 검증은 모든 원본의 SHA-256을 다시 계산하고 아무것도 바꾸지 않아요.</p>
-          <p class="note" id="bkCheckState" role="status"></p>
-          <div class="scroll"><table class="utable"><thead><tr><th scope="col">백업 시각</th><th scope="col">이름</th><th scope="col"><span class="sr-only">동작</span></th></tr></thead><tbody id="bkSnaps"></tbody></table></div>
-        </section>
-        <section class="card" aria-labelledby="bkVerifyTitle">
-          <h2 class="t-h2" id="bkVerifyTitle">원본 전체 검사</h2>
-          <p class="note">사진 보관 디스크의 DB와 원본이 온전한지 확인해요. 서버가 실행 중이어도 되고, 아무것도 바꾸지 않아요. 빠른 검사는 파일이 있고 크기가 맞는지, 전체 검사는 모든 원본을 다시 읽어 SHA-256까지 비교해요(사진이 많으면 오래 걸려요).</p>
-          <p class="note" id="bkVerifyState" role="status"></p>
-          <div class="copy-row"><button type="button" class="btn btn-weak" id="bkVerifyQuick">빠른 검사</button><button type="button" class="btn btn-solid" id="bkVerifyFull">전체 검사 (SHA-256)</button></div>
-        </section>
-        <section class="card" aria-labelledby="bkRestoreTitle">
-          <h2 class="t-h2" id="bkRestoreTitle">복원</h2>
-          <p class="note" id="bkRestoreNote">백업 목록에서 "복원"을 누르면 그 백업을 먼저 끝까지 검증하고, 통과하면 서버가 잠깐 멈췄다가 그 백업으로 바꿔 다시 시작해요. 모든 기기가 다시 로그인해야 하고, 백업 이후에 올린 사진은 기기에서 다시 보내야 해요. 지금 데이터는 지우지 않고 옆에 보존하고, 서버 지문(앱 연결)과 백업 설정은 그대로 유지해요.</p>
-          <p class="note" id="bkRestoreState" role="status"></p>
-          <div class="notice warn" id="bkRestoreConfirm" hidden><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div>
-            <strong id="bkRestoreWhat">이 백업으로 복원할까요?</strong>
-            <span class="caption">검증에 실패하면 아무것도 바꾸지 않아요. 확인하려면 아래 칸에 <b>복원</b>이라고 적어 주세요.</span>
-            <label class="fl"><span>확인</span><input id="bkRestoreWord" type="text" autocomplete="off" placeholder="복원"></label>
-            <span class="copy-row"><button type="button" class="btn btn-solid" id="bkRestoreGo" disabled>검증 후 복원</button><button type="button" class="btn btn-weak" id="bkRestoreCancel">취소</button></span>
-          </div></div>
-          <details class="note">
-            <summary>서버 콘솔에서 하려면</summary>
-            <p class="note">관리 화면을 열 수 없을 때(서버가 시작되지 않을 때 등) 서버를 멈추고 터미널에서 실행해요.</p>
-            <ul class="steps">
-              <li class="cmd"><code id="bkCmdCheck">withalbum-server restore -from &lt;백업 폴더&gt;/snapshots/&lt;이름&gt; -check</code><span class="caption">검증만, 아무것도 바꾸지 않음</span></li>
-              <li class="cmd"><code id="bkCmdRestore">withalbum-server restore -from &lt;백업 폴더&gt;/snapshots/&lt;이름&gt; -replace</code><span class="caption">전수 검증 후 원자적으로 교체(지금 데이터는 옆에 보존)</span></li>
-            </ul>
           </details>
         </section>
+        <section class="card flush">
+          <div class="card-head"><h2 class="t-h2">내 기기</h2></div>
+          <p class="note table-note">잃어버린 기기는 해지하세요. 지금 브라우저를 해지하면 로그아웃돼요.</p>
+          <ul class="rows" id="myDevices"></ul>
+        </section>
       </div>
 
-      <!-- server settings -->
+      <!-- 설정 › 비밀번호 찾기 메일 -->
       <div id="tab-mail" class="pane" data-pane="1" hidden>
-        <div class="page-head"><div><h1 class="t-title" tabindex="-1">메일 연결</h1><p class="note">비밀번호를 잊었을 때 임시 비밀번호를 받을 메일이에요. 처음 한 번만 하면 돼요.</p></div></div>
+        <div class="page-head"><div><a class="back" href="#settings"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg>설정</a><h1 class="t-title" tabindex="-1">비밀번호 찾기 메일</h1><p class="note">비밀번호를 잊었을 때 임시 비밀번호를 받을 메일이에요. 처음 한 번만 하면 돼요.</p></div></div>
+        <ol class="stepper" id="mailStepper"><li id="mailStep1"><span class="num">1</span>보내는 메일</li><li id="mailStep2"><span class="num">2</span>내 메일 확인</li></ol>
         <section class="card" id="mailServerCard">
           <h2 class="t-h2">1. 보내는 메일 계정</h2>
           <p class="note" id="mailServerState">확인 중</p>
@@ -799,7 +944,7 @@
             <label class="fl"><span>보내는 메일 주소</span><input id="mailUser" type="email" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
             <label class="fl"><span id="mailAppPwLabel">앱 비밀번호</span><input id="mailAppPw" type="password" autocomplete="off" spellcheck="false"></label>
             <label class="fl"><span>이 서버의 관리자 비밀번호</span><input id="mailAdminPw" type="password" autocomplete="current-password"></label>
-            <p class="note">앱 비밀번호는 서버에 저장되지 않고 메일 발송 담당(mailer)에게 한 번 넘겨진 뒤, 다시 화면에 나오지 않아요. 집 안에서 연결했을 때만 바꿀 수 있어요.</p>
+            <p class="note">앱 비밀번호는 서버에 저장되지 않고 메일을 보내는 곳에만 한 번 전달돼요. 다시 화면에 나오지 않고, 집 안에서 연결했을 때만 바꿀 수 있어요.</p>
             <div class="copy-row"><button class="btn btn-solid" id="mailSave">저장하고 연결 확인</button><button type="button" class="btn btn-weak" id="mailCancel" hidden>취소</button></div>
           </form>
           <form id="mailClearForm" class="pw-form" novalidate hidden>
@@ -818,7 +963,7 @@
           </details>
         </section>
         <section class="card" id="emailCard" data-admin="1" hidden>
-          <h2 class="t-h2">2. 관리자 이메일 확인</h2>
+          <h2 class="t-h2">2. 내 메일 확인</h2>
           <p class="note" id="emailState"></p>
           <form id="emailForm" class="pw-form" novalidate>
             <label class="fl"><span>이메일</span><input id="emailNew" type="email" autocomplete="email" autocapitalize="none" spellcheck="false"></label>
@@ -833,32 +978,42 @@
           <div class="feedback" id="emailFeedback" role="alert"></div>
         </section>
         <section class="card">
-          <h2 class="t-h2">메일 없이 되찾기</h2>
-          <p class="note">메일이 안 될 때는 서버 컴퓨터에서 직접 새 비밀번호를 정할 수 있어요. Docker는 <code>docker compose stop withalbum</code> 후 <code>docker compose run --rm withalbum admin reset-password -login &lt;이메일 또는 아이디&gt;</code>, 직접 실행은 서버를 멈추고 <code>withalbum-server admin reset-password -login &lt;이메일 또는 아이디&gt;</code>.</p>
+          <details class="fold">
+            <summary><span class="row-text"><span class="row-title">메일 없이 되찾는 방법</span><span class="row-meta">메일이 안 될 때는 서버 컴퓨터에서 직접 새 비밀번호를 정할 수 있어요.</span></span><svg class="ico i18 chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <p class="note">Docker는 <code>docker compose stop withalbum</code> 후 <code>docker compose run --rm withalbum admin reset-password -login &lt;이메일 또는 아이디&gt;</code>, 직접 실행은 서버를 멈추고 <code>withalbum-server admin reset-password -login &lt;이메일 또는 아이디&gt;</code>.</p>
+          </details>
         </section>
         <div class="copy-row" id="mailLaterRow"><button type="button" class="btn btn-weak" id="mailLater">나중에 하기</button></div>
       </div>
+
+      <!-- 설정 › 접속 -->
       <div id="tab-server" class="pane" data-pane="1" hidden>
-        <div class="page-head"><div><h1 class="t-title" tabindex="-1">접속</h1><p class="note">휴대폰 연결과 집 밖에서 연결</p></div></div>
-        <section class="card" id="tlsBox">
-          <h2 class="t-h2">기기 연결 (TLS 지문)</h2>
-          <p class="note">앱에서 서버를 추가할 때 아래 연결 정보(QR 내용)를 사용합니다. 지문이 서버 콘솔의 <code>withalbum-server tls</code> 출력과 같은지 꼭 확인하세요.</p>
-          <div id="tlsInfo" class="feedback"></div>
-          <ul class="rows" id="pairing"></ul>
-        </section>
-        <section class="card" aria-labelledby="outTitle">
-          <h2 class="t-h2" id="outTitle">집 밖에서 연결</h2>
+        <div class="page-head"><div><a class="back" href="#settings"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg>설정</a><h1 class="t-title" tabindex="-1">접속</h1><p class="note">집 밖에서 연결하는 방식과 기기 연결</p></div></div>
+        <section class="card" id="outNowCard">
+          <h2 class="t-h2">지금 방식</h2>
           <p class="note" id="outNow" role="status">확인 중</p>
-          <div class="out-opts" role="radiogroup" aria-label="집 밖 연결 방식">
-            <button type="button" class="out-opt" data-out="off" role="radio" aria-checked="false"><strong>끔 · 집 Wi-Fi에서만</strong><span class="caption">가장 안전해요. 밖에서는 사진을 올리거나 볼 수 없어요.</span></button>
-            <button type="button" class="out-opt" data-out="vpn" role="radio" aria-checked="false"><strong>사설 VPN (tailnet) · 권장</strong><span class="caption">서버와 가족 휴대폰 모두 Tailscale 앱이 필요해요. 내 tailnet에 들어온 기기만 들어와요.</span></button>
-            <button type="button" class="out-opt" data-out="funnel" role="radio" aria-checked="false"><strong>공개 Funnel · 인터넷 공개</strong><span class="caption">휴대폰에 설치할 것이 없어요. 대신 로그인 화면이 인터넷의 누구에게나 보여요.</span></button>
-          </div>
-          <div id="outSteps"></div>
-          <p class="caption">위드앨범은 Tailscale 설정을 바꾸지 않아요. 고른 방식에 맞는 단계를 보여 주고, 실제로 어디서 연결이 오는지(tailnet·인터넷)를 표시해요. 자세한 안내: 저장소의 <code>docs/FUNNEL.md</code>.</p>
+        </section>
+        <div class="out-opts" role="radiogroup" aria-label="집 밖 연결 방식">
+          <button type="button" class="out-opt" data-out="off" role="radio" aria-checked="false"><span class="opt-head"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 9a14 14 0 0119 0M5.5 12.5a9.5 9.5 0 0113 0M8.7 16a5 5 0 016.6 0"/><path d="M12 19.5h.01"/></svg><strong>끔 · 집 Wi-Fi에서만</strong><span class="tag ok">가장 안전</span></span><span class="caption">밖에서는 사진을 올리거나 볼 수 없어요.</span><span class="safety" data-level="3"><span></span><span></span><span></span><span class="caption">안전도</span></span></button>
+          <button type="button" class="out-opt" data-out="vpn" role="radio" aria-checked="false"><span class="opt-head"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/></svg><strong>사설 VPN (Tailscale)</strong><span class="tag brand">권장</span></span><span class="caption">서버와 가족 휴대폰 모두 Tailscale 앱이 필요해요. 내 네트워크에 들어온 기기만 들어와요.</span><span class="safety" data-level="2"><span></span><span></span><span></span><span class="caption">안전도</span></span></button>
+          <button type="button" class="out-opt" data-out="funnel" role="radio" aria-checked="false"><span class="opt-head"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><strong>인터넷 공개 (Funnel)</strong><span class="tag warn now-tag">지금 사용 중</span></span><span class="caption">휴대폰에 설치할 게 없어요. 대신 로그인 화면이 인터넷의 누구에게나 보여요.</span><span class="safety" data-level="1"><span></span><span></span><span></span><span class="caption">안전도</span></span></button>
+        </div>
+        <div id="outSteps"></div>
+        <p class="caption">위드앨범은 Tailscale 설정을 바꾸지 않아요. 고른 방식에 맞는 단계를 보여 주고, 실제로 어디서 연결이 오는지 표시해요. 자세한 안내: 저장소의 <code>docs/FUNNEL.md</code>.</p>
+        <section class="card" id="tlsBox">
+          <h2 class="t-h2">기기 연결 (QR)</h2>
+          <p class="note">가족 휴대폰 앱에서 서버를 추가할 때 이 QR을 찍어요.</p>
+          <ul class="qr-list" id="pairing"></ul>
+          <details class="adv">
+            <summary>고급 · 연결 지문 확인</summary>
+            <p class="note">앱은 이 지문으로만 서버를 믿어요. 서버 콘솔의 <code>withalbum-server tls</code> 출력과 같은지 확인하세요.</p>
+            <div id="tlsInfo" class="feedback"></div>
+            <ul class="steps" id="pairingAdv"></ul>
+          </details>
         </section>
       </div>
     </main>
+    </div>
   </div>
 
   <!-- D-07 add user -->
@@ -1111,33 +1266,56 @@
         body: '보안을 위해 로그인이 만료됐어요. 아래에서 다시 로그인하면 이어서 쓸 수 있어요.', kept: true, safe: '서버에 보관된 원본과 앨범은 그대로예요'}));
     }
 
-    // ---- top bar status ----
+    // ---- header chip: "확인할 일 N" for administrators, problems for everyone ----
+    // statusTodo: the to-do list of the last status check (administrators).
+    let statusTodo = null, offline = false;
     function setChip(kind, text) {
-      const c = $('statusChip');
-      c.className = 'chip' + (kind === 'critical' ? ' chip-critical' : kind === 'warn' ? ' chip-warn' : '');
-      c.replaceChildren(kind === 'ok' ? kept() : icon(kind === 'offline' ? 'offline' : 'warn', 'i12' + (kind === 'offline' ? '' : ' warnmark')), text);
-      // 2026-12-07: a regular user sees server words only when something is wrong.
-      c.hidden = kind === 'ok' && !isAdmin();
+      offline = kind === 'offline';
+      updateChip();
+      if (offline) { const c = $('statusChip'); c.className = 'chip chip-warn'; c.replaceChildren(icon('offline', 'i12'), text); c.hidden = false; c.removeAttribute('href'); }
+    }
+    function updateChip() {
+      if (offline) return;
+      const c = $('statusChip'), h = health || {};
+      const storageBad = h.storage && h.storage !== 'ok';
+      if (!isAdmin()) {
+        c.removeAttribute('href');
+        c.hidden = !storageBad;
+        c.className = 'chip chip-critical';
+        c.replaceChildren(el('span', {className: 'chip-dot'}), '저장 멈춤');
+        return;
+      }
+      c.setAttribute('href', '#status');
+      const todo = statusTodo || [];
+      const worst = storageBad || todo.some(t => t[0] === 'critical') ? 'critical' : todo.length ? 'warn' : 'ok';
+      c.className = 'chip ' + (worst === 'critical' ? 'chip-critical' : worst === 'warn' ? 'chip-warn' : 'chip-ok');
+      const n = Math.max(todo.length, storageBad ? 1 : 0);
+      c.replaceChildren(el('span', {className: 'chip-dot'}), statusTodo === null && !storageBad ? '확인 중' : n ? '확인할 일 ' + n : '모두 정상');
+      c.setAttribute('aria-label', n ? '서버 상태 보기, 확인할 일 ' + n + '개' : '서버 상태 보기, 모두 정상');
+      c.hidden = false;
+      $('navStatusDot').textContent = String(n);
+      $('navStatusDot').hidden = n === 0;
+      $('navStatusDot').setAttribute('aria-label', '확인할 일 ' + n + '개');
     }
     function applyHealth(h) {
       health = h;
       const storageOK = h.storage === 'ok', integrityOK = h.integrity === 'ok';
-      if (!storageOK) setChip('critical', '저장 중단됨');
-      else if (!integrityOK) setChip('warn', '무결성 경고');
-      else setChip('ok', '정상 실행 중');
-      $('health').textContent = !storageOK ? '실행 중 · 저장 중단' : integrityOK ? '정상 실행' : '실행 중 · 무결성 경고';
-      $('healthDetail').textContent = '서버 버전 ' + h.version;
+      offline = false;
+      updateChip();
+      $('health').textContent = !storageOK ? '저장 멈춤' : integrityOK ? '정상' : '확인 필요';
+      $('healthDetail').textContent = '버전 ' + h.version;
       $('version').textContent = h.version;
+      $('setVersion').textContent = h.version;
       $('storageValue').textContent = storageOK ? '연결됨' : '연결 안 됨';
-      $('storageDetail').textContent = !storageOK ? '새 업로드를 멈췄어요 · 내부 디스크로 대신 저장하지 않아요'
-        : integrityOK ? '쓰기 직전마다 디스크 표식을 다시 확인해요' : '시작 시 점검에서 문제 발견 · 서버 로그와 verify 결과 확인';
-      $('navStorageDot').hidden = storageOK;
+      $('storageDetail').textContent = !storageOK ? '새 업로드를 멈췄어요' : integrityOK ? '쓰기 직전마다 다시 확인해요' : '시작할 때 점검에서 문제가 있었어요';
       $('ovState').replaceChildren(...(storageOK ? [] : [diskState()]));
     }
 
     // ---- navigation (hash links) ----
-    const TABS = ['overview', 'albums', 'devices', 'status', 'storage', 'users', 'backup', 'server', 'mail'];
+    const TABS = ['overview', 'albums', 'settings', 'devices', 'status', 'storage', 'users', 'backup', 'server', 'mail'];
     const ADMIN_TABS = ['status', 'storage', 'users', 'backup', 'server', 'mail'];
+    // The five menus: 서버 holds 상태·저장·백업, 설정 holds 내 계정·접속·메일.
+    const MENU = {album: 'albums', storage: 'status', backup: 'status', devices: 'settings', server: 'settings', mail: 'settings'};
     // "#album/<id>" is the album detail view.
     function currentTab() {
       const name = location.hash.slice(1);
@@ -1148,26 +1326,25 @@
       try { return decodeURIComponent(location.hash.slice('#album/'.length)); } catch (e) { return ''; }
     }
     function showTab(name, focus) {
-      const menu = name === 'album' ? 'albums' : name;
+      const menu = MENU[name] || name;
       document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.id !== 'tab-' + name; });
-      document.querySelectorAll('#tabs > a').forEach(a => { if (a.dataset.tab === menu) a.setAttribute('aria-current', name === 'album' ? 'true' : 'page'); else a.removeAttribute('aria-current'); });
-      markNavAlbum(name === 'album' ? hashAlbumID() : '');
-      $('navAlbums').hidden = menu !== 'albums' || !$('navAlbums').childElementCount;
+      document.querySelectorAll('#tabs .nav-items > a').forEach(a => { if (a.dataset.tab === menu) a.setAttribute('aria-current', menu === name ? 'page' : 'true'); else a.removeAttribute('aria-current'); });
       say('');
       $('toast').hidden = true;
       if (name !== 'album') { revokeThumbs(); album = null; inviteCtx = null; }
       if (focus) { (focusAfter && $(focusAfter) || $('tab-' + name).querySelector('h1')).focus(); focusAfter = null; }
+      if (focus && !focusAfter) window.scrollTo(0, 0);
       if (name !== 'overview') revokeHome();
-      if (name === 'overview') loadHome();
+      if (name === 'overview') { loadHome(); if (isAdmin()) loadOverviewAdmin(); }
       if (name === 'status') loadOverviewAdmin();
       if (name === 'album') loadAlbum(hashAlbumID());
       if (name === 'devices') { loadDevices(); loadOtp(); }
+      if (name === 'settings') loadSettings();
       if (name === 'users') loadUsers();
       if (name === 'storage') loadStorage(false);
       if (name === 'server') loadServer();
       if (name === 'mail') loadMail();
       if (name === 'backup') loadBackup();
-      $('emailNotice').hidden = name === 'mail';
     }
     function go(name) { if (location.hash === '#' + name) showTab(name, true); else location.hash = name; }
     window.addEventListener('hashchange', () => { if (me) showTab(currentTab(), true); });
@@ -1180,17 +1357,17 @@
         const [h, folders, invites] = await Promise.all([api('/api/v1/health'), api('/api/v1/folders'), api('/api/v1/invitations')]);
         me = m;
         $('loginBox').hidden = true; $('app').hidden = false;
-        $('meLink').hidden = false; $('logout').hidden = false;
+        $('meLink').hidden = false;
         clearBanner();
-        $('who').textContent = me.user.display_name + ' (' + me.user.login_name + ')';
+        $('who').textContent = me.user.display_name || me.user.login_name;
         $('myID').textContent = me.user.user_id;
         $('pwUser').value = me.user.login_name;
         showEmailState();
         $('whoRole').textContent = SERVER_ROLE[me.user.server_role] || me.user.server_role;
         $('avatar').textContent = (me.user.display_name || me.user.login_name || '?').slice(0, 1);
-        $('createCard').hidden = !canCreate();
+        $('createCard').hidden = true;
+        $('newAlbumBtn').hidden = !canCreate();
         $('noCreate').hidden = canCreate();
-        $('ovNewAlbum').hidden = !canCreate();
         document.querySelectorAll('[data-admin]').forEach(b => { b.hidden = !isAdmin(); });
         applyHealth(h);
         const n = invites.invitations.length;
@@ -1202,46 +1379,64 @@
         $('navInvites').setAttribute('aria-label', '받은 초대 ' + n + '건');
         renderInvites(invites.invitations);
         renderFolders(folders.folders, n);
-        if (isAdmin()) { loadOverviewAdmin(); if (!users.length) run(async () => { await fetchUsers(); renderUsers(); }); }
-        else $('navStatusDot').hidden = true;
+        if (isAdmin()) { if (!users.length) run(async () => { await fetchUsers(); renderUsers(); }); }
+        else { $('navStatusDot').hidden = true; $('homeStatus').hidden = true; $('setupCard').hidden = true; }
         if (mailFirst()) return;
         showTab(currentTab(), false);
+        if (isAdmin() && currentTab() !== 'overview' && currentTab() !== 'status') loadOverviewAdmin();
       } catch (err) {
         if (err instanceof Unauthorized) { if (me) sessionExpired(); else showLogin(''); }
         else if (err instanceof Offline) showOffline();
         else { $('health').textContent = '연결 오류'; say(err.message, true); }
       }
     }
+    let overviewSeq = 0;
     async function loadOverviewAdmin() {
-      const st = {storage: null, backup: null, tls: null};
-      try {
-        const s = await api('/api/v1/admin/server/storage');
-        st.storage = s;
-        $('freeCard').hidden = s.free_bytes === null || s.free_bytes === undefined;
+      const seq = ++overviewSeq;
+      const st = {storage: null, backup: null, tls: null, devices: null};
+      await Promise.all([
+        api('/api/v1/admin/server/storage').then(s => { st.storage = s; }, err => { if (!(err instanceof ApiError)) throw err; }),
+        api('/api/v1/admin/server/tls').then(t => { st.tls = t; }, err => { if (!(err instanceof ApiError)) throw err; }),
+        api('/api/v1/me/devices').then(d => { st.devices = d.devices; }, () => {}),
+        api('/api/v1/admin/backup').then(b => { st.backup = b; }, err => { if (!(err instanceof ApiError)) throw err; }),
+      ]).catch(fail);
+      if (seq !== overviewSeq) return;
+      const s = st.storage;
+      $('freeCard').hidden = !s || typeof s.free_bytes !== 'number';
+      if (s && typeof s.free_bytes === 'number') {
         $('freeValue').textContent = fmtBytes(s.free_bytes);
-        $('freeDetail').textContent = '업로드 예약 ' + fmtBytes(s.min_free_bytes) + ' 남겨 둠';
-        $('ovStorageList').replaceChildren(...storageRows(s, true));
-      } catch (err) { if (err instanceof ApiError) $('ovStorageList').replaceChildren(el('li', {className: 'row error', text: err.message})); else fail(err); }
-      try {
-        const t = await api('/api/v1/admin/server/tls');
-        st.tls = t;
-        try { st.devices = (await api('/api/v1/me/devices')).devices; } catch (e) { st.devices = null; }
-        const [out, outText] = outsideNow(t);
-        $('ovAccess').textContent = (t.enabled ? 'TLS 켜짐 · LAN 기기는 지문 확인 후 연결' : 'TLS 꺼짐 · 이 컴퓨터(localhost)에서만 접속 · LAN 접속 꺼짐') + ' · ' + outText;
+        $('freeDetail').textContent = s.usage ? '사진 원본 ' + fmtBytes(s.usage.stored_bytes) + ' 사용' : '업로드 예약 ' + fmtBytes(s.min_free_bytes) + ' 남겨 둬요';
+      }
+      if (s && s.startup_check) {
+        const c = s.startup_check, bad = c.missing + c.size_mismatch;
+        $('storageDetail').textContent = s.storage !== 'ok' ? '새 업로드를 멈췄어요' : bad ? '원본 ' + bad + '개에 문제가 있어요' : '원본 ' + Math.max(c.blobs, 0).toLocaleString('ko-KR') + '개 모두 정상';
+      }
+      if (st.tls) {
+        const [out, outText] = outsideNow(st.tls);
         st.out = out;
-      } catch (err) { if (err instanceof ApiError) $('ovAccess').textContent = err.message; }
-      try {
-        const b = await api('/api/v1/admin/backup');
-        st.backup = b;
+        const short = {funnel: '인터넷 공개(Funnel)', vpn: '사설 VPN(Tailscale)', ready: '준비됨 · 아직 연결 없음', off: '끔 · 집 Wi-Fi에서만'}[out];
+        const o = st.tls.outside || {};
+        $('ovAccess').textContent = short + (out === 'funnel' ? ' · 마지막 연결 ' + ago(o.last_internet_at) : out === 'vpn' ? ' · 마지막 연결 ' + ago(o.last_tailnet_at) : '');
+        accessTag($('ovAccessTag'), out);
+        $('ovLan').textContent = st.tls.enabled ? '집 Wi-Fi · 지문 확인 후 연결' : '이 컴퓨터에서만 · 집 안 연결(LAN) 꺼짐';
+        $('ovLanTag').hidden = false;
+        $('ovLanTag').className = 'tag ' + (st.tls.enabled ? 'ok' : 'muted');
+        $('ovLanTag').textContent = st.tls.enabled ? '안전' : '꺼짐';
+      }
+      const b = st.backup;
+      if (b) {
         const ok = b.last && b.last.ok;
         $('bkValue').textContent = b.last ? (ok ? ago(b.last.finished_at) : '실패') : '없음';
         $('bkDetail').textContent = b.schedule === 'off' ? '자동 백업 꺼짐' : bkPlan(b);
-        $('ovBackup').classList.toggle('warn', !ok || b.schedule === 'off');
-        $('ovBackupText').textContent = (b.last ? (ok ? '마지막 백업 ' + bkWhen(b.last.finished_at) : '마지막 백업 실패 · ' + bkErr(b.last.error)) : '아직 백업한 적이 없어요')
-          + ' · ' + (b.schedule === 'off' ? '자동 백업 꺼짐' : bkPlan(b)) + ' · 백업·복구 탭에서 정해요';
-      } catch (err) { if (err instanceof ApiError) $('ovBackupText').textContent = err.message; }
+      }
       renderStatus(st);
       renderSetup(st);
+    }
+    // accessTag: the badge of the outside route (설정, 서버 › 상태).
+    function accessTag(t, out) {
+      t.hidden = false;
+      t.className = 'tag ' + (out === 'funnel' ? 'warn' : out === 'vpn' ? 'brand' : 'ok');
+      t.textContent = out === 'funnel' ? '공개' : out === 'vpn' ? '사설' : out === 'ready' ? '준비됨' : '집 안만';
     }
     // "N일 전" for a past time.
     function ago(t) {
@@ -1259,30 +1454,30 @@
       const h = health || {}, t = st.tls || {}, b = st.backup, s = st.storage;
       const phones = (st.devices || []).filter(d => d.platform === 'ios' || d.platform === 'android');
       const steps = [
-        {done: h.storage === 'ok', title: '저장 위치', body: s && typeof s.free_bytes === 'number' ? '사진 보관 디스크 연결됨 · ' + fmtBytes(s.free_bytes) + ' 남음' : '사진 보관 디스크 연결됨', tab: 'storage', label: '저장장치'},
-        {done: !!me, title: '관리자', body: me && me.email_verified ? '관리자 계정과 비밀번호 찾기 메일이 준비됐어요' : '계정은 있어요 · 비밀번호를 잊었을 때를 위해 메일 연결을 권해요', tab: me && me.email_verified ? null : 'mail', label: '메일 연결'},
+        {done: h.storage === 'ok', title: '저장 위치', body: s && typeof s.free_bytes === 'number' ? '사진 보관 디스크 연결됨 · ' + fmtBytes(s.free_bytes) + ' 남음' : '사진 보관 디스크를 연결해요', tab: 'storage', label: '보기'},
+        {done: !!me, title: '관리자 계정', body: '관리자 계정을 만들어요'},
         {done: !!t.enabled && phones.length > 0, title: '집 안 연결', body: !t.enabled ? '휴대폰이 접속하려면 집 안 연결(LAN)을 켜야 해요 — 메뉴 막대 앱 "LAN에서 접속 허용"'
-          : phones.length ? '휴대폰 ' + phones.length + '대 연결됨' : '휴대폰 위드앨범 앱에서 접속 화면의 연결 QR을 비춰 주세요', tab: 'server', label: '연결 QR',
+          : '가족 휴대폰 앱에서 QR을 찍어 연결해요', tab: 'server', label: 'QR 보기',
           adv: 'withalbum-server -tls -allow-lan (WITHALBUM_LISTEN=<집 주소>:8787) · Docker: WITHALBUM_LAN_URL, 포트 8787'},
-        {done: !!(b && b.last && b.last.ok && b.same_disk === false && b.schedule !== 'off'), title: '외장 백업', body: !b || !b.configured ? '사진과 다른 디스크를 골라 자동 백업을 켜요'
-          : b.same_disk ? '백업이 사진과 같은 디스크에 있어요 — 다른 디스크를 고르세요' : !(b.last && b.last.ok) ? '첫 백업을 해 두세요' : b.schedule === 'off' ? '자동 백업을 켜 두세요'
-          : '자동 백업 중' + (b.last_check && b.last_check.ok ? ' · 복원 검사 통과' : ''), tab: 'backup', label: '백업 디스크'},
-        {done: st.out === 'vpn' || st.out === 'funnel' || st.out === 'ready' || setupHomeOnly(), title: '집 밖 연결',
-          body: st.out === 'funnel' ? '공개 Funnel 사용 중' : st.out === 'vpn' ? '사설 VPN 사용 중' : st.out === 'ready' ? '집 밖 입구 준비됨' : setupHomeOnly() ? '집 Wi-Fi에서만 쓰기로 했어요' : '끔 · 사설 VPN · 공개 Funnel 중에서 골라요',
+        {done: !!(b && b.last && b.last.ok && b.same_disk === false && b.schedule !== 'off'), title: '백업 디스크 연결', body: !b || !b.configured ? '사진을 다른 디스크에도 복사해 둬요'
+          : b.same_disk ? '백업이 사진과 같은 디스크에 있어요 — 다른 디스크를 고르세요' : !(b.last && b.last.ok) ? '첫 백업을 해 두세요' : '자동 백업을 켜 두세요', tab: 'backup', label: '설정'},
+        {done: st.out === 'vpn' || st.out === 'funnel' || st.out === 'ready' || setupHomeOnly(), title: '집 밖 연결', body: '끔 · 사설 VPN · 인터넷 공개 중에서 골라요',
           tab: 'server', label: '고르기', home: !setupHomeOnly() && st.out === 'off'},
+        {done: !!(me && me.email_verified), title: '비밀번호 찾기 메일', body: '잊었을 때 임시 비밀번호를 받아요', tab: 'mail', label: '연결'},
       ];
-      const allFive = steps.every(x => x.done);
-      steps.push({done: allFive, title: '마무리', body: allFive ? '서버·저장소·백업·접속이 모두 준비됐어요' : '위 단계를 마치면 이 목록이 사라져요'});
-      const n = steps.filter(x => x.done).length;
-      $('setupCard').hidden = allFive;
-      $('setupCount').textContent = n + ' / ' + steps.length;
-      $('setupSteps').replaceChildren(...steps.map((x, i) => {
+      const done = steps.filter(x => x.done), left = steps.filter(x => !x.done);
+      $('setupCard').hidden = !left.length;
+      $('setupCount').textContent = done.length + ' / ' + steps.length;
+      $('setupBar').style.width = Math.round(done.length / steps.length * 100) + '%';
+      $('setupDone').hidden = !done.length;
+      $('setupDone').replaceChildren(icon('check', 'i18'), done.map(x => x.title).join(' · ') + '은 끝냈어요');
+      $('setupSteps').replaceChildren(...left.map((x, i) => {
         const acts = el('span', {className: 'copy-row'});
-        if (!x.done && x.tab) acts.append(button(x.label, () => go(x.tab), 'btn btn-weak btn-pill'));
+        if (x.tab) acts.append(button(x.label, () => go(x.tab), 'btn btn-weak btn-pill'));
         if (x.home) acts.append(button('집에서만 쓸게요', () => { try { localStorage.setItem(SETUP_HOME_KEY, '1'); } catch (e) {} renderSetup(st); }, 'btn btn-outline btn-pill'));
-        const text = el('div', {className: 'row-text'}, el('div', {className: 'row-title', text: (i + 1) + '. ' + x.title + (x.done ? ' · 됨' : '')}), el('div', {className: 'row-meta', text: x.body}));
-        if (x.adv && !x.done) text.append(el('details', {}, el('summary', {className: 'caption', text: '고급 정보'}), el('code', {text: x.adv})));
-        return el('li', {className: 'row'}, el('span', {className: 'row-icon'}, icon(x.done ? 'check' : 'dot', 'i20')), text, acts.childElementCount ? acts : null);
+        const text = el('div', {className: 'row-text'}, el('span', {className: 'row-title', text: x.title}), el('span', {className: 'row-meta', text: x.body}));
+        if (x.adv) text.append(el('details', {}, el('summary', {className: 'caption', text: '고급 정보'}), el('code', {text: x.adv})));
+        return el('li', {className: 'row'}, el('span', {className: 'step-num', text: String(done.length + i + 1)}), text, acts);
       }));
     }
     // renderStatus answers "is everything fine?" in one sentence and lists
@@ -1291,44 +1486,47 @@
       const todo = [];
       const h = health || {};
       const s = st.storage, b = st.backup;
-      if (h.storage && h.storage !== 'ok') todo.push(['critical', '저장장치가 연결되지 않았어요', '새 업로드를 멈췄어요. 디스크를 다시 연결하고 서버를 다시 시작하세요.', '저장장치 보기', 'storage']);
-      if (h.integrity && h.integrity !== 'ok') todo.push(['warn', '원본 점검에서 문제가 있었어요', '원본 전체 검사로 어떤 파일인지 확인하세요.', '원본 검사', 'backup']);
+      if (h.storage && h.storage !== 'ok') todo.push(['critical', '저장장치가 연결되지 않았어요', '새 업로드를 멈췄어요. 디스크를 다시 연결하고 서버를 다시 시작하세요.', '저장 보기', 'storage']);
+      if (h.integrity && h.integrity !== 'ok') todo.push(['warn', '원본 점검에서 문제가 있었어요', '원본 검사로 어떤 파일인지 확인하세요.', '원본 검사', 'backup']);
       if (s && typeof s.free_bytes === 'number' && typeof s.min_free_bytes === 'number' && s.free_bytes < s.min_free_bytes * 3) {
-        todo.push(['warn', '여유 공간이 얼마 안 남았어요', fmtBytes(s.free_bytes) + ' 남음 · 가득 차면 새 사진을 받지 않아요.', '저장장치 보기', 'storage']);
+        todo.push(['warn', '여유 공간이 얼마 안 남았어요', fmtBytes(s.free_bytes) + ' 남음 · 가득 차면 새 사진을 받지 않아요.', '저장 보기', 'storage']);
       }
       if (s && typeof s.free_bytes === 'number' && s.total_bytes && s.free_bytes / s.total_bytes < 0.1 && !todo.some(t => t[1].startsWith('여유 공간'))) {
-        todo.push(['warn', '사진 디스크가 거의 찼어요', '남은 공간 ' + Math.round(s.free_bytes / s.total_bytes * 100) + '% (' + fmtBytes(s.free_bytes) + ') · 큰 디스크로 옮기거나 정리하세요.', '저장장치 보기', 'storage']);
+        todo.push(['warn', '사진 디스크가 거의 찼어요', '남은 공간 ' + Math.round(s.free_bytes / s.total_bytes * 100) + '% (' + fmtBytes(s.free_bytes) + ') · 큰 디스크로 옮기거나 정리하세요.', '저장 보기', 'storage']);
       }
-      if (st.out === 'funnel') todo.push(['info', '집 밖 연결이 인터넷에 공개돼 있어요', '로그인 화면이 누구에게나 보여요. 가족 모두 2단계 인증을 켜거나, 사설 VPN으로 바꾸는 걸 권해요.', '접속 보기', 'server']);
+      if (st.out === 'funnel') todo.push(['warn', '집 밖 연결이 인터넷에 공개돼 있어요', '로그인 화면이 누구에게나 보여요. 2단계 인증을 켜거나 사설 VPN으로 바꾸길 권해요.', '접속 방식 보기', 'server']);
       if (b && b.same_disk === true) todo.push(['warn', '백업이 사진과 같은 디스크에 있어요', '디스크가 고장 나면 둘 다 잃어요. 다른 디스크를 백업 디스크로 고르세요.', '백업 디스크 고르기', 'backup']);
       if (b && b.last_check && !b.last_check.ok) todo.push(['warn', '백업 검사에서 문제가 나왔어요', '이 백업으로는 복원이 안 될 수 있어요. 새로 백업한 뒤 다시 검사하세요.', '백업 보기', 'backup']);
       if (b) {
         const lastOK = b.last && b.last.ok ? new Date(b.last.finished_at) : null;
         const days = lastOK && !isNaN(lastOK) ? (Date.now() - lastOK) / 86400000 : Infinity;
-        if (!b.last) todo.push(['warn', '아직 백업한 적이 없어요', '사진 원본과 DB를 다른 디스크에 복사해 두세요. 디스크가 고장 나면 되돌릴 수 없어요.', '백업 설정', 'backup']);
+        if (!b.last) todo.push(['warn', '아직 백업한 적이 없어요', '사진 원본과 DB가 한 디스크에만 있어요. 디스크가 고장 나면 되돌릴 수 없어요.', '백업 설정', 'backup']);
         else if (!b.last.ok) todo.push(['warn', '마지막 백업이 실패했어요', bkErr(b.last.error), '백업 보기', 'backup']);
         else if (days > 7) todo.push(['warn', '백업한 지 ' + Math.floor(days) + '일이 지났어요', '자동 백업을 켜 두면 잊지 않아요.', '백업 설정', 'backup']);
         else if (b.schedule === 'off') todo.push(['info', '자동 백업이 꺼져 있어요', '매일이나 매주 자동으로 백업하게 해 두세요.', '백업 설정', 'backup']);
       }
-      const worst = todo.some(t => t[0] === 'critical') ? 'critical' : todo.some(t => t[0] === 'warn') ? 'warn' : 'ok';
+      statusTodo = todo;
+      updateChip();
+      const worst = todo.some(t => t[0] === 'critical') ? 'critical' : todo.length ? 'warn' : 'ok';
       $('statusHero').className = 'status-hero ' + worst;
-      $('heroTitle').textContent = worst === 'ok' ? '모두 정상이에요' : todo[0][1];
-      const people = users.length ? '사용자 ' + users.filter(u => !u.disabled).length + '명 · ' : '';
-      $('heroDetail').textContent = worst === 'ok'
-        ? people + '최근 확인 ' + clock()
-        : (todo.length > 1 ? '확인할 일 ' + todo.length + '개 · ' : '') + '최근 확인 ' + clock();
-      $('navStatusDot').hidden = worst === 'ok';
-      $('todoCard').hidden = !todo.length;
-      $('todoTitle').textContent = '할 일 ' + todo.length;
-      $('todoList').replaceChildren(...todo.map(([tone, title, body, label, tab]) => el('li', {className: 'row'},
-        el('span', {className: 'row-icon'}, icon(tone === 'info' ? 'info' : 'warn', 'i20')),
-        el('div', {className: 'row-text'}, el('div', {className: 'row-title', text: title}), el('div', {className: 'row-meta', text: body})),
-        button(label, () => go(tab), 'btn btn-weak btn-pill'))));
+      $('heroIcon').replaceChildren(icon(worst === 'ok' ? 'check' : 'warn', 'i22'));
+      $('heroTitle').textContent = worst === 'ok' ? '모두 정상이에요' : '확인할 일 ' + todo.length + '개';
+      $('heroDetail').textContent = (worst === 'ok' ? '' : '나머지는 모두 정상이에요 · ') + clock() + ' 확인';
+      $('todoList').replaceChildren(...todo.map(([tone, title, body, label, tab]) => el('section', {className: 'card todo todo-' + tone},
+        el('span', {className: 'todo-icon'}, icon(tone === 'info' ? 'info' : 'warn', 'i20')),
+        el('div', {className: 'row-text'}, el('h2', {className: 'row-title', text: title}), el('p', {className: 'row-meta', text: body}),
+          el('span', {className: 'copy-row'}, button(label, () => go(tab), 'btn btn-weak btn-pill'))))));
+      // Home: the same answer in one line.
+      $('homeStatus').hidden = false;
+      $('homeStatus').className = 'card summary ' + worst;
+      $('homeStatusIcon').replaceChildren(icon(worst === 'ok' ? 'check' : 'warn', 'i22'));
+      $('homeStatusTitle').textContent = worst === 'ok' ? '서버가 잘 돌아가요' : '확인할 일 ' + todo.length + '개가 있어요';
+      $('homeStatusDetail').textContent = worst === 'ok' ? '저장 · 백업 · 접속 모두 정상이에요' : worst === 'critical' ? todo[0][1] : '서버는 잘 돌아가요. ' + todo.map(t => t[1]).slice(0, 2).join(' · ');
     }
 
     // ---- home (2026-12-07): invitations, album covers, recent activity ----
     function revokeHome() { homeSeq++; homeURLs.forEach(u => URL.revokeObjectURL(u)); homeURLs = []; }
-    const HOME_ALBUMS = 12;
+    const HOME_ALBUMS = 6;
     async function loadHome() {
       revokeHome();
       const seq = homeSeq;
@@ -1337,10 +1535,10 @@
         $('homeAlbums').replaceChildren(el('p', {className: 'note', text: canCreate() ? '아직 앨범이 없어요. 새 앨범을 만들거나 초대를 기다려 주세요.' : '아직 참여한 앨범이 없어요. 초대를 받으면 여기에 나타나요.'}));
       } else {
         const jobs = list.map(f => {
-          const img = el('span', {className: 'cover-img'}, icon('photo', 'i20'));
+          const img = el('span', {className: 'thumb round'}, icon('photo', 'i20'));
           const meta = f.role === 'UPLOADER' ? '업로드 전용' : (ROLE[f.role] || f.role) + (typeof f.member_count === 'number' ? ' · 멤버 ' + f.member_count + '명' : '');
-          const a = el('a', {className: 'cover', href: '#album/' + enc(f.id), role: 'listitem', 'aria-label': f.name + ', ' + meta},
-            img, el('span', {className: 'cover-name', text: f.name}), el('span', {className: 'cover-meta', text: meta}));
+          const a = el('a', {className: 'album-row', href: '#album/' + enc(f.id), role: 'listitem'},
+            img, el('span', {className: 'row-text'}, el('span', {className: 'row-title', text: f.name}), el('span', {className: 'row-meta', text: meta})), icon('chevron', 'i16 chev'));
           return [f, img, a];
         });
         $('homeAlbums').replaceChildren(...jobs.map(j => j[2]));
@@ -1455,26 +1653,41 @@
       if (!list.length) {
         $('folders').append(stateCard({icon: 'photo', code: '빈 상태', title: '아직 참여한 앨범이 없어요',
           body: '초대를 받으면 여기에 나타나요. 계정만으로는 앨범이 보이지 않아요.', safe: '받은 초대 ' + inviteCount + '건',
-          primary: ['초대함 보기', () => go('overview')], secondary: canCreate() ? ['새 앨범', () => $('folderName').focus()] : null}));
+          primary: ['홈에서 초대 보기', () => go('overview')], secondary: canCreate() ? ['새 앨범', openCreate] : null}));
       }
       list.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-      // The side menu lists the same albums under "내 앨범" (D-05).
-      $('navAlbums').replaceChildren(...list.map(folder => {
-        const a = el('a', {href: '#album/' + enc(folder.id), text: folder.name + (folder.role === 'UPLOADER' ? ' (업로드 전용)' : '')});
-        a.dataset.id = folder.id;
-        return a;
-      }));
       list.forEach(folder => {
-        const meta = folder.role === 'UPLOADER' ? '사진 보내기만 · 다른 사진과 수량은 보이지 않아요' : folder.can_upload ? '사진 보기·올리기' : '사진 보기';
+        const can = folder.role === 'UPLOADER' ? '사진 보내기만 · 다른 사진과 수량은 보이지 않아요' : folder.can_upload ? '사진 보기 · 올리기' : '사진 보기';
+        const meta = (typeof folder.member_count === 'number' && folder.role !== 'UPLOADER' ? '멤버 ' + folder.member_count + '명 · ' : '') + can;
         $('folders').append(el('a', {className: 'album-row', href: '#album/' + enc(folder.id)},
-          el('span', {className: 'thumb'}, icon('photo', 'i20')),
+          el('span', {className: 'thumb round'}, icon('photo', 'i20')),
           el('span', {className: 'row-text'}, el('span', {className: 'row-title', text: folder.name}), el('span', {className: 'row-meta', text: meta})),
           roleChip(folder.role), icon('chevron', 'i16 chev')));
       });
     }
+    function openCreate() {
+      $('createCard').hidden = false;
+      $('folderName').focus();
+    }
+    $('newAlbumBtn').addEventListener('click', () => { if ($('createCard').hidden) openCreate(); else $('createCard').hidden = true; });
 
-    function markNavAlbum(id) {
-      $('navAlbums').querySelectorAll('a').forEach(a => { if (id && a.dataset.id === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    // ---- 설정: the menu of account, connection and recovery pages ----
+    async function loadSettings() {
+      api('/api/v1/me/devices').then(r => { $('setDevices').textContent = '로그인된 기기 ' + r.devices.length + '대'; }, () => {});
+      if (!isAdmin()) return;
+      const on = me.mail_configured, ok = me.email_verified;
+      $('setMail').textContent = ok ? '연결됨 · ' + me.user.login_name : on ? '보내는 메일은 연결됨 · 내 메일 확인이 남았어요' : '연결 안 됨 · 지금은 서버 컴퓨터에서만 되찾아요';
+      $('setMailTag').hidden = false;
+      $('setMailTag').className = 'tag ' + (ok ? 'ok' : 'critical');
+      $('setMailTag').textContent = ok ? '됨' : '안 됨';
+      try {
+        const t = await api('/api/v1/admin/server/tls');
+        const [out] = outsideNow(t);
+        $('setOut').textContent = {funnel: '인터넷 공개(Funnel) 사용 중', vpn: '사설 VPN(Tailscale) 사용 중', ready: '집 밖 입구 준비됨 · 아직 연결 없음', off: '끔 · 집 Wi-Fi에서만'}[out];
+        $('setOutTag').hidden = out !== 'funnel';
+        $('setOutTag').className = 'tag warn';
+        $('setOutTag').textContent = '주의';
+      } catch (err) { if (err instanceof ApiError) $('setOut').textContent = err.message; else fail(err); }
     }
 
     // ---- album detail (D-05/06): only what the API returns for this role ----
@@ -1837,10 +2050,8 @@
       e.preventDefault();
       const name = $('folderName').value.trim();
       if (!name) return;
-      run(async () => { await api('/api/v1/folders', json('POST', {name})); $('folderName').value = ''; await reload(); }, '앨범을 만들었어요.');
+      run(async () => { await api('/api/v1/folders', json('POST', {name})); $('folderName').value = ''; $('createCard').hidden = true; await reload(); }, '앨범을 만들었어요.');
     });
-    $('ovNewAlbum').addEventListener('click', e => { e.preventDefault(); focusAfter = 'folderName'; go('albums'); });
-    $('ovAddUser').addEventListener('click', e => { e.preventDefault(); go('users'); openAddUser(); });
 
     // ---- test upload: "kept" only when the server matched our SHA-256 ----
     function uploadSay(...parts) { $('uploadFeedback').replaceChildren(...parts); }
@@ -1968,10 +2179,20 @@
       try { await navigator.clipboard.writeText($('myID').textContent); say('사용자 ID를 복사했어요.'); }
       catch (e) { say('복사하지 못했어요. ID를 직접 선택해 복사하세요.', true); }
     });
+    const PLATFORM = {web: '웹', ios: 'iPhone', android: 'Android', macos: 'Mac'};
+    function deviceList(ul, list, revoke) {
+      ul.replaceChildren();
+      if (!list.length) ul.append(el('li', {className: 'row note', text: '로그인된 기기가 없어요.'}));
+      list.forEach(d => ul.append(el('li', {className: 'row'},
+        el('span', {className: 'row-icon'}, icon('device', 'i20')),
+        el('div', {className: 'row-text'}, el('span', {className: 'row-title'}, d.device_name, d.current ? el('span', {className: 'tag brand', text: '이 기기'}) : null),
+          el('span', {className: 'row-meta', text: fmtTime(d.last_used_at) + ' · ' + (PLATFORM[d.platform] || d.platform)})),
+        d.current ? null : button('해지', () => { if (confirm(d.device_name + ' 기기를 로그아웃시킬까요?')) revoke(d); }, 'btn btn-danger btn-pill'))));
+    }
     async function loadDevices() {
       await run(async () => {
         const r = await api('/api/v1/me/devices');
-        deviceRows($('myDevices'), r.devices, d => run(async () => {
+        deviceList($('myDevices'), r.devices, d => run(async () => {
           await api('/api/v1/me/devices/' + enc(d.device_id), {method: 'DELETE'});
           if (d.current) { showLogin('이 브라우저를 해지해 로그아웃되었습니다.'); return; }
           await loadDevices();
@@ -2052,7 +2273,20 @@
     }
     function renderUsers() {
       $('userRows').replaceChildren(...users.map(userRow));
-      if (!users.length) $('userRows').append(el('tr', {}, el('td', {className: 'note', colSpan: 6, text: '사용자가 없어요.'})));
+      $('userCards').replaceChildren(...users.map(userCard));
+      $('userCountTitle').textContent = '계정 ' + users.length + '개';
+      if (!users.length) $('userRows').append(el('tr', {}, el('td', {className: 'note', colSpan: 7, text: '사용자가 없어요.'})));
+    }
+    function stateTag(u) { return u.status !== 'active' ? tag('정지', 'warn') : u.password_locked ? tag('로그인 불가', 'muted') : tag('활성', 'ok'); }
+    function userCard(u) {
+      const admin = u.server_role === 'SERVER_ADMIN';
+      const list = activity[u.user_id];
+      const dev = list && list.length ? [...new Set(list.map(d => d.device_name))].slice(0, 2).join(' · ') : '';
+      const b = el('button', {type: 'button', className: 'album-row user-card'}, avatar(u.display_name),
+        el('span', {className: 'row-text'}, el('span', {className: 'row-title'}, u.display_name, admin ? tag('관리자', 'brand') : null),
+          el('span', {className: 'row-meta', text: u.login_name + (dev ? ' · ' + dev : '')})), stateTag(u), icon('chevron', 'i16 chev'));
+      b.addEventListener('click', () => openUser(u.user_id));
+      return b;
     }
     function userRow(u) {
       const admin = u.server_role === 'SERVER_ADMIN', off = u.status !== 'active', allowed = canCreateFlag(u);
@@ -2064,15 +2298,15 @@
         renderUsers();
       }, u.display_name + ' 님의 앨범 생성을 ' + (u.can_create_albums ? '껐어요. 초대받은 앨범에는 계속 참여할 수 있어요.' : '허용했어요.')));
       const name = el('button', {type: 'button', className: 'who-btn', title: '관리'},
-        el('span', {className: 'who'}, avatar(u.display_name), el('span', {}, el('strong', {text: u.display_name}), el('small', {text: u.login_name}))));
+        el('span', {className: 'who'}, avatar(u.display_name), el('span', {}, el('strong', {text: u.display_name}))));
       name.addEventListener('click', () => openUser(u.user_id));
-      const state = off ? tag('정지', 'warn') : u.password_locked ? tag('로그인 불가', 'muted') : tag('활성');
       return el('tr', {},
         el('td', {}, name),
-        el('td', {text: admin ? '관리자' : '사용자'}),
-        el('td', {}, state),
+        el('td', {text: u.login_name}),
+        el('td', {}, admin ? tag('관리자', 'brand') : el('span', {text: '일반'})),
         el('td', {}, deviceCell(u.user_id)),
         el('td', {}, lastCell(u.user_id)),
+        el('td', {}, stateTag(u)),
         el('td', {}, sw));
     }
 
@@ -2229,49 +2463,69 @@
       return el('li', {className: 'row'}, el('span', {className: 'row-icon small' + (mark === 'bad' ? ' bad' : mark === 'kept' ? ' kept' : '')}, icon(ico, 'i14')),
         el('div', {className: 'row-text'}, el('div', {className: 'row-title', text: label}), el('div', {className: 'row-meta', text: detail})));
     }
-    function storageRows(s, brief) {
+    // storageRows: plain words for what the server checks (2026-12-07).
+    function storageRows(s) {
       const up = s.storage === 'ok', rows = [];
-      rows.push(up ? checkRow('ok', '디스크 연결 · 연결됨', '디스크 표식과 장치가 서버 시작 때와 같아요')
+      rows.push(up ? checkRow('ok', '디스크 연결', '서버 시작 때와 같아요')
         : checkRow('bad', '디스크 연결 · 확인 실패', '디스크가 빠졌거나, 다시 연결되며 장치가 바뀌었어요'));
-      if (!brief) {
-        if (s.free_bytes !== null && s.free_bytes !== undefined) rows.push(checkRow('ok', '여유 공간 · ' + fmtBytes(s.free_bytes), '업로드 예약 ' + fmtBytes(s.min_free_bytes) + ' 남겨 둠 · 부족하면 507로 거부'));
-        else rows.push(checkRow('off', '여유 공간', up ? '이 시스템에서는 여유 공간을 알 수 없어요' : '디스크가 없어 확인하지 않았어요'));
-        rows.push(checkRow('lock', '내부 디스크로 우회 저장 · 차단됨', '원본이 엉뚱한 곳에 쌓이지 않아요'));
-        rows.push(up ? checkRow('ok', '새 업로드 · 받는 중', '쓰기 직전마다 저장장치를 다시 확인해요')
-          : checkRow('bad', '새 업로드 · 일시 중지', '저장장치가 돌아올 때까지 업로드와 앨범 만들기를 거부해요'));
+      const c = s.startup_check;
+      if (c) {
+        const good = Math.max(c.blobs - c.missing - c.size_mismatch, 0), bad = c.missing + c.size_mismatch;
+        const extra = (c.orphans ? ' · 따로 둔 파일 ' + c.orphans : '') + (c.unexpected ? ' · 모르는 항목 ' + c.unexpected : '');
+        rows.push(checkRow(bad ? 'bad' : 'kept', bad ? '원본 ' + bad + '개에 문제가 있어요' : '원본 ' + good.toLocaleString('ko-KR') + '개 모두 있음',
+          '없는 파일 ' + c.missing + ' · 크기 다른 파일 ' + c.size_mismatch + extra + ' · 서버 시작 때 확인'));
       }
-      rows.push(s.integrity === 'ok' ? checkRow('ok', '무결성 · 정상', '서버 시작 시 점검 기준')
-        : checkRow('bad', '무결성 · 경고', '서버 로그와 verify 결과를 확인하세요'));
-      const u = s.usage;
-      if (u) {
-        rows.push(checkRow('kept', '저장된 원본 ' + fmtBytes(u.stored_bytes) + ' · ' + u.stored_originals.toLocaleString('ko-KR') + '개',
-          '앨범에 담긴 사진·동영상 ' + u.album_copies.toLocaleString('ko-KR') + '개 · ' + fmtBytes(u.album_bytes) + ' · 중복 제거로 아낀 용량 ' + fmtBytes(u.dedup_saved_bytes) + ' (같은 파일은 한 번만 저장)'));
-      }
+      rows.push(s.integrity === 'ok' ? null : checkRow('bad', '시작할 때 점검에서 문제가 있었어요', '백업 › 원본 검사로 어떤 파일인지 확인하세요'));
+      rows.push(checkRow('lock', '엉뚱한 디스크 저장 차단', '원본이 다른 곳에 쌓이지 않아요'));
+      rows.push(up ? checkRow('ok', '새 업로드 받는 중', '쓰기 직전마다 저장장치를 확인해요')
+        : checkRow('bad', '새 업로드 잠시 멈춤', '저장장치가 돌아올 때까지 업로드와 앨범 만들기를 받지 않아요'));
       // Playback copies are derived files, never "kept" originals.
       const pb = s.playback;
-      if (pb && !brief) {
+      if (pb) {
         rows.push(pb.tool
-          ? checkRow(pb.failed > 0 ? 'bad' : 'ok', '재생용 영상 ' + pb.ready.toLocaleString('ko-KR') + '개 · ' + fmtBytes(pb.ready_bytes),
-            '만드는 중 ' + pb.pending.toLocaleString('ko-KR') + ' · 실패 ' + pb.failed.toLocaleString('ko-KR') + ' · 원본으로 재생 ' + pb.unsupported.toLocaleString('ko-KR') + ' · 변환 ' + pb.tool)
+          ? checkRow(pb.failed > 0 ? 'bad' : 'ok', '재생용 영상 ' + pb.ready.toLocaleString('ko-KR') + '개 준비됨',
+            fmtBytes(pb.ready_bytes) + ' · 만드는 중 ' + pb.pending.toLocaleString('ko-KR') + ' · 만들기 실패 ' + pb.failed.toLocaleString('ko-KR') + (pb.unsupported ? ' · 원본으로 재생 ' + pb.unsupported.toLocaleString('ko-KR') : ''))
           : checkRow('off', '재생용 영상 · 변환 도구 없음', '동영상은 원본 그대로 재생해요'));
       }
       // Deleted albums: a number only (administrators never see which).
-      if (typeof s.deleted_albums === 'number' && s.deleted_albums > 0 && !brief) {
-        rows.push(checkRow('off', '삭제된 앨범 ' + s.deleted_albums.toLocaleString('ko-KR') + '개 · 정리 대기',
-          '오너가 30일 안에 되살릴 수 있어요. 그 뒤 다른 앨범에 없는 원본과 함께 지워져요'));
+      if (typeof s.deleted_albums === 'number' && s.deleted_albums > 0) {
+        rows.push(checkRow('off', '삭제된 앨범 ' + s.deleted_albums.toLocaleString('ko-KR') + '개', '오너가 30일 안에 되살릴 수 있어요. 그 뒤 정리돼요.'));
       }
-      const c = s.startup_check;
-      if (c) {
-        const good = c.blobs - c.missing - c.size_mismatch;
-        rows.push(checkRow('kept', '원본 ' + Math.max(good, 0).toLocaleString('ko-KR') + '개 보관됨', '서버 시작 시 존재·크기 확인 · 없음 ' + c.missing + ' · 크기 불일치 ' + c.size_mismatch + ' · 격리(고아) ' + c.orphans + ' · 예상 밖 항목 ' + c.unexpected));
-      }
-      return rows;
+      return rows.filter(Boolean);
+    }
+    // diskUsage: the photo disk as one bar — originals, other files, the
+    // space kept free for uploads, and free space.
+    function diskUsage(s) {
+      const total = s.total_bytes, free = s.free_bytes, stored = s.usage ? s.usage.stored_bytes : 0;
+      if (typeof total !== 'number' || !total || typeof free !== 'number') { $('diskMeter').hidden = true; $('diskLegend').replaceChildren(); return; }
+      const reserve = Math.min(s.min_free_bytes || 0, free), other = Math.max(total - free - stored, 0);
+      const parts = [['photo', '사진 원본', stored], ['other', '다른 파일', other], ['reserve', '업로드 예약', reserve], ['free', '여유 공간', free - reserve]];
+      $('diskMeter').hidden = false;
+      $('diskMeter').setAttribute('aria-label', parts.map(p => p[1] + ' ' + fmtBytes(p[2])).join(', '));
+      $('diskMeter').replaceChildren(...parts.map(([k, , n]) => { const x = el('span', {className: 'seg-' + k}); x.style.width = Math.max(n / total * 100, n ? .6 : 0) + '%'; return x; }));
+      $('diskLegend').replaceChildren(...parts.filter(p => p[0] !== 'other' || p[2] > 0).map(([k, label, n]) => el('li', {}, el('span', {className: 'key seg-' + k}), el('span', {text: label}), el('strong', {text: fmtBytes(n)}))));
     }
     function renderStorage(s) {
       const up = s.storage === 'ok';
-      $('checks').replaceChildren(...storageRows(s, false));
+      $('diskTag').className = 'tag ' + (up ? 'ok' : 'critical');
+      $('diskTag').textContent = up ? '연결됨' : '연결 안 됨';
+      $('diskNote').textContent = up ? '서버 시작 때와 같은 디스크예요. 쓰기 직전마다 다시 확인해요. 공간이 부족하면 업로드를 막아요.' : '디스크가 다시 연결될 때까지 새 업로드를 멈췄어요.';
+      diskUsage(s);
+      const u = s.usage;
+      $('keepCard').hidden = !u;
+      if (u) {
+        $('keptCount').textContent = u.stored_originals.toLocaleString('ko-KR') + '개';
+        $('albumCount').textContent = u.album_copies.toLocaleString('ko-KR') + '개';
+        const same = u.album_copies - u.stored_originals;
+        $('dedupNote').textContent = same > 0 && u.dedup_saved_bytes > 0 ? '같은 파일 ' + same.toLocaleString('ko-KR') + '개는 한 번만 저장해서 ' + fmtBytes(u.dedup_saved_bytes) + '를 아꼈어요.' : '같은 파일은 한 번만 저장해요.';
+      }
+      const rows = storageRows(s);
+      $('checks').replaceChildren(...rows);
+      const bad = rows.some(r => r.querySelector('.row-icon.bad'));
+      $('checksTag').hidden = false;
+      $('checksTag').className = 'tag ' + (bad ? 'critical' : 'ok');
+      $('checksTag').textContent = bad ? '확인 필요' : '모두 정상';
       $('restart').hidden = up;
-      $('storageHelp').hidden = !up;
       const alert = $('storageAlert');
       alert.hidden = up;
       if (up) { alert.replaceChildren(); return; }
@@ -2284,7 +2538,7 @@
           el('h2', {text: '저장장치가 연결되지 않았어요'}),
           el('p', {}, '안전을 위해 ', el('strong', {text: '새 업로드를 모두 멈췄고'}), ', 내부 디스크로 대신 저장하지 않아요.'),
           el('ul', {className: 'alert-list'},
-            el('li', {}, icon('shield-check', 'i16 kept'), good === null ? '이미 보관된 원본은 디스크 안에 그대로 있어요' : '이미 보관된 원본 ' + good.toLocaleString('ko-KR') + '개(서버 시작 시 확인)는 디스크 안에 그대로 있어요'),
+            el('li', {}, icon('shield-check', 'i16 kept'), good === null ? '이미 보관된 원본은 디스크 안에 그대로 있어요' : '이미 보관된 원본 ' + good.toLocaleString('ko-KR') + '개(서버 시작 때 확인)는 디스크 안에 그대로 있어요'),
             el('li', {}, icon('device', 'i16'), '가족 기기에서 아직 못 보낸 사진은 각 기기에 그대로 남아 있어요'),
             el('li', {}, icon('refresh', 'i16'), '디스크를 다시 연결하고 재검사하세요. 연결되면 다시 받아요'))),
         el('div', {className: 'alert-actions'}, recheck));
@@ -2313,10 +2567,13 @@
     function renderOutside(t) {
       const [now, text] = outsideNow(t);
       $('outNow').textContent = text;
+      $('outNowCard').className = 'card' + (now === 'funnel' ? ' warn-card' : '');
       const pick = outPick || (now === 'ready' ? 'vpn' : now);
       document.querySelectorAll('.out-opt').forEach(b => {
         b.setAttribute('aria-checked', String(b.dataset.out === pick));
         b.classList.toggle('now', b.dataset.out === now);
+        const nt = b.querySelector('.now-tag');
+        if (nt) nt.hidden = b.dataset.out !== now;
       });
       const url = t && t.public ? t.public.url : 'https:' + '//<이 컴퓨터>.<tailnet>.ts.net';
       const cmd = c => el('li', {className: 'cmd'}, el('code', {text: c}));
@@ -2327,18 +2584,18 @@
       } else if (pick === 'vpn') {
         steps = [step('1. 이 컴퓨터에 Tailscale을 설치·로그인하고, 관리 콘솔에서 MagicDNS와 HTTPS Certificates를 켜요.'),
           step('2. 서버를 집 밖 입구와 함께 시작해요(메뉴 막대 앱의 Funnel 켜기와 같은 서버 설정):'), cmd('withalbum-server -tls -funnel-url ' + url),
-          step('3. tailnet 안에서만 전달해요(Funnel은 켜지 않아요):'), cmd('tailscale serve --bg --tcp=443 --proxy-protocol=2 tcp://127.0.0.1:8788'),
+          step('3. 내 네트워크(tailnet) 안에서만 전달해요(Funnel은 켜지 않아요):'), cmd('tailscale serve --bg --tcp=443 --proxy-protocol=2 tcp://127.0.0.1:8788'),
           step('4. 가족 휴대폰에 Tailscale 앱을 깔고 같은 tailnet으로 로그인한 뒤, Wi-Fi를 끄고 모바일 데이터로 위드앨범을 열어 보세요. 위에 "사설 VPN으로 연결되고 있어요"가 나오면 성공이에요.')];
       } else {
         const ok = $('outAgree') && $('outAgree').checked;
-        const agree = el('label', {className: 'check'}, el('input', {type: 'checkbox', id: 'outAgree', checked: ok ? true : null,
-          on: {change: () => renderOutside(t)}}), '로그인 화면이 인터넷의 누구에게나 보인다는 것을 이해했어요. 가족 모두 긴 비밀번호와 2단계 인증을 쓸게요.');
-        steps = [step('공개 Funnel은 휴대폰에 VPN이 없어도 되지만, 비밀번호를 맞히려는 시도가 인터넷 어디서나 올 수 있어요.'), agree];
-        if (ok) steps.push(step('메뉴 막대 앱 → "집 밖에서 접속 (Tailscale Funnel)…" → Funnel 켜기, 또는 서버를 위 2단계처럼 시작한 뒤:'),
+        const agree = el('label', {className: 'check agree'}, el('input', {type: 'checkbox', id: 'outAgree', checked: ok ? true : null,
+          on: {change: () => renderOutside(t)}}), '로그인 화면이 인터넷에 보인다는 것을 이해했어요. 가족 모두 긴 비밀번호와 2단계 인증을 쓸게요.');
+        steps = [step('인터넷 공개는 휴대폰에 VPN이 없어도 되지만, 비밀번호를 맞히려는 시도가 인터넷 어디서나 올 수 있어요.'), agree];
+        if (ok) steps.push(step('메뉴 막대 앱 → "집 밖에서 접속 (Tailscale Funnel)…" → Funnel 켜기, 또는 서버를 사설 VPN 2단계처럼 시작한 뒤:'),
           cmd('tailscale funnel --bg --tcp=443 --proxy-protocol=2 tcp://127.0.0.1:8788'),
           step('휴대폰 Wi-Fi를 끄고 모바일 데이터로 확인하세요. 끌 때: tailscale funnel --tcp=443 off'));
       }
-      $('outSteps').replaceChildren(el('ul', {className: 'steps'}, ...steps));
+      $('outSteps').replaceChildren(el('section', {className: 'card'}, el('h2', {className: 't-h2', text: {off: '끄는 방법', vpn: '사설 VPN 켜는 방법', funnel: '인터넷 공개 켜는 방법'}[pick]}), el('ul', {className: 'steps'}, ...steps)));
     }
     document.querySelectorAll('.out-opt').forEach(b => b.addEventListener('click', () => { outPick = b.dataset.out; renderOutside(lastTLS); }));
     let lastTLS = null;
@@ -2349,9 +2606,13 @@
         const t = await api('/api/v1/admin/server/tls');
         lastTLS = t;
         renderOutside(t);
-        $('pairing').replaceChildren();
-        if (!t.enabled) { $('tlsInfo').textContent = 'TLS 꺼짐: 루프백 전용 평문 HTTP로 실행 중이에요. LAN 기기를 연결하려면 -tls -allow-lan 으로 다시 시작하세요.'; return; }
-        $('tlsInfo').textContent = '공개키 지문(SPKI SHA-256): ' + t.spki_sha256.match(/../g).join(':').toUpperCase() + ' · 인증서 만료: ' + t.not_after;
+        $('pairing').replaceChildren(); $('pairingAdv').replaceChildren();
+        if (!t.enabled) {
+          $('pairing').append(el('li', {className: 'note', text: '집 안 연결(LAN)이 꺼져 있어 이 컴퓨터에서만 열려요. 메뉴 막대 앱의 "LAN에서 접속 허용"을 켜거나 -tls -allow-lan 으로 다시 시작하세요.'}));
+          $('tlsInfo').textContent = '';
+          return;
+        }
+        $('tlsInfo').textContent = '공개키 지문 ' + t.spki_sha256.match(/../g).join(':').toUpperCase() + ' · 인증서 만료 ' + t.not_after;
         revokePairQR();
         t.pairing.forEach(p => {
           let qr = null;
@@ -2360,10 +2621,13 @@
             for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
             const u = URL.createObjectURL(new Blob([bytes], {type: 'image/png'}));
             pairURLs.push(u);
-            qr = el('img', {src: u, alt: p.url + ' 연결 QR', className: 'otp-qr', width: 200, height: 200});
+            qr = el('img', {src: u, alt: p.url + ' 연결 QR', className: 'pair-qr', width: 168, height: 168});
           }
-          $('pairing').append(el('li', {className: 'row'}, el('span', {className: 'row-icon small'}, icon('device', 'i14')),
-            el('div', {className: 'row-text'}, el('div', {className: 'row-title', text: p.url}), qr, el('code', {text: p.payload}))));
+          const copy = button('주소 복사', async () => {
+            try { await navigator.clipboard.writeText(p.url); say('주소를 복사했어요.'); } catch (e) { say('복사하지 못했어요. 주소를 직접 선택해 복사하세요.', true); }
+          }, 'btn btn-weak btn-block');
+          $('pairing').append(el('li', {className: 'qr-item'}, el('div', {className: 'qr-box'}, qr, el('code', {text: p.url})), copy));
+          $('pairingAdv').append(el('li', {className: 'cmd'}, el('span', {className: 'caption', text: p.url + ' 연결 정보(QR 내용)'}), el('code', {text: p.payload})));
         });
       } catch (err) { if (err instanceof ApiError) $('tlsInfo').textContent = 'TLS 정보를 불러오지 못했어요: ' + err.message; else fail(err); }
     }
@@ -2371,7 +2635,7 @@
     // ---- login / logout ----
     function showLogin(message) {
       $('app').hidden = true; $('loginBox').hidden = false;
-      $('meLink').hidden = true; $('logout').hidden = true; $('statusChip').hidden = true;
+      $('meLink').hidden = true; $('statusChip').hidden = true; statusTodo = null;
       $('loginState').replaceChildren();
       loginPane('login');
       $('loginFeedback').textContent = message || '';
@@ -2458,7 +2722,7 @@
     // everything else until a new password is set.
     function showMustChange(m) {
       $('app').hidden = true; $('loginBox').hidden = false;
-      $('meLink').hidden = true; $('logout').hidden = true; $('statusChip').hidden = true;
+      $('meLink').hidden = true; $('statusChip').hidden = true; statusTodo = null;
       $('loginState').replaceChildren();
       loginPane('mustForm');
       ['mustNew', 'mustNew2'].forEach(id => { $(id).value = ''; });
@@ -2507,8 +2771,11 @@
     async function loadOtp() {
       try {
         const st = await api('/api/v1/me/otp');
-        $('otpState').textContent = st.enabled ? '켜져 있어요 · ' + fmtTime(st.enabled_at) + '부터 · 남은 복구 코드 ' + st.recovery_codes_left + '개'
-          : '꺼져 있어요. 켜면 비밀번호가 새어 나가도 휴대폰 없이는 로그인할 수 없어요.';
+        $('otpState').textContent = st.enabled ? fmtTime(st.enabled_at) + '부터 켜져 있어요 · 남은 복구 코드 ' + st.recovery_codes_left + '개'
+          : '켜면 비밀번호가 새어 나가도 휴대폰 없이는 로그인할 수 없어요. 로그인할 때 인증 앱(Google OTP 등)의 6자리 번호도 입력해요.';
+        $('otpTag').hidden = false;
+        $('otpTag').className = 'tag ' + (st.enabled ? 'ok' : 'muted');
+        $('otpTag').textContent = st.enabled ? '켜짐' : '꺼짐';
         $('otpLost').hidden = !st.enabled;
         if ($('otpRecoveryBox').hidden && $('otpConfirmForm').hidden) otpForms(st.enabled ? 'otpOffForm' : 'otpStartForm');
       } catch (err) { $('otpState').textContent = '상태를 읽지 못했어요: ' + err.message; }
@@ -2588,14 +2855,7 @@
         : '1단계(보내는 메일 계정)를 마치면 확인 번호를 보낼 수 있어요.';
       ['emailNew', 'emailPw', 'emailSend'].forEach(id => { $(id).disabled = !on; });
       if (!ok && !$('emailNew').value && me.user.login_name.includes('@')) $('emailNew').value = me.user.login_name;
-      if (ok) return;
-      $('emailNotice').replaceChildren(on
-        ? stateCard({tone: 'neutral', icon: 'mail', code: '이메일 확인 필요', title: '관리자 이메일을 확인해 주세요',
-          body: '이메일로 받은 번호를 입력하면 그 이메일로 로그인해요. 확인 전에는 비밀번호를 잊어도 메일로 되찾을 수 없어요.', safe: '확인 전에는 지금 아이디로 계속 로그인해요',
-          primary: ['이메일 확인하기', () => { go('mail'); $('emailNew').focus(); }]})
-        : stateCard({tone: 'warn', icon: 'mail', code: '메일 미연결', title: '비밀번호 초기화 메일이 연결되지 않았어요',
-          body: '지금은 비밀번호를 잊으면 서버 컴퓨터에서만 되찾을 수 있어요. Gmail 앱 비밀번호를 서버에 넣으면 메일로 임시 비밀번호를 받을 수 있어요.', safe: '로그인은 지금처럼 돼요',
-          primary: ['메일 연결하기', () => go('mail')]}));
+      // 2026-12-07: no banner on every page; the home setup card and 설정 say it.
     }
     // ---- mail setup (M78) ----
     // Right after the first sign-in an administrator without a confirmed
@@ -2688,9 +2948,9 @@
         // and where to choose one (folders are chosen on the server only).
         $('bkState').textContent = b.local
           ? '아직 백업 폴더를 정하지 않았어요. 아래에서 백업할 디스크를 고르면 지금 백업을 누를 수 있어요.'
-          : '아직 백업 폴더를 정하지 않아서 지금 백업을 누를 수 없어요. 서버 컴퓨터(Mac)의 브라우저 주소창에 127.0.0.1:8787 을 넣어 관리 화면을 열고 백업·복구에서 백업할 디스크를 먼저 골라 주세요.';
+          : '백업 디스크는 서버 컴퓨터(이 Mac)에서 정해요. 그 컴퓨터의 브라우저 주소창에 127.0.0.1:8787 을 넣어 관리 화면을 열고 서버 › 백업에서 디스크를 고르면 이 버튼이 켜져요.';
       } else if (b.last) {
-        $('bkState').textContent = b.last.ok ? '마지막 백업 ' + bkWhen(b.last.finished_at) + ' · 정상' : '마지막 백업 실패 · ' + bkErr(b.last.error);
+        $('bkState').textContent = b.last.ok ? '마지막 백업은 정상이에요.' : '마지막 백업이 실패했어요 · ' + bkErr(b.last.error);
       } else {
         $('bkState').textContent = '아직 백업한 적이 없어요. 지금 백업을 눌러 시작하세요.';
       }
@@ -2700,19 +2960,25 @@
         if (b.last.same_device) fact('주의', '백업 폴더가 사진 보관 디스크와 같은 디스크에 있어요. 디스크 고장에는 소용없으니 다른 디스크를 쓰세요.');
         if (b.last.pruned) fact('정리', '오래된 백업 ' + b.last.pruned + '개를 지웠어요(원본은 남은 백업이 나눠 씀).');
       }
+      fact('마지막 백업', b.last ? (b.last.ok ? bkWhen(b.last.finished_at) : '실패 · ' + bkErr(b.last.error)) : '없음');
       fact('자동 백업', b.schedule === 'off' ? '꺼짐' : bkPlan(b) + (b.next_run ? ' · 다음 ' + bkWhen(b.next_run) : ''));
       if (b.local && b.target) fact('백업 폴더', b.target + (b.target_state === 'missing' ? ' (지금 없음 — 디스크 연결을 확인하세요)' : b.target_state === 'not_registered' ? ' (등록 안 됨)' : ''));
       if (b.same_disk === true) fact('주의', '백업 폴더가 사진 보관 디스크와 같은 디스크에 있어요. 디스크가 고장 나면 둘 다 잃어요 — 다른 디스크를 고르세요.');
       if (typeof b.target_free_bytes === 'number') fact('백업 디스크 여유', fmtBytes(b.target_free_bytes) + (b.target_total_bytes ? ' / ' + fmtBytes(b.target_total_bytes) : ''));
       $('bkFacts').replaceChildren(...facts);
+      const stepsDone = [!!b.configured, b.schedule !== 'off', !!(b.last && b.last.ok)];
+      $('bkSteps').replaceChildren(...['백업 디스크 정하기', '자동 백업 켜기', '첫 백업'].map((x, i) =>
+        el('li', {className: stepsDone[i] ? 'done' : ''}, el('span', {className: 'num'}, stepsDone[i] ? icon('check', 'i14') : String(i + 1)), el('span', {text: x}))));
+      $('bkTag').className = 'tag ' + (b.running ? 'brand' : b.schedule !== 'off' && b.configured ? 'ok' : 'muted');
+      $('bkTag').textContent = b.running ? '진행 중' : b.schedule !== 'off' && b.configured ? '켜짐' : '꺼짐';
+      $('bkSetCard').hidden = !b.local;
       $('bkWarn').hidden = !!(b.last && b.last.ok && b.schedule !== 'off' && !b.last.same_device && b.same_disk !== true);
       $('bkDiskCard').hidden = !b.local;
       if (b.local) bkLoadDisks(b);
       $('bkRun').disabled = !b.configured || !!b.running;
       // Settings: only on this Mac.
       $('bkForm').hidden = !b.local;
-      $('bkLocalNote').textContent = b.local ? '서버가 실행 중이어도 정해진 시각에 백업해요. 서버 컴퓨터가 잠자기 중이면 깨어난 뒤 이어서 해요.'
-        : '백업 폴더와 일정은 서버 컴퓨터(이 Mac)에서 관리 화면을 열어야 바꿀 수 있어요. 여기서는 지금 백업과 결과 확인만 할 수 있어요.';
+      $('bkLocalNote').textContent = '서버가 실행 중이어도 정해진 시각에 백업해요. 서버 컴퓨터가 잠자기 중이면 깨어난 뒤 이어서 해요.';
       if (b.local && document.activeElement && !$('bkForm').contains(document.activeElement)) {
         $('bkTarget').value = b.target || '';
         $('bkSchedule').value = b.schedule; $('bkHour').value = String(b.hour); $('bkWeekday').value = String(b.weekday);
@@ -2737,12 +3003,12 @@
             $('bkRestoreTitle').scrollIntoView({block: 'start'});
           }))))));
       const lc = b.last_check;
-      $('bkCheckState').textContent = !lc ? '' : lc.ok ? '마지막 검증: 백업 ' + lc.snapshot + ' · 원본 ' + lc.originals + '개 모두 SHA-256 일치 (' + bkWhen(lc.finished_at) + ')'
+      $('bkCheckState').textContent = !lc ? '' : lc.ok ? '마지막 검증: 백업 ' + lc.snapshot + ' · 원본 ' + lc.originals + '개 모두 일치 (' + bkWhen(lc.finished_at) + ')'
         : '마지막 검증 실패: 백업 ' + lc.snapshot + ' · ' + bkErr(lc.error);
       // M100: library check and the last dashboard restore.
       const lv = b.last_verify;
-      $('bkVerifyState').textContent = !lv ? '아직 검사한 적이 없어요.'
-        : lv.ok ? '마지막 ' + (lv.hashed ? '전체 검사' : '빠른 검사') + ' ' + bkWhen(lv.finished_at) + ' · 원본 ' + lv.originals + '개 · ' + fmtBytes(lv.bytes) + ' 모두 정상' + (lv.warnings ? ' (미리보기 등 참고 사항 ' + lv.warnings + '개)' : '')
+      $('bkVerifyState').textContent = !lv ? '사진 보관 디스크의 DB와 원본이 온전한지 확인해요. 서버가 실행 중이어도 되고, 아무것도 바꾸지 않아요. 아직 검사한 적이 없어요.'
+        : lv.ok ? '마지막 검사 ' + bkWhen(lv.finished_at) + ' · 원본 ' + lv.originals + '개 · ' + fmtBytes(lv.bytes) + ' 모두 정상' + (lv.hashed ? ' (전체 검사)' : ' (빠른 검사)') + (lv.warnings ? ' · 미리보기 등 참고 사항 ' + lv.warnings + '개' : '')
         : lv.error === 'problems' ? '마지막 검사 ' + bkWhen(lv.finished_at) + ' · 문제 ' + lv.problems + '개를 찾았어요. 서버 로그에 목록이 있어요. 같은 사진을 다시 올리거나 백업에서 복원하면 되살아나요.'
         : '마지막 검사를 끝내지 못했어요. 서버 로그를 확인해 주세요.';
       $('bkVerifyQuick').disabled = $('bkVerifyFull').disabled = !!b.running;
@@ -2850,6 +3116,8 @@
         $('mailEnvBox').hidden = st.configured && st.configurable;
         if (!st.configurable) $('mailEnvBox').open = true;
         showMailForm(!st.configured && st.configurable);
+        $('mailStep1').className = st.configured ? 'done' : 'now';
+        $('mailStep2').className = me.email_verified ? 'done' : st.configured ? 'now' : '';
       } catch (err) { $('mailServerState').textContent = '메일 상태를 읽지 못했어요: ' + err.message; }
     }
     // The mailer signs in once and answers through the status.
