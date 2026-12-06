@@ -11,7 +11,7 @@
 
 | 경로 | 대상 | 상태 |
 |---|---|---|
-| **Mac (기본)** | Apple Silicon·Intel Mac, macOS 12 이상(메뉴 막대 앱은 13 이상) | 실행 파일 ZIP 배포 중. **서명·공증된 DMG는 아직 없습니다** — 메뉴 막대 앱은 [소스에서 직접 빌드](docs/INSTALL_MACOS.md#메뉴-막대-앱-withalbum-server-m32-macos-13-이상) |
+| **Mac (기본)** | Apple Silicon·Intel Mac, macOS 12 이상(메뉴 막대 앱은 13 이상) | 메뉴 막대 앱 DMG(Apple 서명·공증, macOS 13 이상)와 실행 파일 ZIP 배포 중. [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md) |
 | **iOS · Android 앱** | 가족 휴대폰 | 비공개 시험 중, 스토어 미출시 |
 | Docker (고급·실험판) | Docker Desktop(Mac) · Docker Engine(Linux) | 소스에서 이미지 빌드. [docs/DOCKER.md](docs/DOCKER.md) |
 | Linux · Raspberry Pi (고급·실험판) | AMD64 · ARM64 · ARMv7 | 실행 파일 tar.gz 배포 중, 실기기 설치 미검증. [docs/INSTALL_LINUX.md](docs/INSTALL_LINUX.md) |
@@ -22,6 +22,7 @@
 
 | 파일 | 컴퓨터 |
 |---|---|
+| `WithAlbumServer_<버전>.dmg` | Mac 메뉴 막대 앱(Apple Silicon·Intel, 서명·공증) — SHA-256은 릴리스 노트에 |
 | `withalbum-server_<버전>_darwin_arm64.zip` | Apple Silicon Mac (M1 이후) |
 | `withalbum-server_<버전>_darwin_amd64.zip` | Intel Mac |
 | `withalbum-server_<버전>_linux_amd64.tar.gz` / `linux_arm64` / `linux_armv7` | Linux PC · Raspberry Pi(64비트 / 32비트) |
