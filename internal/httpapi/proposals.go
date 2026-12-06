@@ -44,14 +44,14 @@ func proposalsView(list []meta.Proposal) []proposalJSON {
 // proposeInvitation: {"invited_user_id": ..., "role": ...}.
 func (s *Server) proposeInvitation(w http.ResponseWriter, r *http.Request, a albumRequest) {
 	var req struct {
-		InviteeID string `json:"invited_user_id"`
-		Role      string `json:"role"`
+		InviteeID    string `json:"invited_user_id"`
+		InviteeEmail string `json:"invited_email"`
+		Role         string `json:"role"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.InviteeID == "" {
-		errorReply(w, 400, "invalid_request")
+	if !s.resolveInvitee(w, r, &req.InviteeID, req.InviteeEmail) {
 		return
 	}
 	if !s.storageReady(w) {

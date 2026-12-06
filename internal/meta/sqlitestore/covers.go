@@ -96,3 +96,33 @@ func (s *Store) CoverImage(ctx context.Context, folderID string) ([]byte, string
 	}
 	return img, typ, sha, nil
 }
+
+// InviteeByEmail implements meta.InviteeFinder.
+func (s *Store) InviteeByEmail(ctx context.Context, email string) (string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT u.user_id FROM users u
+		WHERE `+activeUser+` AND (u.login_name = ?1 COLLATE NOCASE
+			OR u.user_id IN (SELECT i.user_id FROM user_identities i WHERE i.email = ?1 COLLATE NOCASE))
+		LIMIT 2`, email)
+	if err != nil {
+		return "", classify(err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return "", err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	switch len(ids) {
+	case 0:
+		return "", meta.ErrInviteeNotFound
+	case 1:
+		return ids[0], nil
+	}
+	return "", meta.ErrInviteeAmbiguous
+}

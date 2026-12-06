@@ -132,6 +132,44 @@ func (s *Server) change(a albumRequest, action authz.Action, target string) meta
 		Authorize: recheck(action, nil), BeforeCommit: func() error { return s.fault(FaultMembershipBeforeCommit) }}
 }
 
+// resolveInvitee fills *id from email when the request named the invitee by
+// e-mail (2026-12-07: login name, or the e-mail of a linked Google or Apple
+// sign-in, exact and case-insensitive) and replies when it cannot. An
+// unknown address is the same 404 invitee_not_found as an unknown code.
+func (s *Server) resolveInvitee(w http.ResponseWriter, r *http.Request, id *string, email string) bool {
+	email = strings.TrimSpace(email)
+	switch {
+	case *id != "" && email != "", *id == "" && email == "":
+		errorReply(w, 400, "invalid_request")
+		return false
+	case *id != "":
+		return true
+	}
+	if len(email) > 320 || !strings.Contains(email, "@") {
+		errorReply(w, 400, "invalid_email")
+		return false
+	}
+	finder, ok := s.meta.(meta.InviteeFinder)
+	if !ok {
+		errorReply(w, 404, "invitee_not_found")
+		return false
+	}
+	uid, err := finder.InviteeByEmail(r.Context(), email)
+	switch {
+	case errors.Is(err, meta.ErrInviteeNotFound):
+		errorReply(w, 404, "invitee_not_found")
+		return false
+	case errors.Is(err, meta.ErrInviteeAmbiguous):
+		errorReply(w, 409, "invitee_ambiguous")
+		return false
+	case err != nil:
+		metaReadFailed(w, err)
+		return false
+	}
+	*id = uid
+	return true
+}
+
 // membershipError replies to a failed membership read or write.
 func membershipError(w http.ResponseWriter, what string, err error) {
 	switch {
@@ -376,14 +414,14 @@ func (s *Server) listFolderInvitations(w http.ResponseWriter, r *http.Request, a
 func (s *Server) createInvitation(w http.ResponseWriter, r *http.Request, a albumRequest) {
 	var req struct {
 		InviteeID      string `json:"invited_user_id"`
+		InviteeEmail   string `json:"invited_email"`
 		Role           string `json:"role"`
 		ReplacePending bool   `json:"replace_pending"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.InviteeID == "" {
-		errorReply(w, 400, "invalid_request")
+	if !s.resolveInvitee(w, r, &req.InviteeID, req.InviteeEmail) {
 		return
 	}
 	if !s.storageReady(w) {
