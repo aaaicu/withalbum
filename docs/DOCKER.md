@@ -1,7 +1,9 @@
 # Docker로 실행하기 — 공유기 설정 없이 서버를 집 안 기기와 떼어 놓기
 
-> **상태: 시험판.** 이 저장소의 코드·시험은 통과했지만, 실제 Docker(Docker Desktop on Mac, Linux)에서
-> 빌드·기동·격리를 사람이 확인하기 전입니다. 아래 "4. 격리 확인"을 꼭 직접 해 보세요.
+> **상태: 고급 · 실험판.** 일반 사용자의 기본 경로는 Mac입니다([`INSTALL_MACOS.md`](INSTALL_MACOS.md)). 이 구성은
+> 컨테이너·볼륨·포트를 직접 다룰 수 있는 사용자를 위한 것입니다. 실제 Mac mini의 Docker Desktop에서 운영 중이지만
+> (2026-12), 빈 기기 설치·디스크 분리·업데이트 되돌리기는 사람이 검증하기 전입니다. 아래 "4. 격리 확인"을 꼭 직접 해 보세요.
+> 지금은 **릴리스 태그의 소스에서 이미지를 빌드**합니다(버전 고정 컨테이너 이미지는 아직 배포하지 않음).
 
 ## 왜 Docker인가
 
@@ -85,9 +87,11 @@ hostname -I                 # Linux
 
 ## 2. 설정
 
-이 저장소(또는 릴리스 소스 압축)를 받은 폴더에서:
+릴리스 태그의 소스를 받습니다([최신 버전](https://github.com/aaaicu/withalbum/releases/latest) 번호로):
 
 ```sh
+git clone https://github.com/aaaicu/withalbum.git && cd withalbum
+git checkout v<버전>                     # 예: v0.1.0-alpha.17
 cp docker.env.example .env
 ```
 
@@ -181,7 +185,9 @@ docker compose ps                    # 상태
 docker compose logs --tail 100 withalbum
 docker compose stop                  # 멈추기 (사진 보관소 잠금이 풀림)
 docker compose up -d                 # 다시 시작
-git pull && docker compose build && docker compose up -d     # 새 버전으로 (사진 폴더·TLS 키·연결 정보는 그대로)
+# 새 버전으로 (먼저 백업! 사진 폴더·TLS 키·연결 정보는 그대로)
+git fetch --tags && git checkout v<새 버전>   # 릴리스 태그로 (main/develop의 git pull은 쓰지 않음)
+docker compose build --pull && docker compose up -d
 ```
 
 - 백업: 서버가 켜진 채로 `docker compose exec withalbum withalbum-server backup -to /data/...`는 **권하지 않습니다**

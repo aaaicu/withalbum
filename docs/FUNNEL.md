@@ -2,9 +2,17 @@
 
 Status: **implemented and tested with a simulated Funnel** (server funnel
 listener, PROXY header, route classification, pairing fields, `/me`, the
-macOS menu bar helper). **Not yet run against a real Tailscale Funnel** or
-with a phone on a mobile network. No app implements the `public_url`
-candidate yet (app contract below).
+macOS menu bar helper). The app (private repository) uses the `public_url`
+candidate. A real Mac mini has been serving through Funnel since 2026-12
+(status checked in the 2026-12-06 release review); recorded phone tests on
+a mobile network are still missing. The tailnet-only variant
+(`tailscale serve`, below) has not been run yet.
+
+**Exposure:** Funnel makes the login screen reachable from the whole
+internet. The tailnet-only variant (`tailscale serve` instead of
+`tailscale funnel`, same listener) reaches only devices in your tailnet and
+is the recommended choice; Funnel is for families who cannot install
+Tailscale on every phone.
 
 한국어 설치 안내는 [아래 "집 밖에서 접속 켜기 (사용자 안내)"](#집-밖에서-접속-켜기-사용자-안내)에 있습니다.
 
@@ -192,7 +200,29 @@ Connecting:
 
 ## 집 밖에서 접속 켜기 (사용자 안내)
 
-가족 휴대폰에는 아무것도 더 설치하지 않습니다. **Tailscale 가입·설치는 서버 Mac에서만** 합니다. 공유기 포트포워딩은 하지 않습니다.
+집 밖 연결은 두 가지 중 **직접 골라야** 합니다. 기본은 꺼져 있습니다(집 Wi-Fi에서만). 공유기 포트포워딩은 하지 않습니다.
+
+| | 사설 VPN — `tailscale serve` (권장) | 공개 Funnel — `tailscale funnel` |
+|---|---|---|
+| 들어올 수 있는 곳 | 내 tailnet에 로그인한 기기만 | **인터넷의 누구나 로그인 화면까지** |
+| 가족 휴대폰 | Tailscale 앱 설치·같은 tailnet 로그인 필요 | 설치할 것 없음 |
+| 서버 쪽 | 아래 1–2단계 + 서버 Funnel 입구(같음) | 아래 1–3단계 |
+| 확인 상태 | 실기기 미검증 | Mac mini 운영 중, 휴대폰 모바일 데이터 시험 기록 없음 |
+
+### 사설 VPN으로 (권장)
+
+1. 아래 "1. 이 Mac에 Tailscale 설치·로그인"과 "2."의 MagicDNS·HTTPS Certificates를 켭니다(Funnel 정책은 필요 없음).
+2. 서버를 Funnel 입구와 함께 시작합니다(메뉴 막대 앱의 Funnel 켜기와 같은 서버 설정): `withalbum-server -tls -funnel-url https://<이 Mac>.<tailnet>.ts.net`.
+3. Funnel 대신 tailnet 안에서만 전달합니다:
+   ```
+   tailscale serve --bg --tcp=443 --proxy-protocol=2 tcp://127.0.0.1:8788
+   ```
+   끄기: `tailscale serve --tcp=443 off`. **`tailscale funnel`을 같이 켜지 마세요.**
+4. 가족 휴대폰에 Tailscale 앱을 설치하고 같은 tailnet으로 로그인한 뒤, 모바일 데이터에서 위드앨범 앱이 연결되는지 확인합니다(아래 "4. LTE로 확인").
+
+### 공개 Funnel로
+
+가족 휴대폰에는 아무것도 더 설치하지 않습니다. **Tailscale 가입·설치는 서버 Mac에서만** 합니다. 대신 로그인 화면이 인터넷에 열리므로 가족 모두 긴 비밀번호와 2단계 인증을 권합니다.
 
 ### 1. 이 Mac에 Tailscale 설치·로그인
 
