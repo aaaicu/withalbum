@@ -6,6 +6,7 @@
 - Every user starts on a home page (pending invitations, album covers, recent activity); server status words are shown to regular users only when something is wrong. Administrators get a separate "서버 관리 › 상태" page that answers "is everything fine?" in one sentence with a to-do list (no backup, failed or old backup, backup on the library's disk, failed backup check, low free space, integrity warning, disk gone).
 - `GET /api/v1/admin/backup/disks` (this computer only): the system disk and mounted disks with free space and whether the photo library is on the same disk (same device, or the same APFS container). Choosing one (`"disk"` in `PUT /admin/backup/settings`) creates "WithAlbum Backup" on it, registers it and turns on daily backups.
 - With automatic backups on, the newest snapshot is verified completely once a week (`last_check`, trigger `schedule`).
+- "접속" (was "서버 설정") explains the three ways out of the home — off, tailnet VPN (`tailscale serve`, recommended), public Funnel (only after confirming the login screen is public) — and shows which one is really in use: `GET /admin/server/tls` adds `outside` (`configured`, `last_tailnet_at`, `last_internet_at`, by the PROXY-header client address; memory only). Internet requests put a to-do on the status page (M106).
 - `GET /admin/backup` adds `same_disk`, `target_free_bytes`, `target_total_bytes`; `GET /admin/server/storage` adds `total_bytes`.
 
 ### Changed (documentation, M107)

@@ -176,5 +176,15 @@ func (s *Server) serverTLS(w http.ResponseWriter, r *http.Request) {
 	if s.public != nil {
 		body["public"] = s.publicJSON()
 	}
+	body["outside"] = s.outsideJSON()
 	jsonReply(w, 200, body)
+}
+
+// outsideJSON (M106): is a public route configured, and when did requests
+// last come through it from the tailnet (tailscale serve) and from the
+// internet (Funnel). Since the server started; nothing is stored.
+func (s *Server) outsideJSON() map[string]any {
+	v := s.outside.json()
+	v["configured"] = s.public != nil
+	return v
 }

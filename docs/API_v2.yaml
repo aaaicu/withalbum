@@ -2053,6 +2053,19 @@ paths:
                     properties:
                       url: {type: string}
                       route: {type: string, enum: [funnel]}
+                  outside:
+                    type: object
+                    description: >-
+                      M106 (with TLS): whether a public route is configured and when
+                      requests last arrived on it since the server started — from
+                      Tailscale addresses (100.64.0.0/10, fd7a:115c:a1e0::/48: the
+                      tailnet, tailscale serve) or from anywhere else (the internet,
+                      Funnel), by the client address of the PROXY header.
+                    required: [configured, last_tailnet_at, last_internet_at]
+                    properties:
+                      configured: {type: boolean}
+                      last_tailnet_at: {type: [string, 'null'], format: date-time}
+                      last_internet_at: {type: [string, 'null'], format: date-time}
         '401': {description: unauthorized}
         '403': {description: forbidden (not a SERVER_ADMIN)}
   /api/v1/folders:
