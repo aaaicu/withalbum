@@ -8,7 +8,7 @@ README의 다운로드 링크 → GitHub Releases → macOS ZIP / Linux tar.gz /
 
 ## 원칙
 
-- **prerelease만 발행합니다.** 1.0·정식판 선언, "서명된 설치 프로그램" 표기를 하지 않습니다. macOS ZIP의 바이너리는 Apple 서명·공증이 되지 않았습니다(DMG 아님).
+- **prerelease만 발행합니다.** 1.0·정식판 선언, "서명된 설치 프로그램" 표기를 하지 않습니다. macOS ZIP의 바이너리는 Apple 서명·공증이 되지 않았습니다(메뉴 막대 앱 DMG만 서명·공증).
 - 워크플로는 **초안(draft) prerelease**를 만들고, 저장소 owner가 내용을 검토한 뒤 GitHub 화면에서 직접 "Publish release"를 누릅니다.
 - 실기기 검증 결과(통과/실패/미검증)를 릴리스 노트에 그대로 적습니다. CI가 빌드됐다는 사실은 실기기 검증이 아닙니다.
 - 태그 push와 Release 발행은 **사용자의 명시적 승인 후** 형상관리 담당이 수행합니다.
@@ -107,7 +107,7 @@ WITHALBUM_NOTARY_PROFILE=withalbum-notary \
 
 ## 향후 정식판 가이드
 
-- Mac 메뉴 막대 앱 DMG의 서명·공증 발행(스크립트 준비됨, 위 "macOS DMG"), CLI ZIP 바이너리 서명
+- CLI ZIP 바이너리 서명(메뉴 막대 앱 DMG는 v0.1.0-alpha.18부터 서명·공증해 올림)
 - 배포 파일 SHA-256 외 공급망 증명(provenance)·SBOM·취약점 스캔
 - 서버 DB/설정 백업 확인 후 안전한 업데이트 및 자동 롤백
 - 역호환 API, DB 마이그레이션 가이드 및 Release Notes의 Breaking changes 섹션

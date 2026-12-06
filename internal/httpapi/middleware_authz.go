@@ -68,6 +68,13 @@ var routePolicies = []RoutePolicy{
 	// Sign up with Google or Apple (signup.go, M65): an invite link's
 	// token joins at once, without one the account waits for approval.
 	{"POST /api/v1/auth/sign-up", AccessPublic, ""},
+	// Dashboard sign-in approved in the app (websignin.go, M109): the
+	// browser asks and polls with its own secret; the app approves.
+	{"POST /api/v1/auth/web-sign-in", AccessPublic, ""},
+	{"POST /api/v1/auth/web-sign-in/poll", AccessPublic, ""},
+	{"POST /api/v1/me/web-sign-ins/lookup", AccessSession, ""},
+	{"POST /api/v1/me/web-sign-ins/approve", AccessSession, ""},
+	{"POST /api/v1/me/web-sign-ins/deny", AccessSession, ""},
 	{"/api/v1/", AccessSession, ""},
 	{"POST /api/v1/auth/logout", AccessSession, ""},
 	{"GET /api/v1/me", AccessSession, ""},

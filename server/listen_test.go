@@ -257,8 +257,8 @@ func TestLANOverPinnedTLS(t *testing.T) {
 			}
 		}
 	}
-	if public != 10 {
-		t.Fatalf("%d public routes, want 10 (page, health, login, refresh, sign-in nonce, sign-in, sign-up, password reset, invite link preview, landing page)", public)
+	if public != 12 {
+		t.Fatalf("%d public routes, want 12 (page, health, login, refresh, sign-in nonce, sign-in, sign-up, web sign-in and its poll, password reset, invite link preview, landing page)", public)
 	}
 
 	// Plain HTTP to the TLS port: no API answer.
