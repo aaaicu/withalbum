@@ -703,6 +703,11 @@
       <div id="tab-backup" class="pane" data-pane="1" hidden>
         <div class="page-head"><div><h1 class="t-title" tabindex="-1">백업·복구</h1><p class="note">사진 원본과 DB를 다른 디스크에 복사해 둬요. 서버가 실행 중이어도 백업할 수 있어요.</p></div></div>
         <div class="notice warn" id="bkWarn"><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>원본이 디스크 하나에만 있으면 위험해요</strong><span class="caption" id="bkWarnText">디스크가 고장 나면 되돌릴 수 없어요. 다른 디스크를 백업 폴더로 정하고 자동 백업을 켜 두세요.</span></div></div>
+        <section class="card" aria-labelledby="bkDiskTitle" id="bkDiskCard" hidden>
+          <div class="card-head"><h2 class="t-h2" id="bkDiskTitle">백업 디스크</h2></div>
+          <p class="note">사진을 보관하는 디스크와 <strong>다른 디스크</strong>를 고르세요. 고르면 그 디스크에 "WithAlbum Backup" 폴더를 만들어 매일 새벽 3시에 자동으로 백업하고, 일주일에 한 번 최근 백업을 끝까지 검사해요.</p>
+          <ul class="rows" id="bkDisks"></ul>
+        </section>
         <div class="grid2">
           <section class="card" aria-labelledby="bkStatusTitle">
             <h2 class="t-h2" id="bkStatusTitle">백업 상태</h2>
@@ -715,7 +720,7 @@
             <p class="note" id="bkLocalNote"></p>
             <form id="bkForm" class="pw-form" novalidate>
               <label class="fl"><span>백업 폴더 (다른 디스크)</span><input id="bkTarget" type="text" placeholder="예: /Volumes/백업디스크/WithAlbum-Backup" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-              <p class="note">폴더는 미리 만들어 두세요. 서버는 폴더를 만들지 않아요(디스크가 빠졌을 때 엉뚱한 곳에 쓰지 않도록).</p>
+              <p class="note">위 "백업 디스크"에서 고르면 폴더를 만들어 줘요. 여기에 직접 적는 폴더는 미리 만들어 두세요 — 디스크가 빠졌을 때 엉뚱한 곳에 쓰지 않도록 서버는 아무 경로에나 폴더를 만들지 않아요.</p>
               <label class="fl"><span>자동 백업</span><select id="bkSchedule"><option value="off">끔</option><option value="daily">매일</option><option value="weekly">매주</option></select></label>
               <label class="fl" id="bkWeekdayWrap"><span>요일</span><select id="bkWeekday"></select></label>
               <label class="fl" id="bkHourWrap"><span>시각</span><select id="bkHour"></select></label>
@@ -1226,6 +1231,11 @@
       if (s && typeof s.free_bytes === 'number' && typeof s.min_free_bytes === 'number' && s.free_bytes < s.min_free_bytes * 3) {
         todo.push(['warn', '여유 공간이 얼마 안 남았어요', fmtBytes(s.free_bytes) + ' 남음 · 가득 차면 새 사진을 받지 않아요.', '저장장치 보기', 'storage']);
       }
+      if (s && typeof s.free_bytes === 'number' && s.total_bytes && s.free_bytes / s.total_bytes < 0.1 && !todo.some(t => t[1].startsWith('여유 공간'))) {
+        todo.push(['warn', '사진 디스크가 거의 찼어요', '남은 공간 ' + Math.round(s.free_bytes / s.total_bytes * 100) + '% (' + fmtBytes(s.free_bytes) + ') · 큰 디스크로 옮기거나 정리하세요.', '저장장치 보기', 'storage']);
+      }
+      if (b && b.same_disk === true) todo.push(['warn', '백업이 사진과 같은 디스크에 있어요', '디스크가 고장 나면 둘 다 잃어요. 다른 디스크를 백업 디스크로 고르세요.', '백업 디스크 고르기', 'backup']);
+      if (b && b.last_check && !b.last_check.ok) todo.push(['warn', '백업 검사에서 문제가 나왔어요', '이 백업으로는 복원이 안 될 수 있어요. 새로 백업한 뒤 다시 검사하세요.', '백업 보기', 'backup']);
       if (b) {
         const lastOK = b.last && b.last.ok ? new Date(b.last.finished_at) : null;
         const days = lastOK && !isNaN(lastOK) ? (Date.now() - lastOK) / 86400000 : Infinity;
@@ -2499,8 +2509,12 @@
       }
       fact('자동 백업', b.schedule === 'off' ? '꺼짐' : bkPlan(b) + (b.next_run ? ' · 다음 ' + bkWhen(b.next_run) : ''));
       if (b.local && b.target) fact('백업 폴더', b.target + (b.target_state === 'missing' ? ' (지금 없음 — 디스크 연결을 확인하세요)' : b.target_state === 'not_registered' ? ' (등록 안 됨)' : ''));
+      if (b.same_disk === true) fact('주의', '백업 폴더가 사진 보관 디스크와 같은 디스크에 있어요. 디스크가 고장 나면 둘 다 잃어요 — 다른 디스크를 고르세요.');
+      if (typeof b.target_free_bytes === 'number') fact('백업 디스크 여유', fmtBytes(b.target_free_bytes) + (b.target_total_bytes ? ' / ' + fmtBytes(b.target_total_bytes) : ''));
       $('bkFacts').replaceChildren(...facts);
-      $('bkWarn').hidden = !!(b.last && b.last.ok && b.schedule !== 'off' && !b.last.same_device);
+      $('bkWarn').hidden = !!(b.last && b.last.ok && b.schedule !== 'off' && !b.last.same_device && b.same_disk !== true);
+      $('bkDiskCard').hidden = !b.local;
+      if (b.local) bkLoadDisks(b);
       $('bkRun').disabled = !b.configured || !!b.running;
       // Settings: only on this Mac.
       $('bkForm').hidden = !b.local;
@@ -2544,6 +2558,30 @@
         : lr.ok ? '마지막 복원 ' + bkWhen(lr.finished_at) + ' · 백업 ' + lr.backup_id + ' · 원본 ' + lr.originals + '개 · 기기 ' + lr.sessions_revoked + '대 로그아웃' + (lr.preserved_previous_data ? ' · 이전 데이터: ' + lr.preserved_previous_data : '')
         : '마지막 복원 실패(' + bkWhen(lr.finished_at) + ') · 데이터는 바뀌지 않았어요' + (lr.error ? ' · ' + lr.error : '');
       if (b.running && !$('tab-backup').hidden) bkTimer = setTimeout(loadBackup, 2000);
+    }
+    // M104: pick a disk; the server makes "WithAlbum Backup" on it.
+    async function bkLoadDisks(b) {
+      let r;
+      try { r = await api('/api/v1/admin/backup/disks'); } catch (err) { if (err instanceof ApiError) $('bkDisks').replaceChildren(el('li', {className: 'row error', text: err.message})); return; }
+      $('bkDisks').replaceChildren(...r.disks.map(d => {
+        const current = b.target && b.target === d.folder;
+        const used = d.total_bytes ? Math.round((1 - d.free_bytes / d.total_bytes) * 100) : null;
+        const meta = [d.free_bytes !== null ? fmtBytes(d.free_bytes) + ' 남음' : '여유 공간 모름', used !== null ? used + '% 사용' : null,
+          d.same_disk ? '사진 보관 디스크와 같아요 — 고장 대비가 안 돼요' : d.system ? '이 컴퓨터 내장 디스크' : '외장 디스크'].filter(Boolean).join(' · ');
+        const act = current ? el('span', {className: 'chip', text: '사용 중'})
+          : button(d.same_disk ? '그래도 이 디스크로' : '이 디스크로 백업', () => bkChooseDisk(d, b), d.same_disk ? 'btn btn-outline btn-pill' : 'btn btn-solid btn-pill');
+        return el('li', {className: 'row'}, el('span', {className: 'row-icon'}, icon(d.same_disk ? 'warn' : 'shield-check', 'i20')),
+          el('div', {className: 'row-text'}, el('div', {className: 'row-title', text: d.name + (d.same_disk ? '' : d.system ? '' : ' (권장)')}), el('div', {className: 'row-meta', text: meta})), act);
+      }));
+    }
+    async function bkChooseDisk(d, b) {
+      if (d.same_disk && !confirm('이 디스크는 사진을 보관하는 디스크와 같아요. 디스크가 고장 나면 사진과 백업을 함께 잃어요. 그래도 여기에 백업할까요?')) return;
+      const schedule = b.schedule === 'off' ? 'daily' : b.schedule;
+      try {
+        const r = await api('/api/v1/admin/backup/settings', json('PUT', {disk: d.path, schedule, hour: b.schedule === 'off' ? 3 : b.hour, weekday: b.weekday, keep: b.keep || 14}));
+        say('“' + d.name + '”에 백업 폴더를 ' + (r.registered ? '만들고 ' : '') + '자동 백업을 켰어요. 지금 백업을 눌러 첫 백업을 해 두세요.');
+        loadBackup();
+      } catch (err) { if (err instanceof ApiError) say(err.message, true); else fail(err); }
     }
     async function bkSave(register) {
       const body = bkPending || {target: $('bkTarget').value.trim(), schedule: $('bkSchedule').value, hour: Number($('bkHour').value), weekday: Number($('bkWeekday').value), keep: Number($('bkKeep').value)};

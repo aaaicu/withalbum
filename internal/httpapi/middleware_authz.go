@@ -117,6 +117,7 @@ var routePolicies = []RoutePolicy{
 	// is for an administrator on this Mac only (checked in the handler).
 	{"GET /api/v1/admin/backup", AccessServer, authz.ManageServer},
 	{"PUT /api/v1/admin/backup/settings", AccessServer, authz.ManageServer},
+	{"GET /api/v1/admin/backup/disks", AccessServer, authz.ManageServer},
 	{"POST /api/v1/admin/backup/run", AccessServer, authz.ManageServer},
 	{"POST /api/v1/admin/backup/check", AccessServer, authz.ManageServer},
 	{"POST /api/v1/admin/backup/verify", AccessServer, authz.ManageServer},

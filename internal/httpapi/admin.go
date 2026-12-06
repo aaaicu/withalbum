@@ -54,6 +54,10 @@ func (s *Server) serverStorage(w http.ResponseWriter, r *http.Request) {
 	body := map[string]any{"storage": state, "integrity": integrity, "min_free_bytes": s.minFree, "free_bytes": nil}
 	if free, err := s.freeBytes(); err == nil {
 		body["free_bytes"] = free
+		// M104: the size too, for "N% free" on the dashboard.
+		if fs, err := storage.StatFS(s.vol.Root()); err == nil && fs.Known && fs.TotalBytes > 0 {
+			body["total_bytes"] = fs.TotalBytes
+		}
 	} else if !errors.Is(err, storage.ErrFreeSpaceUnsupported) {
 		body["storage"] = "unavailable"
 	}

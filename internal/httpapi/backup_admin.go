@@ -502,7 +502,11 @@ func (s *Server) RunBackups(ctx context.Context) {
 
 func (s *Server) backupTick() {
 	st, running, _ := s.backups.state()
-	if running != nil || !st.due(s.backups.now()) {
+	if running == nil && !st.due(s.backups.now()) {
+		s.autoCheck(st)
+		return
+	}
+	if running != nil {
 		return
 	}
 	if err := s.vol.Check(); err != nil {
@@ -510,6 +514,34 @@ func (s *Server) backupTick() {
 	}
 	if _, err := s.backups.start("backup", "schedule", ""); err != nil {
 		log.Printf("backup: scheduled backup not started: %v", err)
+	}
+}
+
+// autoCheckEvery is how often the newest snapshot is verified completely
+// (every original re-hashed) without anyone asking (M104): a backup that
+// cannot be restored is found before it is needed.
+const autoCheckEvery = 7 * 24 * time.Hour
+
+// autoCheck starts the weekly check of the newest snapshot when automatic
+// backups are on, the last backup succeeded at least 10 minutes ago, and
+// no check (manual or automatic, passed or failed) started within a week.
+func (s *Server) autoCheck(st backupSettings) {
+	now := s.backups.now()
+	if st.Schedule == backupOff || st.Target == "" || st.Last == nil || !st.Last.OK || st.Last.Snapshot == "" {
+		return
+	}
+	if now.Sub(st.Last.FinishedAt) < 10*time.Minute {
+		return
+	}
+	if st.LastCheck != nil && now.Sub(st.LastCheck.StartedAt) < autoCheckEvery {
+		return
+	}
+	dir := filepath.Join(st.Target, backup.SnapshotsDir, st.Last.Snapshot)
+	if fi, err := os.Lstat(filepath.Join(dir, backup.ManifestName)); err != nil || !fi.Mode().IsRegular() {
+		return
+	}
+	if _, err := s.backups.start("check", "schedule", dir); err != nil {
+		log.Printf("backup: automatic check not started: %v", err)
 	}
 }
 
@@ -585,6 +617,7 @@ func targetState(target string) string {
 func (s *Server) backupRoutes(rt *router) {
 	rt.handle("GET /api/v1/admin/backup", s.adminBackup)
 	rt.handle("PUT /api/v1/admin/backup/settings", s.adminBackupSettings)
+	rt.handle("GET /api/v1/admin/backup/disks", s.adminBackupDisks)
 	rt.handle("POST /api/v1/admin/backup/run", s.adminBackupRun)
 	rt.handle("POST /api/v1/admin/backup/check", s.adminBackupCheck)
 	rt.handle("POST /api/v1/admin/backup/verify", s.adminBackupVerify)
@@ -707,6 +740,17 @@ func (s *Server) adminBackup(w http.ResponseWriter, r *http.Request) {
 	if running != nil {
 		body["running"] = map[string]any{"kind": running.Kind, "trigger": running.Trigger, "started_at": running.StartedAt, "progress": progress}
 	}
+	// M104: is the backup on the photo library's disk, and how full is it.
+	if st.Target != "" {
+		if dev, ok, err := storage.DeviceOf(st.Target); err == nil && ok && s.vol != nil {
+			if lib, okL, errL := storage.DeviceOf(s.vol.Root()); errL == nil && okL {
+				body["same_disk"] = dev == lib
+			}
+			if fs, err := storage.StatFS(st.Target); err == nil && fs.Known {
+				body["target_free_bytes"], body["target_total_bytes"] = fs.FreeBytes, fs.TotalBytes
+			}
+		}
+	}
 	if next, ok := st.nextSlot(s.backups.now()); ok && st.Target != "" {
 		body["next_run"] = next.UTC()
 	}
@@ -731,6 +775,9 @@ func (s *Server) adminBackupSettings(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Target   *string `json:"target"`
 		Register bool    `json:"register"`
+		// Disk (M104): a disk from GET /admin/backup/disks; the server
+		// creates or reuses its backup folder and registers it.
+		Disk     *string `json:"disk"`
 		Schedule string  `json:"schedule"`
 		Hour     int     `json:"hour"`
 		Weekday  int     `json:"weekday"`
@@ -755,6 +802,22 @@ func (s *Server) adminBackupSettings(w http.ResponseWriter, r *http.Request) {
 	j.load()
 	target := j.settings.Target
 	registered := false
+	if req.Disk != nil {
+		if j.running != nil {
+			errorReply(w, 409, "backup_running")
+			return
+		}
+		p, code := s.backupFolderOn(*req.Disk)
+		if code != "" {
+			status := 400
+			if code == "disk_not_found" {
+				status = 404
+			}
+			errorReply(w, status, code)
+			return
+		}
+		req.Target, req.Register = &p, true
+	}
 	if req.Target != nil && *req.Target != target {
 		p := strings.TrimSpace(*req.Target)
 		if p != "" {
