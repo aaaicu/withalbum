@@ -2465,6 +2465,92 @@ paths:
         '404': {description: 'folder_not_found, asset_not_found, subfolder_not_found'}
         '409': {description: 'subfolder_exists, subfolder_cycle, subfolder_too_deep'}
         '415': {description: json_required}
+  /api/v1/folders/{folder_id}/cover:
+    parameters:
+      - $ref: '#/components/parameters/FolderID'
+    put:
+      tags: [Albums]
+      summary: Make a photo of the album its cover ("album_covers", OWNER and MANAGER)
+      description: The photo must be in the album (not in the trash). Audited folder.cover_set.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset_id]
+              properties:
+                asset_id: {type: string}
+      responses:
+        '200':
+          description: The album
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Folder'}
+        '400': {description: invalid_request}
+        '401': {description: unauthorized}
+        '403': {description: forbidden}
+        '404': {description: 'folder_not_found, asset_not_found'}
+        '415': {description: json_required}
+    delete:
+      tags: [Albums]
+      summary: Go back to the default cover ("album_covers", OWNER and MANAGER)
+      description: Audited folder.cover_clear (nothing when there was no cover).
+      responses:
+        '200':
+          description: The album
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Folder'}
+        '401': {description: unauthorized}
+        '403': {description: forbidden}
+        '404': {description: folder_not_found}
+  /api/v1/folders/{folder_id}/cover/image:
+    parameters:
+      - $ref: '#/components/parameters/FolderID'
+    put:
+      tags: [Albums]
+      summary: Make an image of its own the album's cover ("album_covers", OWNER and MANAGER)
+      description: >-
+        The body is a JPEG or PNG of at most 4 MB and 8192 pixels a side
+        (Content-Type image/jpeg or image/png, matching the bytes, which
+        must decode). Stored in the database (backups carry it). Audited
+        folder.cover_set.
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema: {type: string, format: binary}
+          image/png:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: The album
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Folder'}
+        '400': {description: invalid_cover_image}
+        '401': {description: unauthorized}
+        '403': {description: forbidden}
+        '404': {description: folder_not_found}
+        '413': {description: cover_too_large}
+        '415': {description: unsupported_cover_type}
+    get:
+      tags: [Albums]
+      summary: The album's own cover image (readers)
+      description: ETag is its SHA-256 (image_sha256); If-None-Match gives 304.
+      responses:
+        '200':
+          description: The image
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+            image/png:
+              schema: {type: string, format: binary}
+        '304': {description: not modified}
+        '401': {description: unauthorized}
+        '403': {description: forbidden}
+        '404': {description: 'folder_not_found, cover_not_found'}
   /api/v1/folders/{folder_id}/transfer:
     post:
       tags: [Albums]
@@ -4626,6 +4712,18 @@ components:
         created_at: {type: string}
         role: {type: string, enum: [OWNER, CONTRIBUTOR, VIEWER, UPLOADER], description: 'a MANAGER is sent as CONTRIBUTOR with is_manager true (clients that predate managers refuse unknown roles)'}
         subfolders_rev: {type: integer, description: 'readers only, "album_folders" servers: changes with every change of the album folder tree (GET .../subfolders)'}
+        cover:
+          description: >-
+            Readers only, "album_covers" servers (M102): the cover the owner
+            or a manager chose — a photo of the album (asset_id) or an image
+            of its own (image_sha256; GET .../cover/image). Absent: the
+            default cover (the most recent photo, chosen by the client). A
+            photo cover in the trash, or hidden from the caller, is absent.
+          type: object
+          properties:
+            asset_id: {type: string}
+            image_sha256: {type: string}
+        can_set_cover: {type: boolean, description: 'readers only, "album_covers" servers: the caller may choose, replace or clear the cover (OWNER, MANAGER)'}
         is_manager: {type: boolean, description: '"album_managers" servers, only when true: the caller is a MANAGER (role CONTRIBUTOR) and may also rename the album, change the roles of the other members (never the owner or a manager), invite named accounts and decide proposals'}
         can_read: {type: boolean, description: 'may list, sync and download'}
         can_upload: {type: boolean}

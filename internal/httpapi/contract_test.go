@@ -353,7 +353,7 @@ func contractFolders(t *testing.T, env contractEnv) {
 	wantError(t, "unknown folder", do(t, h, "GET", "/api/v1/folders/"+strings.Repeat("0", 32), nil, nil), 404, "folder_not_found")
 }
 
-var folderKeys = []string{"id", "name", "created_at", "role", "can_read", "can_upload", "member_count", "hide_location", "can_manage_assets", "subfolders_rev"}
+var folderKeys = []string{"id", "name", "created_at", "role", "can_read", "can_upload", "member_count", "hide_location", "can_manage_assets", "subfolders_rev", "can_set_cover"}
 
 func contractUpload(t *testing.T, env contractEnv) {
 	h := env.Handler

@@ -161,7 +161,7 @@ func TestDashboardDesignRules(t *testing.T) {
 		}
 	}
 	style := inlineBody(t, page, "style")
-	for _, want := range []string{"@media (prefers-color-scheme: dark)", "--bg-brand-solid: #00745f", "--bg-brand-solid: #117956",
+	for _, want := range []string{"@media (prefers-color-scheme: dark)", "--bg-brand-solid: #5b3df5", "--bg-brand-solid: #6a52ff",
 		"--bg-neutral-solid: #2a3038", "-apple-system", "Apple SD Gothic Neo", "seed-design, Apache-2.0"} {
 		if !strings.Contains(style, want) {
 			t.Errorf("style lacks %q", want)

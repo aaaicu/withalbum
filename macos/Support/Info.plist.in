@@ -8,6 +8,7 @@
   <key>CFBundleIdentifier</key><string>org.withalbum.server.app</string>
   <key>CFBundleExecutable</key><string>WithAlbumServer</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleShortVersionString</key><string>@SHORT_VERSION@</string>
   <key>CFBundleVersion</key><string>@SHORT_VERSION@</string>

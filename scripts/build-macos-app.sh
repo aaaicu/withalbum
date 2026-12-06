@@ -83,6 +83,8 @@ plutil -lint -s "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 # AGPL-3.0 text, notices and the third-party licenses travel with the app.
 cp "$REPO/LICENSE" "$REPO/NOTICE" "$APP/Contents/Resources/"
+# App icon (2026-12-06 "With Violet" logo; source: the private app repo design/logo/violet).
+cp "$REPO/macos/Support/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 ditto "$REPO/third_party" "$APP/Contents/Resources/third_party"
 
 # Ad-hoc signature only (no identity): a consistent bundle seal for local

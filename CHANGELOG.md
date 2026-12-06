@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.16] — 2026-12-06 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.16.md](docs/releases/v0.1.0-alpha.16.md)
+
+### Changed (brand, "With Violet")
+- The dashboard, the setup page and the invite page use the new WithAlbum brand: violet (`#5B3DF5`, dark `#6A52FF`) instead of green, and the new logo (two U strokes) as inline SVG. The macOS menu bar app gets an app icon (`macos/Support/AppIcon.icns`, `CFBundleIconFile`).
+
+### Added (album covers, M102)
+- The owner or a manager chooses the album's cover: a photo of the album (`PUT /folders/{id}/cover {"asset_id"}`), an image of its own (`PUT /folders/{id}/cover/image`, JPEG or PNG ≤ 4 MB, stored in the database so backups carry it), or the default again (`DELETE /folders/{id}/cover`). Readers get `cover` (`asset_id` or `image_sha256`) and `can_set_cover` in the folder JSON and `GET /folders/{id}/cover/image` (ETag). A photo cover in the trash, or hidden from a viewer, falls back to the default. Migration 0030 (`folder_covers`), feature `album_covers`, audit `folder.cover_set`/`folder.cover_clear`.
+
 ## [0.1.0-alpha.15] — 2026-12-06 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.15.md](docs/releases/v0.1.0-alpha.15.md)

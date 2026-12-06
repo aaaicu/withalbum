@@ -266,6 +266,7 @@ func (s *Server) Handler() http.Handler {
 	s.reportRoutes(rt)
 	s.favoriteRoutes(rt)
 	s.subfolderRoutes(rt)
+	s.coverRoutes(rt)
 	s.memberRoutes(rt)
 	s.albumRoutes(rt)
 	s.adminRoutes(rt)
@@ -304,6 +305,12 @@ type folderJSON struct {
 	// change of the album's subfolder tree; fetch GET .../subfolders again
 	// when it differs from the last one seen.
 	SubfoldersRev *int64 `json:"subfolders_rev,omitempty"`
+	// Cover (readers only, "album_covers", M102): the cover the owner or a
+	// manager chose; absent = the default cover (the most recent photo).
+	Cover *coverJSON `json:"cover,omitempty"`
+	// CanSetCover (readers only, "album_covers"): the caller may choose,
+	// replace or clear the cover (OWNER, MANAGER).
+	CanSetCover *bool `json:"can_set_cover,omitempty"`
 }
 
 func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
@@ -316,6 +323,9 @@ func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
 		v.MemberCount, v.HideLocation, v.CanManageAssets = &n, &hide, &manage
 		rev := fa.Folder.SubfoldersRev
 		v.SubfoldersRev = &rev
+		v.Cover = coverView(p, fa)
+		set := authz.Allowed(p, authz.SetAlbumCover, &fa.Access)
+		v.CanSetCover = &set
 	}
 	return v
 }
