@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed (dashboard redesign, admin web improvement boards)
+- Five menus instead of nine: 홈 · 앨범 · 서버 · 사용자 · 설정. Wide screens keep a side menu (logo, menus, the signed-in account and server version); phones get a header and a bottom tab bar. The header chip "확인할 일 N" (or "모두 정상") opens 서버 › 상태; the 서버 menu shows the same count.
+- 서버 holds 상태 · 저장 · 백업 as one page with three tabs. 상태 answers in one line ("확인할 일 N개" / "모두 정상이에요"), lists each to-do as its own card with one button, then four numbers (server, disk, free space, last backup) and the reach (outside route with a badge, home devices). 저장 shows the photo disk as one usage bar (originals, other files, upload reserve, free), counts of kept originals and album items with the space saved by keeping one copy, and the checks in plain words; console commands are folded under "고급". 백업 shows three steps (choose a disk → turn on automatic backups → first backup), the quick and full library checks as two rows, and what a restore does in three lines.
+- 홈 shows a one-line server summary for administrators and the first-setup card (moved from 상태) with a progress bar: storage, administrator, home connection, backup disk, outside connection, and the password-recovery mail. The mail reminder no longer sits on top of every page; only this card and 설정 mention it.
+- 설정 groups 내 계정 (user ID, two-step sign-in, password, devices as a list), 연결 (outside route with a safety meter per option, the connection QR with "주소 복사", the fingerprint folded under "고급") and 복구 (password-recovery mail with two steps), plus sign-out.
+- 사용자: cards on phones, a table on wide screens (name, user ID, role, devices, last seen, state, album creation), and a permission-policy card.
+- Wording without developer terms (SHA-256, SPKI, 507, mailer) on the main surfaces; they remain in the folded advanced parts.
+- Sign-in screen (boards Admin-Login / Admin-PC-Login): a brand panel beside the form on wide screens, the logo above it on phones; "보기/숨기기" inside the password field; "휴대폰 앱으로 로그인" under an "또는" divider for accounts without a password; a green "로그아웃했어요" after signing out and red for errors; the experimental notice folds into "실험용 버전이에요 · 자세히".
+
 ## [0.1.0-alpha.19] — 2026-12-07 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.19.md](docs/releases/v0.1.0-alpha.19.md)
