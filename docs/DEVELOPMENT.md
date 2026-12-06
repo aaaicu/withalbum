@@ -55,6 +55,7 @@ SQLite 스키마와 YAML API 문서는 목표 규격으로만 분류할 것. 결
 | Mac 메뉴 막대 앱 DMG | `WithAlbumServer_<버전>.dmg`(서명·공증본)은 관리자가 macOS에서 만들어 Release에 직접 올림([`docs/RELEASING.md`](RELEASING.md#macos-dmg)) | **미게시** — 지금은 `scripts/build-macos-app.sh`로 서명 없는 DMG만 |
 | [Linux·Raspberry Pi 설치](INSTALL_LINUX.md) | Linux AMD64/ARM64/ARMv7, systemd | 개발자용 |
 | [배포 파이프라인](RELEASING.md) | GitHub Actions · GoReleaser · checksum · `scripts/release-dryrun.sh` | prerelease(초안)만, dry-run 검증 |
+| [v0.1.0-alpha.18 릴리스 노트](releases/v0.1.0-alpha.18.md) | 앨범별 닉네임, 역할별 관리 화면·백업 디스크 고르기·설치 점검표·집 밖 연결 선택, 문서 정리 | prerelease |
 | [v0.1.0-alpha.17 릴리스 노트](releases/v0.1.0-alpha.17.md) | 이메일로 앨범 초대·초대 제안(로그인 이름 또는 연결한 Google·Apple 이메일) | prerelease |
 | [v0.1.0-alpha.16 릴리스 노트](releases/v0.1.0-alpha.16.md) | 앨범 커버(앨범 사진·별도 이미지), 위드 바이올렛 브랜드·새 로고, Mac 앱 아이콘 | prerelease |
 | [v0.1.0-alpha.15 릴리스 노트](releases/v0.1.0-alpha.15.md) | 관리 화면에서 원본 검사·복원, 복원 뒤 서버 지문 유지, 지운 사진의 원본 공간 회수 | prerelease |
