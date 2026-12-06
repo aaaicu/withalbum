@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.17] — 2026-12-07 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.17.md](docs/releases/v0.1.0-alpha.17.md)
+
 ### Added (invite by e-mail)
 - An invitation or an invite proposal may name the invitee by e-mail (`invited_email`) instead of the invite code: an active account whose login name, or whose linked Google or Apple sign-in e-mail, is that address (exact, case-insensitive). Unknown addresses are the same 404 `invitee_not_found`; an address two accounts answer to is 409 `invitee_ambiguous`. Feature `invite_by_email`.
 
