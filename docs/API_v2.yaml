@@ -3357,6 +3357,7 @@ paths:
         answers with the stored result under the caller's current role.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/SubfolderHeader'
       requestBody:
         required: true
         content:
@@ -3581,6 +3582,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/FolderID'
       - $ref: '#/components/parameters/UploadID'
+      - $ref: '#/components/parameters/SubfolderHeader'
     post:
       tags: [Assets]
       summary: Verify and commit a fully received upload session
@@ -3753,6 +3755,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/FolderID'
       - $ref: '#/components/parameters/BundleID'
+      - $ref: '#/components/parameters/SubfolderHeader'
     post:
       tags: [Assets]
       summary: Verify both components of a bundle and commit them as one asset
@@ -4976,6 +4979,12 @@ components:
       in: query
       name: limit
       schema: {type: integer, minimum: 1, maximum: 500, default: 100}
+    SubfolderHeader:
+      in: header
+      name: X-Subfolder-ID
+      required: false
+      description: 'The folder of the album a new photo goes into (2026-12-07, server_features upload_into_folder). Honored for those who may organize the album (OWNER, MANAGER, CONTRIBUTOR); ignored for anyone else. An unknown or removed folder puts the photo at the top; a photo the album already holds stays where it is.'
+      schema: {type: string, maxLength: 64}
     IdempotencyKey:
       in: header
       name: Idempotency-Key

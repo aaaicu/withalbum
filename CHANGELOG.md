@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (upload into an album folder)
+- Uploads take `X-Subfolder-ID` (single upload, upload session complete, live photo bundle complete): a new photo goes straight into that folder of the album, in the commit transaction, for those who may organize the album (OWNER, MANAGER, CONTRIBUTOR); anyone else's header is ignored, so an upload-only member learns nothing of the folders. An unknown or removed folder puts the photo at the top; a photo the album already holds stays where it is. Feature `upload_into_folder`; no migration.
+
 ### Added (empty an album's trash)
 - `POST /api/v1/folders/{id}/trash/empty` (OWNER, MANAGER): every photo in the album's trash is removed for good now, with its likes and comments, in one audited transaction (`trash.empty`); originals no album reaches any more give their space back at once instead of at the next maintenance run. Contributors still move photos to the trash and restore them but cannot empty it. Answers `purged` and `reclaimed_bytes`. Feature `empty_trash`; no migration.
 

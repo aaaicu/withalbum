@@ -555,7 +555,9 @@ type BundleRef struct {
 // BundleCommit commits a bundle whose components are complete, verified
 // and in the pool.
 type BundleCommit struct {
-	Ref         BundleRef
+	Ref BundleRef
+	// SubfolderID: see CommitRequest.SubfolderID.
+	SubfolderID string
 	SessionID   string // the caller's auth session, see NewFolder.SessionID
 	DeviceLabel string // X-Device-ID label, recorded as uploader device
 	// Still is the asset's original (SHA256, Filename, MimeType, Bytes,
@@ -649,7 +651,11 @@ type FolderAccess struct {
 // CommitRequest links an uploaded blob to a folder.
 type CommitRequest struct {
 	FolderID string
-	DeviceID string // free-form device label of the uploader (X-Device-ID)
+	// SubfolderID, if set, is the folder of the album the new photo goes
+	// into (2026-12-07; X-Subfolder-ID). A folder no longer in the album
+	// puts it at the top. A photo the album already holds stays where it is.
+	SubfolderID string
+	DeviceID    string // free-form device label of the uploader (X-Device-ID)
 	// UserID is the uploading account, recorded as uploader (empty: none).
 	UserID string
 	// SessionID is the uploader's session, see NewFolder.SessionID.

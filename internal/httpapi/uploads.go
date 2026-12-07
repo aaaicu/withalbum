@@ -477,7 +477,7 @@ func (s *Server) completeUpload(w http.ResponseWriter, r *http.Request, a albumR
 		writeFailed(w, "verify upload session", err, "storage_failed")
 		return
 	}
-	committed := s.commitOriginal(w, r, a, original{staged: staged, name: us.Filename, deviceLabel: us.DeviceLabel, idem: idem,
+	committed := s.commitOriginal(w, r, a, original{staged: staged, name: us.Filename, deviceLabel: us.DeviceLabel, idem: idem, subfolder: placeHeader(r, a),
 		uploadID: us.ID, route: completeRoute})
 	if committed {
 		// Promote moved the file into the pool, or left it because the pool
