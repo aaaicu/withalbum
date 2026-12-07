@@ -616,8 +616,8 @@ func contractDownload(t *testing.T, env contractEnv) {
 		t.Fatalf("preview %d %q", r.Status, r.Header.Get("Content-Type"))
 	}
 	cfg, err := jpeg.DecodeConfig(bytes.NewReader(r.Body))
-	if err != nil || cfg.Width != 1600 || cfg.Height != 800 {
-		t.Fatalf("preview size %+v %v", cfg, err)
+	if err != nil || cfg.Width != 2000 || cfg.Height != 1000 {
+		t.Fatalf("preview size %+v %v (2000 px source stays under PreviewMaxSide)", cfg, err)
 	}
 	// Originals in the pool are read-only.
 	st, err := os.Stat(filepath.Join(env.Root, ".system", "pool", shaHex(pic)[:2], shaHex(pic)))

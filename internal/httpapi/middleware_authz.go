@@ -120,6 +120,8 @@ var routePolicies = []RoutePolicy{
 	{"POST /api/v1/admin/folders/{folderID}/owner", AccessServer, authz.ManageAccounts},
 	{"GET /api/v1/admin/server/tls", AccessServer, authz.ManageServer},
 	{"GET /api/v1/admin/server/storage", AccessServer, authz.ManageServer},
+	{"GET /api/v1/admin/server/uploads", AccessServer, authz.ManageServer},
+	{"PUT /api/v1/admin/server/uploads", AccessServer, authz.ManageServer},
 	// Backup from the dashboard (backup_admin.go, M89): choosing the folder
 	// is for an administrator on this Mac only (checked in the handler).
 	{"GET /api/v1/admin/backup", AccessServer, authz.ManageServer},
@@ -163,6 +165,7 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/folders/{folderID}/trash", AccessAlbum, authz.DeleteAsset},
 	{"GET /api/v1/folders/{folderID}/trash/{assetID}/preview", AccessAlbum, authz.DeleteAsset},
 	{"POST /api/v1/folders/{folderID}/trash/{assetID}/restore", AccessAlbum, authz.DeleteAsset},
+	{"POST /api/v1/folders/{folderID}/trash/empty", AccessAlbum, authz.EmptyTrash},
 	{"GET /api/v1/folders/{folderID}/sync", AccessAlbum, authz.ListAlbumAssets},
 	{"PUT /api/v1/folders/{folderID}/sync/cursor", AccessAlbum, authz.ListAlbumAssets},
 	{"GET /api/v1/folders/{folderID}/assets/{assetID}/original", AccessAlbum, authz.DownloadAsset},

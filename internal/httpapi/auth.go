@@ -291,7 +291,8 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := map[string]any{"user": identityUser(id), "device_id": id.DeviceID, "platform": id.Platform,
-		"server_features": ServerFeatures, "settings": settings, "has_password": u.HasPassword}
+		"server_features": ServerFeatures, "settings": settings, "has_password": u.HasPassword,
+		"upload_parallel": s.uploadPrefs.Parallel()}
 	if id.MustChangePassword {
 		body["must_change_password"] = true
 	}

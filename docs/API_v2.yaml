@@ -707,6 +707,14 @@ paths:
                       Apple: it has no password, so the app offers neither
                       changing it nor anything that asks for it. Absent on
                       older servers (treat as true).
+                  upload_parallel:
+                    type: integer
+                    minimum: 1
+                    maximum: 6
+                    description: >-
+                      2026-12-07: how many photos the app should send at the
+                      same time, chosen by the server administrator (PUT
+                      /admin/server/uploads). Absent on older servers (use 2).
                   must_change_password:
                     type: boolean
                     description: 'true: signed in with a temporary password; every other call is 403 password_change_required until POST /me/password (present only then)'
@@ -2164,6 +2172,44 @@ paths:
                       unexpected: {type: integer, description: Entries WithAlbum did not create}
         '401': {description: unauthorized}
         '403': {description: forbidden (not a SERVER_ADMIN)}
+  /api/v1/admin/server/uploads:
+    get:
+      tags: [Server Admin]
+      summary: Upload parallelism the apps use (SERVER_ADMIN only, 2026-12-07)
+      responses:
+        '200':
+          description: Current setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UploadSettings'}
+        '401': {description: unauthorized}
+        '403': {description: forbidden}
+    put:
+      tags: [Server Admin]
+      summary: Set how many photos each app sends at the same time (SERVER_ADMIN only)
+      description: >-
+        Saved in .system/uploads.json and audited (server.upload_settings).
+        Apps read it from GET /me (upload_parallel) when they next refresh;
+        it is advice for their upload queue, not a server-side limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parallel]
+              properties:
+                parallel: {type: integer, minimum: 1, maximum: 6}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UploadSettings'}
+        '400': {description: 'invalid_request, invalid_json'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed'}
+        '415': {description: json_required}
   /api/v1/admin/server/tls:
     get:
       tags: [Server Admin]
@@ -3357,6 +3403,7 @@ paths:
         answers with the stored result under the caller's current role.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/SubfolderHeader'
       requestBody:
         required: true
         content:
@@ -3581,6 +3628,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/FolderID'
       - $ref: '#/components/parameters/UploadID'
+      - $ref: '#/components/parameters/SubfolderHeader'
     post:
       tags: [Assets]
       summary: Verify and commit a fully received upload session
@@ -3753,6 +3801,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/FolderID'
       - $ref: '#/components/parameters/BundleID'
+      - $ref: '#/components/parameters/SubfolderHeader'
     post:
       tags: [Assets]
       summary: Verify both components of a bundle and commit them as one asset
@@ -4013,6 +4062,35 @@ paths:
         '404': {description: 'folder_not_found, asset_not_found (not in the trash: unknown, not removed, purged or removed more than 30 days ago)'}
         '409': {description: 'asset_conflict (the album holds the same original again, uploaded since the removal)'}
         '503': {description: 'storage_unavailable, storage_io_error, busy'}
+  /api/v1/folders/{folder_id}/trash/empty:
+    post:
+      tags: [Assets]
+      summary: Empty the album's trash now (OWNER, MANAGER; server_features empty_trash)
+      description: >-
+        Every photo in the album's trash (hidden ones included) is removed
+        for good in one audited transaction (trash.empty): it can no longer
+        be restored, and its likes and comments are deleted, as the 30-day
+        purge would. Originals no album reaches any more are deleted and
+        their space comes back at once. Contributors move photos to the
+        trash and restore them but cannot empty it. Cookie sessions need
+        X-CSRF-Token.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      responses:
+        '200':
+          description: Emptied (purged 0 when the trash was empty)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [purged, reclaimed_bytes]
+                properties:
+                  purged: {type: integer, description: Photos removed for good}
+                  reclaimed_bytes: {type: integer, description: 'Disk space given back now (0 when the originals are still in another album)'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (CONTRIBUTOR, VIEWER, UPLOADER) or csrf_failed'}
+        '404': {description: folder_not_found}
+        '503': {description: 'storage_unavailable, storage_io_error, busy'}
   /api/v1/sync/state:
     get:
       tags: [Sync]
@@ -4262,7 +4340,7 @@ paths:
         - $ref: '#/components/parameters/FolderID'
         - $ref: '#/components/parameters/AssetID'
       responses:
-        '200': {description: JPEG preview, longer side at most 1600 px}
+        '200': {description: JPEG preview, longer side at most 2048 px (averaged, quality 86; previews made before 2026-12-07 stay 1600 px)}
         '401': {description: unauthorized}
         '403': {description: forbidden (UPLOADER)}
         '404': {description: 'folder_not_found, asset_not_found, preview_not_ready'}
@@ -4947,6 +5025,12 @@ components:
       in: query
       name: limit
       schema: {type: integer, minimum: 1, maximum: 500, default: 100}
+    SubfolderHeader:
+      in: header
+      name: X-Subfolder-ID
+      required: false
+      description: 'The folder of the album a new photo goes into (2026-12-07, server_features upload_into_folder). Honored for those who may organize the album (OWNER, MANAGER, CONTRIBUTOR); ignored for anyone else. An unknown or removed folder puts the photo at the top; a photo the album already holds stays where it is.'
+      schema: {type: string, maxLength: 64}
     IdempotencyKey:
       in: header
       name: Idempotency-Key
@@ -4961,6 +5045,14 @@ components:
       description: '"true" when this is the stored result of an earlier request with the same Idempotency-Key'
       schema: {type: string, enum: ['true']}
   schemas:
+    UploadSettings:
+      type: object
+      required: [parallel, default, min, max]
+      properties:
+        parallel: {type: integer}
+        default: {type: integer}
+        min: {type: integer}
+        max: {type: integer}
     BackupRun:
       type: [object, 'null']
       description: Result of a dashboard backup or snapshot check (M89)

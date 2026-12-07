@@ -146,7 +146,7 @@ func TestConverterContract(t *testing.T) {
 				}
 				defer f.Close()
 				cfg, err := jpeg.DecodeConfig(f)
-				if err != nil || cfg.Width != 1600 || cfg.Height != 800 {
+				if err != nil || cfg.Width != 2048 || cfg.Height != 1024 {
 					t.Fatalf("preview %+v %v", cfg, err)
 				}
 			} else {
@@ -238,7 +238,7 @@ func TestRealConverters(t *testing.T) {
 			t.Skipf("sips cannot write HEIC here: %v %s", err, out)
 		}
 		checkRealPreview(t, NewSips(sips), heic, 640, 480)
-		// Larger than 1600 px: scaled down by sips.
+		// Larger than PreviewMaxSide: scaled down by sips.
 		big := filepath.Join(work, "big.jpg")
 		img = image.NewRGBA(image.Rect(0, 0, 3200, 2000))
 		f, _ = os.Create(big)
@@ -248,7 +248,7 @@ func TestRealConverters(t *testing.T) {
 		if out, err := exec.Command(sips, "-s", "format", "heic", big, "--out", bigHEIC).CombinedOutput(); err != nil {
 			t.Fatalf("%v %s", err, out)
 		}
-		checkRealPreview(t, NewSips(sips), bigHEIC, 1600, 1000)
+		checkRealPreview(t, NewSips(sips), bigHEIC, 2048, 1280)
 		// A geotagged HEIC (sips keeps the JPEG's EXIF GPS when it
 		// converts): the preview made from it carries none.
 		geoJPEG := filepath.Join(work, "geo.jpg")
@@ -287,7 +287,7 @@ func TestRealConverters(t *testing.T) {
 		if !made {
 			t.Skip("neither sips nor heif-enc can write HEIC here")
 		}
-		checkRealPreview(t, NewHeifDec(heifDec), heic, 1600, 1000)
+		checkRealPreview(t, NewHeifDec(heifDec), heic, 2048, 1280)
 	})
 	t.Run("ffmpeg", func(t *testing.T) {
 		ffmpeg := realTool(t, "ffmpeg")

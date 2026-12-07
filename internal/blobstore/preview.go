@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/draw"
 	_ "image/gif" // register GIF for image.Decode
 	"image/jpeg"
 	_ "image/png" // register PNG for image.Decode
@@ -17,6 +18,15 @@ import (
 // largest accepted size (40 megapixels) can take a few hundred MiB (16-bit
 // PNG), so parallel uploads must not each decode one at the same time.
 var previewSlots = make(chan struct{}, 1)
+
+// PreviewMaxSide is the longest side of a preview in pixels. 2048 keeps a
+// photo sharp full-screen on current phones (a 1179x2556 iPhone screen, a
+// 2176x1812 Fold inner screen); the original is one tap away for zooming.
+const PreviewMaxSide = 2048
+
+// previewQuality is the JPEG quality of previews (and of the converter
+// output they are made from).
+const previewQuality = 86
 
 // MakePreview writes the JPEG preview for the pooled original with the given
 // hash. It returns an error for files that are not decodable images. A
@@ -38,7 +48,7 @@ func (s *Store) MakePreview(sha string) (err error) {
 const previewTempPrefix = "preview-"
 
 // MakeJPEGPreview decodes a JPEG/PNG/GIF image at src and writes a JPEG whose
-// longer side is at most 1600px to dst (temp file, fsync, rename, directory
+// longer side is at most PreviewMaxSide to dst (temp file, fsync, rename, directory
 // fsync).
 func MakeJPEGPreview(src, dst string) error {
 	file, err := os.Open(src)
@@ -63,32 +73,22 @@ func MakeJPEGPreview(src, dst string) error {
 	return writeJPEGPreview(original, dst)
 }
 
-// writeJPEGPreview scales img so that its longer side is at most 1600px
+// writeJPEGPreview scales img so that its longer side is at most
+// PreviewMaxSide, averaging the source pixels each preview pixel covers (a
+// box filter: no jagged edges or moire as nearest-neighbor sampling had),
 // and writes it as a JPEG to dst (temp file, fsync, rename, directory
-// fsync).
+// fsync). Transparent pixels are laid on white.
 func writeJPEGPreview(original image.Image, dst string) error {
 	bounds := original.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
 	if w <= 0 || h <= 0 {
 		return errors.New("empty image")
 	}
-	const maxSide = 1600
-	newW, newH := w, h
-	if w >= h && w > maxSide {
-		newW = maxSide
-		newH = max(1, h*maxSide/w)
-	}
-	if h > w && h > maxSide {
-		newH = maxSide
-		newW = max(1, w*maxSide/h)
-	}
-	small := image.NewRGBA(image.Rect(0, 0, newW, newH))
-	// Simple nearest-neighbor scaler. Replace with a proper media pipeline in production.
-	for y := 0; y < newH; y++ {
-		for x := 0; x < newW; x++ {
-			small.Set(x, y, original.At(bounds.Min.X+x*w/newW, bounds.Min.Y+y*h/newH))
-		}
-	}
+	newW, newH := previewSize(w, h)
+	src := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(src, src.Rect, image.White, image.Point{}, draw.Src)
+	draw.Draw(src, src.Rect, original, bounds.Min, draw.Over)
+	small := boxScale(src, newW, newH)
 	if err := storage.MkdirIn(filepath.Dir(dst)); err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func writeJPEGPreview(original image.Image, dst string) error {
 		return err
 	}
 	defer os.Remove(out.Name())
-	if err := jpeg.Encode(out, small, &jpeg.Options{Quality: 78}); err != nil {
+	if err := jpeg.Encode(out, small, &jpeg.Options{Quality: previewQuality}); err != nil {
 		out.Close()
 		return err
 	}
@@ -113,4 +113,64 @@ func writeJPEGPreview(original image.Image, dst string) error {
 	}
 	// preview_ready is committed after this; make the file's entry durable first.
 	return storage.SyncDir(filepath.Dir(dst))
+}
+
+// previewSize is the preview size of a w x h image (aspect kept, longer side
+// at most PreviewMaxSide, never enlarged).
+func previewSize(w, h int) (int, int) {
+	switch {
+	case w >= h && w > PreviewMaxSide:
+		return PreviewMaxSide, max(1, h*PreviewMaxSide/w)
+	case h > w && h > PreviewMaxSide:
+		return max(1, w*PreviewMaxSide/h), PreviewMaxSide
+	}
+	return w, h
+}
+
+// boxScale shrinks src to newW x newH: each output pixel is the mean of the
+// source block it covers. Same size returns src.
+func boxScale(src *image.RGBA, newW, newH int) *image.RGBA {
+	w, h := src.Rect.Dx(), src.Rect.Dy()
+	if newW == w && newH == h {
+		return src
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, newW, newH))
+	// Column spans, computed once.
+	x0 := make([]int, newW+1)
+	for x := range x0 {
+		x0[x] = x * w / newW
+	}
+	sums := make([]uint64, newW*4)
+	for y := 0; y < newH; y++ {
+		ya, yb := y*h/newH, (y+1)*h/newH
+		if yb <= ya {
+			yb = ya + 1
+		}
+		clear(sums)
+		for sy := ya; sy < yb; sy++ {
+			row := src.Pix[sy*src.Stride : sy*src.Stride+w*4]
+			for x := 0; x < newW; x++ {
+				xa, xb := x0[x], max(x0[x+1], x0[x]+1)
+				var r, g, b, a uint64
+				for i := xa * 4; i < xb*4; i += 4 {
+					r += uint64(row[i])
+					g += uint64(row[i+1])
+					b += uint64(row[i+2])
+					a += uint64(row[i+3])
+				}
+				sums[x*4] += r
+				sums[x*4+1] += g
+				sums[x*4+2] += b
+				sums[x*4+3] += a
+			}
+		}
+		out := dst.Pix[y*dst.Stride:]
+		for x := 0; x < newW; x++ {
+			n := uint64((max(x0[x+1], x0[x]+1) - x0[x]) * (yb - ya))
+			for c := 0; c < 4; c++ {
+				out[x*4+c] = uint8((sums[x*4+c] + n/2) / n)
+			}
+		}
+	}
+	return dst
 }

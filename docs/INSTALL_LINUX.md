@@ -13,7 +13,7 @@
 | Raspberry Pi OS 32비트(ARMv7) | `..._linux_armv7.tar.gz` |
 
 ```sh
-V=0.1.0-alpha.20; A=linux_arm64
+V=0.1.0-alpha.21; A=linux_arm64
 curl -LO https://github.com/aaaicu/withalbum/releases/download/v$V/withalbum-server_${V}_${A}.tar.gz
 curl -LO https://github.com/aaaicu/withalbum/releases/download/v$V/checksums.txt
 sha256sum -c checksums.txt --ignore-missing
