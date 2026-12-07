@@ -32,7 +32,11 @@ func TestContainerBackupDisks(t *testing.T) {
 	if m["disk_choice"] != true || m["container"] != true || m["host_disks"] != true || m["local"] != false {
 		t.Fatalf("state %v", m)
 	}
-	disks := wantJSON(t, "disks", e.adminFrom(t, "root", lanPC, "GET", "/api/v1/admin/backup/disks", ""), 200)["disks"].([]any)
+	dm := wantJSON(t, "disks", e.adminFrom(t, "root", lanPC, "GET", "/api/v1/admin/backup/disks", ""), 200)
+	disks := dm["disks"].([]any)
+	if notes := dm["notes"].([]any); len(notes) != 1 {
+		t.Fatalf("notes (the system disk link) %v", notes)
+	}
 	if len(disks) != 1 || disks[0].(map[string]any)["name"] != "Backup SSD" {
 		t.Fatalf("disks %v", disks)
 	}
@@ -72,4 +76,15 @@ func TestBackupDisksNotInContainer(t *testing.T) {
 		t.Fatalf("state %v", m)
 	}
 	wantError(t, "disks", e.adminFrom(t, "root", lanPC, "GET", "/api/v1/admin/backup/disks", ""), 403, "local_only")
+}
+
+// TestContainerNoDisks: nothing to choose → an empty list, not null, so
+// the dashboard says why.
+func TestContainerNoDisks(t *testing.T) {
+	host := t.TempDir()
+	e := newACLEnvWith(t, func(c *httpapi.Config) { c.Container, c.HostDisks = true, host })
+	m := wantJSON(t, "disks", e.adminFrom(t, "root", lanPC, "GET", "/api/v1/admin/backup/disks", ""), 200)
+	if d, ok := m["disks"].([]any); !ok || len(d) != 0 {
+		t.Fatalf("disks %v", m)
+	}
 }
