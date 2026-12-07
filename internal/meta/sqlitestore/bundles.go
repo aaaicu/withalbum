@@ -488,8 +488,8 @@ func (s *Store) commitBundle(ctx context.Context, req meta.BundleCommit) (meta.C
 		if err := insertComponent(assetID); err != nil {
 			return meta.CommitResult{}, err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO folder_assets (folder_id, asset_id, added_by_user_id, added_at, uploader_device_label)
-			VALUES (?, ?, ?, ?, ?)`, ref.FolderID, assetID, nullable(ref.UserID), ts, req.DeviceLabel); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO folder_assets (folder_id, asset_id, added_by_user_id, added_at, uploader_device_label, subfolder_id)
+			VALUES (?, ?, ?, ?, ?, `+placeIn+`)`, ref.FolderID, assetID, nullable(ref.UserID), ts, req.DeviceLabel, req.SubfolderID, ref.FolderID); err != nil {
 			return meta.CommitResult{}, fmt.Errorf("link asset: %w", err)
 		}
 		if err := event(meta.EventAssetAdded, assetID, req.DeviceLabel); err != nil {

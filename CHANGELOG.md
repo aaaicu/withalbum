@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (upload into an album folder)
+- Uploads take `X-Subfolder-ID` (single upload, upload session complete, live photo bundle complete): a new photo goes straight into that folder of the album, in the commit transaction, for those who may organize the album (OWNER, MANAGER, CONTRIBUTOR); anyone else's header is ignored, so an upload-only member learns nothing of the folders. An unknown or removed folder puts the photo at the top; a photo the album already holds stays where it is. Feature `upload_into_folder`; no migration.
+
 ## [0.1.0-alpha.20] — 2026-12-07 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.20.md](docs/releases/v0.1.0-alpha.20.md)

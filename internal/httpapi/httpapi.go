@@ -688,7 +688,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, a albumRequest) 
 		metaReadFailed(w, err)
 		return
 	}
-	s.commitOriginal(w, r, a, original{staged: staged, name: name, deviceLabel: deviceID, idem: idem, route: uploadRoute})
+	s.commitOriginal(w, r, a, original{staged: staged, name: name, deviceLabel: deviceID, idem: idem, route: uploadRoute, subfolder: placeHeader(r, a)})
 }
 
 // uploadFilename is the stored name of an upload from the X-Filename
@@ -720,7 +720,21 @@ type original struct {
 	deviceLabel string
 	idem        meta.Idempotency
 	uploadID    string // the upload session it came from, if any
+	subfolder   string // the album folder to put a new photo in (X-Subfolder-ID)
 	route       string // the route pattern, for the denial log
+}
+
+// placeHeader is the album folder a new photo goes into (X-Subfolder-ID,
+// 2026-12-07), for callers who may organize the album's folders (OWNER,
+// MANAGER, CONTRIBUTOR). Anyone else's header is ignored: an upload-only
+// member learns nothing about the album's folders. An unknown or removed
+// folder puts the photo at the top (the store checks it in the commit).
+func placeHeader(r *http.Request, a albumRequest) string {
+	id := r.Header.Get("X-Subfolder-ID")
+	if id == "" || len(id) > 64 || !a.allowed(authz.OrganizeAlbum) {
+		return ""
+	}
+	return id
 }
 
 // commitOriginal stores a staged original (single request or completed
@@ -752,10 +766,11 @@ func (s *Server) commitOriginal(w http.ResponseWriter, r *http.Request, a albumR
 	canRead := false
 	idem := o.idem
 	res, err := s.meta.CommitUpload(ctx, meta.CommitRequest{
-		FolderID:  folderID,
-		DeviceID:  o.deviceLabel,
-		UserID:    a.P.UserID,
-		SessionID: a.ID.SessionID,
+		FolderID:    folderID,
+		SubfolderID: o.subfolder,
+		DeviceID:    o.deviceLabel,
+		UserID:      a.P.UserID,
+		SessionID:   a.ID.SessionID,
 		Asset: meta.Asset{SHA256: sha, Filename: o.name, MimeType: staged.MimeType, Bytes: staged.Size,
 			PreviewReady: previewStatus == meta.PreviewStatusReady, PreviewStatus: previewStatus},
 		// Every outcome writes its receipt, so a new asset and bytes the

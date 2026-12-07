@@ -702,6 +702,10 @@ func (s *Store) StorageUsage(ctx context.Context) (meta.StorageUsage, error) {
 	return u, nil
 }
 
+// placeIn is the subfolder (?1 = id, ?2 = album) a new photo goes into, or
+// NULL when there is none or it was removed (the photo goes to the top).
+const placeIn = `(SELECT subfolder_id FROM album_subfolders WHERE subfolder_id = ? AND folder_id = ? AND removed_at IS NULL)`
+
 // CommitUpload implements meta.MetadataStore. Everything happens in one
 // BEGIN IMMEDIATE transaction: authorization re-check, blob row (upsert),
 // asset row with a random asset_id, folder link, folder sequence bump and
@@ -860,9 +864,9 @@ func (s *Store) commitUpload(ctx context.Context, req meta.CommitRequest) (meta.
 		newAssetID, sha, in.Filename, MediaKind(in.MimeType), previewReady, previewState, nullable(req.UserID), ts); err != nil {
 		return meta.CommitResult{}, fmt.Errorf("insert asset: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO folder_assets (folder_id, asset_id, added_by_user_id, added_at, uploader_device_label)
-		VALUES (?, ?, ?, ?, ?)`,
-		req.FolderID, newAssetID, nullable(req.UserID), ts, req.DeviceID); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO folder_assets (folder_id, asset_id, added_by_user_id, added_at, uploader_device_label, subfolder_id)
+		VALUES (?, ?, ?, ?, ?, `+placeIn+`)`,
+		req.FolderID, newAssetID, nullable(req.UserID), ts, req.DeviceID, req.SubfolderID, req.FolderID); err != nil {
 		return meta.CommitResult{}, fmt.Errorf("link asset: %w", err)
 	}
 	var seq int64
