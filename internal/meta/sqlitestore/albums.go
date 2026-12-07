@@ -532,6 +532,37 @@ func (s *Store) purgeTrashBatch(ctx context.Context, before string) (int, error)
 	return len(links), tx.Commit()
 }
 
+// EmptyTrash implements meta.AlbumManagement.
+func (s *Store) EmptyTrash(ctx context.Context, c meta.AlbumChange) (int, error) {
+	n := 0
+	err := s.changeTxView(ctx, c, c.FolderID, func(tx *sql.Tx, _ meta.FolderAccess, _ meta.View) error {
+		ids, err := queryStrings(ctx, tx, `SELECT asset_id FROM folder_assets
+			WHERE folder_id = ? AND removed_at IS NOT NULL AND purged_at IS NULL ORDER BY removed_at, asset_id`, c.FolderID)
+		if err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		ts := now()
+		var likes, comments int64
+		for _, id := range ids {
+			nl, nc, err := dropAssetSocial(ctx, tx, c.FolderID, id)
+			if err != nil {
+				return err
+			}
+			likes, comments = likes+nl, comments+nc
+			if _, err := tx.ExecContext(ctx, "UPDATE folder_assets SET purged_at = ? WHERE folder_id = ? AND asset_id = ?", ts, c.FolderID, id); err != nil {
+				return err
+			}
+		}
+		n = len(ids)
+		return recordAlbum(ctx, tx, c.ActorID, "trash.empty", "folder", c.FolderID, map[string]any{
+			"assets": n, "likes_removed": likes, "comments_removed": comments})
+	})
+	return n, err
+}
+
 // HasBlob reports whether the blobs table records sha with a file (startup
 // recovery of purged and reclaimed originals: a reclaimed row means the
 // reclaim committed, so its detached file goes).

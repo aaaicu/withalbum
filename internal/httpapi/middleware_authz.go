@@ -163,6 +163,7 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/folders/{folderID}/trash", AccessAlbum, authz.DeleteAsset},
 	{"GET /api/v1/folders/{folderID}/trash/{assetID}/preview", AccessAlbum, authz.DeleteAsset},
 	{"POST /api/v1/folders/{folderID}/trash/{assetID}/restore", AccessAlbum, authz.DeleteAsset},
+	{"POST /api/v1/folders/{folderID}/trash/empty", AccessAlbum, authz.EmptyTrash},
 	{"GET /api/v1/folders/{folderID}/sync", AccessAlbum, authz.ListAlbumAssets},
 	{"PUT /api/v1/folders/{folderID}/sync/cursor", AccessAlbum, authz.ListAlbumAssets},
 	{"GET /api/v1/folders/{folderID}/assets/{assetID}/original", AccessAlbum, authz.DownloadAsset},
