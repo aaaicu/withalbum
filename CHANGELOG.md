@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.25] — 2026-12-08 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.25.md](docs/releases/v0.1.0-alpha.25.md)
+
+### Fixed (Docker backup disks: an empty list said nothing)
+- When no disk could be chosen, 서버 › 백업 showed an empty "백업 디스크" card. Now `GET /admin/backup/disks` adds `notes` (the internal disk cannot be chosen in Docker; a read-only disk such as NTFS) and the dashboard says what to do (connect an external disk; restart the server container if it was connected after start). The server logs how many disks it found.
+
+### Fixed (HEIC previews above 12 MP)
+- The preview of a HEIC photo larger than 4096 px on a side (24 and 48 MP iPhone photos, live photos included) failed on servers that use `heif-dec` (Docker, Linux): the converter writes the full-size JPEG and its output was refused above 4096 px. Now any output within the converter's pixel limit is accepted and scaled down. Migration 0033 puts every failed preview back in the queue once; the worker makes it again (JPEG/PNG/GIF in-process) and the apps get `asset_updated` when it is ready.
+
 ## [0.1.0-alpha.24] — 2026-12-08 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.24.md](docs/releases/v0.1.0-alpha.24.md)

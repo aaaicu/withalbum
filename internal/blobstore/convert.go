@@ -78,7 +78,7 @@ const (
 	// (decoded at 4 bytes per pixel: about 480 MiB). Panoramas and 48 MP
 	// phone photos are well below it.
 	maxConvertPixels = 120_000_000
-	maxToolOutput    = 32 << 20 // bytes of the JPEG a tool writes
+	maxToolOutput    = 96 << 20 // bytes of the JPEG a tool writes (a 48 MP photo at full size)
 	toolLogLimit     = 2048     // bytes of a tool's stdout/stderr kept for the log
 	workPrefix       = "preview-"
 )
@@ -411,7 +411,10 @@ func decodeToolJPEG(path string) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 4096 || cfg.Height > 4096 {
+	// heif-dec writes the photo at full size (24 or 48 MP from recent
+	// iPhones); it is scaled down after. 2026-12-08: a 4096 px bound here
+	// failed every such photo's preview.
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxConvertPixels {
 		return nil, fmt.Errorf("unexpected dimensions %dx%d", cfg.Width, cfg.Height)
 	}
 	return jpeg.Decode(bytes.NewReader(b))

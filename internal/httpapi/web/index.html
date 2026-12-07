@@ -3115,6 +3115,14 @@
     async function bkLoadDisks(b) {
       let r;
       try { r = await api('/api/v1/admin/backup/disks'); } catch (err) { if (err instanceof ApiError) $('bkDisks').replaceChildren(el('li', {className: 'row error', text: err.message})); return; }
+      if (!r.disks.length) {
+        // 2026-12-08: say why nothing can be chosen.
+        const why = (r.notes || []).map(n => el('li', {className: 'row', text: n}));
+        $('bkDisks').replaceChildren(el('li', {className: 'row', text: b.container
+          ? '고를 수 있는 외장 디스크가 안 보여요. 서버 컴퓨터에 백업용 외장 디스크(사진 디스크와 다른 것)를 연결하세요. 연결했는데도 안 보이면 서버 컴퓨터에서 docker compose restart withalbum 을 실행한 뒤 이 화면을 새로 고치세요.'
+          : '고를 수 있는 디스크가 안 보여요. 백업용 외장 디스크를 연결해 주세요.'}), ...why);
+        return;
+      }
       $('bkDisks').replaceChildren(...r.disks.map(d => {
         const current = (b.target && b.target === d.folder) || (b.target_disk && b.target_disk === d.name);
         const used = d.total_bytes ? Math.round((1 - d.free_bytes / d.total_bytes) * 100) : null;
