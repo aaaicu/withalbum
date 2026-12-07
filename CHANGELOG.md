@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.21] — 2026-12-07 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.21.md](docs/releases/v0.1.0-alpha.21.md)
+
 ### Added (upload parallelism setting)
 - Settings › 접속 on the dashboard: how many photos each phone app sends at the same time (1–6, default 2). `GET|PUT /api/v1/admin/server/uploads` (SERVER_ADMIN, audited `server.upload_settings`, saved in `.system/uploads.json`); every app reads it from `GET /me` `upload_parallel`. It is advice for the apps' upload queues, not a server-side limit.
 
