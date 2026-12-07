@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (large previews for the viewer)
+- `GET .../assets/{id}/preview?size=large`: a sharper preview for the photo viewer, longer side up to 3072 px (quality 88), enough for an unfolded Galaxy Fold zoomed past 1.2x. Made from the original on first request (built-in JPEG/PNG/GIF, or sips/heif-dec for HEIC), so older photos get it too, and cached in `.system/previews-large` (derived data, not backed up, least recently served removed beyond 4 GiB, removed with the original). Videos and originals no larger than the standard preview get the standard one; `X-Preview-Size` says which. Same access as the preview. Feature `large_previews`; no migration.
+
 ## [0.1.0-alpha.21] — 2026-12-07 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.21.md](docs/releases/v0.1.0-alpha.21.md)

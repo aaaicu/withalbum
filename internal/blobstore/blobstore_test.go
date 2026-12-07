@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aaaicu/withalbum/internal/storage"
 )
@@ -241,5 +242,33 @@ func TestBoxScaleAverages(t *testing.T) {
 	}
 	if w, h := previewSize(800, 600); w != 800 || h != 600 {
 		t.Fatalf("small image resized to %dx%d", w, h)
+	}
+}
+
+// TestPruneLargePreviews: the large preview cache keeps the most recently
+// served files within its limit.
+func TestPruneLargePreviews(t *testing.T) {
+	s, _ := newTestStore(t)
+	old := time.Now().Add(-time.Hour)
+	var paths []string
+	for i := 0; i < 4; i++ {
+		sha := strings.Repeat(string("abcd"[i]), 64)
+		p := s.LargePreviewPath(sha)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, make([]byte, 100), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		at := old.Add(time.Duration(i) * time.Minute)
+		_ = os.Chtimes(p, at, at)
+		paths = append(paths, p)
+	}
+	s.PruneLargePreviews(250)
+	for i, p := range paths {
+		_, err := os.Stat(p)
+		if gone := err != nil; gone != (i < 2) {
+			t.Fatalf("file %d gone=%v", i, gone)
+		}
 	}
 }

@@ -129,7 +129,8 @@ func (s *Store) reattach(sha string) error {
 }
 
 // RemoveDetached deletes the detached original of a purged blob and its
-// derived files (preview, playback copy). Missing files are fine.
+// derived files (preview, large preview, playback copy). Missing files
+// are fine.
 func (s *Store) RemoveDetached(sha string) error {
 	if _, err := prefixOf(sha); err != nil {
 		return err
@@ -138,7 +139,7 @@ func (s *Store) RemoveDetached(sha string) error {
 		return err
 	}
 	var errs []error
-	for _, path := range []string{s.purgePath(sha), s.PreviewPath(sha), s.PlaybackPath(sha)} {
+	for _, path := range []string{s.purgePath(sha), s.PreviewPath(sha), s.LargePreviewPath(sha), s.PlaybackPath(sha)} {
 		if err := os.Remove(path); err == nil {
 			errs = append(errs, storage.SyncDir(filepath.Dir(path)))
 		} else if !errors.Is(err, os.ErrNotExist) {
