@@ -216,6 +216,10 @@ type AlbumManagement interface {
 	// likes and comments of those assets in their folders and marks them
 	// purged, in batches. It returns how many it purged.
 	PurgeTrash(ctx context.Context, before time.Time) (int, error)
+	// EmptyTrash makes every removal in c.FolderID's trash final now
+	// (2026-12-07): like PurgeTrash for one album, with the actor in the
+	// audit log. It returns how many photos it removed for good.
+	EmptyTrash(ctx context.Context, c AlbumChange) (int, error)
 }
 
 // Subfolder is a folder inside an album (M95). ParentID "" is the top.

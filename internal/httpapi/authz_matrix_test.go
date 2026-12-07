@@ -157,6 +157,7 @@ var matrixClasses = map[string]matrixClass{
 	"GET /api/v1/folders/{folderID}/trash":                                             classManage,
 	"GET /api/v1/folders/{folderID}/trash/{assetID}/preview":                           classManage,
 	"POST /api/v1/folders/{folderID}/trash/{assetID}/restore":                          classManage,
+	"POST /api/v1/folders/{folderID}/trash/empty":                                      classOwner,
 	"GET /api/v1/folders/{folderID}/sync":                                              classRead,
 	"PUT /api/v1/folders/{folderID}/sync/cursor":                                       classRead,
 	"GET /api/v1/folders/{folderID}/assets/{assetID}/original":                         classRead,
