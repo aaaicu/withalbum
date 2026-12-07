@@ -23,6 +23,7 @@ func (s *Server) adminRoutes(rt *router) {
 	rt.handle("POST /api/v1/admin/users/{userID}/delete", s.adminDeleteUser)
 	rt.handle("POST /api/v1/admin/folders/{folderID}/owner", s.adminReassignArchivedOwner)
 	s.backupRoutes(rt)
+	s.uploadSettingsRoutes(rt)
 }
 
 // StartupCheck is the result of the startup reconciliation of the pool

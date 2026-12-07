@@ -147,8 +147,9 @@ type Server struct {
 	playback         meta.PlaybackStore
 	playbackNow      func() time.Time
 	playbackLimit    func(durMS int64) time.Duration
-	playbackGap      time.Duration // pause between two conversions
-	backups          *backupJobs   // dashboard backups (M89)
+	playbackGap      time.Duration   // pause between two conversions
+	backups          *backupJobs     // dashboard backups (M89)
+	uploadPrefs      *uploadSettings // upload parallelism advice for the apps
 }
 
 // New returns a Server for cfg.
@@ -164,6 +165,7 @@ func New(cfg Config) *Server {
 		authDB = cfg.Auth.db
 	}
 	s.backups = newBackupJobs(cfg.Volume, authDB, cfg.Version)
+	s.uploadPrefs = newUploadSettings(cfg.Volume)
 	s.backups.restart = cfg.Restart
 	if s.members == nil {
 		s.members, _ = cfg.Meta.(meta.Memberships)

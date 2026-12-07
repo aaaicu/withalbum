@@ -106,6 +106,8 @@ var matrixClasses = map[string]matrixClass{
 	"POST /api/v1/admin/users":                      classAdmin,
 	"GET /api/v1/admin/server/tls":                  classAdmin,
 	"GET /api/v1/admin/server/storage":              classAdmin,
+	"GET /api/v1/admin/server/uploads":              classAdmin,
+	"PUT /api/v1/admin/server/uploads":              classAdmin,
 	"GET /api/v1/admin/backup":                      classAdmin,
 	"PUT /api/v1/admin/backup/settings":             classAdmin,
 	"GET /api/v1/admin/backup/disks":                classAdmin,

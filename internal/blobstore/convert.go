@@ -196,9 +196,9 @@ func NewSips(path string) Converter {
 			if int64(w)*int64(h) > maxConvertPixels {
 				return nil, fmt.Errorf("image of %dx%d pixels is above the %d limit", w, h, maxConvertPixels)
 			}
-			args := []string{"-s", "format", "jpeg", "-s", "formatOptions", "85"}
-			if max(w, h) > 1600 {
-				args = append(args, "-Z", "1600")
+			args := []string{"-s", "format", "jpeg", "-s", "formatOptions", "92"}
+			if max(w, h) > PreviewMaxSide {
+				args = append(args, "-Z", strconv.Itoa(PreviewMaxSide))
 			}
 			return [][]string{append(args, src, "--out", out)}, nil
 		}}
@@ -227,8 +227,8 @@ func NewFFmpeg(path string) Converter {
 				a = append(a, seek...)
 				a = append(a, "-protocol_whitelist", "file", "-format_whitelist", ffmpegFormats, "-i", src,
 					"-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn",
-					"-vf", "scale=w='min(1600,iw)':h='min(1600,ih)':force_original_aspect_ratio=decrease",
-					"-f", "image2", "-c:v", "mjpeg", "-q:v", "3", "-y", out)
+					"-vf", "scale=w='min(2048,iw)':h='min(2048,ih)':force_original_aspect_ratio=decrease:flags=lanczos",
+					"-f", "image2", "-c:v", "mjpeg", "-q:v", "2", "-y", out)
 				return a
 			}
 			// A frame one second in avoids the black first frame of many

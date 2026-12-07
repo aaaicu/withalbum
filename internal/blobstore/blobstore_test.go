@@ -150,7 +150,7 @@ func TestPromoteAndPreview(t *testing.T) {
 	}
 	defer pf.Close()
 	cfg, format, err := image.DecodeConfig(pf)
-	if err != nil || format != "jpeg" || cfg.Width != 5 || cfg.Height != 1600 {
+	if err != nil || format != "jpeg" || cfg.Width != 6 || cfg.Height != 2048 {
 		t.Fatalf("preview %s %+v %v", format, cfg, err)
 	}
 }
@@ -213,3 +213,33 @@ func TestErrWriterKeepsFirstError(t *testing.T) {
 type failingWriter struct{ err error }
 
 func (f failingWriter) Write([]byte) (int, error) { return 0, f.err }
+
+// TestBoxScaleAverages: the preview averages the pixels it covers (no
+// nearest-neighbor aliasing): a 1-px black/white checkerboard halved turns
+// even grey, not all black or all white.
+func TestBoxScaleAverages(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 4096, 4))
+	for y := 0; y < 4; y++ {
+		for x := 0; x < 4096; x++ {
+			v := uint8(0)
+			if (x+y)%2 == 0 {
+				v = 255
+			}
+			i := y*src.Stride + x*4
+			src.Pix[i], src.Pix[i+1], src.Pix[i+2], src.Pix[i+3] = v, v, v, 255
+		}
+	}
+	w, h := previewSize(4096, 4)
+	if w != PreviewMaxSide || h != 2 {
+		t.Fatalf("size %dx%d", w, h)
+	}
+	out := boxScale(src, w, h)
+	for i := 0; i < len(out.Pix); i += 4 {
+		if p := out.Pix[i]; p < 126 || p > 129 {
+			t.Fatalf("pixel %d = %d, want grey", i/4, p)
+		}
+	}
+	if w, h := previewSize(800, 600); w != 800 || h != 600 {
+		t.Fatalf("small image resized to %dx%d", w, h)
+	}
+}
