@@ -290,6 +290,17 @@ func TestRealConverters(t *testing.T) {
 		}
 		checkRealPreview(t, NewHeifDec(heifDec), heic, 2048, 1280)
 		checkRealLarge(t, NewHeifDec(heifDec), heic, 3072, 1920)
+		// 2026-12-08: a 24 MP iPhone photo (heif-dec writes it at full
+		// size; a 4096 px bound on its output failed every such preview).
+		big := filepath.Join(work, "big24.jpg")
+		if f, err := os.Create(big); err == nil {
+			_ = jpeg.Encode(f, image.NewRGBA(image.Rect(0, 0, 5712, 4284)), nil)
+			f.Close()
+		}
+		bigHEIC := filepath.Join(work, "big24.heic")
+		if p := findTool("sips", ""); p != "" && exec.Command(p, "-s", "format", "heic", big, "--out", bigHEIC).Run() == nil {
+			checkRealPreview(t, NewHeifDec(heifDec), bigHEIC, 2048, 1536)
+		}
 	})
 	t.Run("ffmpeg", func(t *testing.T) {
 		ffmpeg := realTool(t, "ffmpeg")

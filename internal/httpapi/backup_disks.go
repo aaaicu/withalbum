@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -75,13 +76,22 @@ func (s *Server) diskChoice(r *http.Request) bool {
 // itself) or a read-only disk. The photo library's disk is marked by size
 // (device numbers are not reliable through the container's file sharing).
 func (s *Server) listHostDisks() []backupDisk {
+	disks, _ := s.listHostDisksWhy()
+	return disks
+}
+
+// listHostDisksWhy is listHostDisks with a note for each entry left out
+// (2026-12-08: an empty list said nothing about why).
+func (s *Server) listHostDisksWhy() ([]backupDisk, []string) {
+	var notes []string
 	var libFS storage.FSInfo
 	if s.vol != nil {
 		libFS, _ = storage.StatFS(s.vol.Root())
 	}
 	entries, err := os.ReadDir(s.hostDisks)
 	if err != nil {
-		return nil
+		log.Printf("backup disks: read %s: %v", s.hostDisks, err)
+		return nil, []string{"서버 컨테이너에서 외장 디스크 목록을 읽지 못했어요(" + err.Error() + ")."}
 	}
 	var out []backupDisk
 	for _, e := range entries {
@@ -92,11 +102,15 @@ func (s *Server) listHostDisks() []backupDisk {
 		path := filepath.Join(s.hostDisks, name)
 		fi, err := os.Lstat(path)
 		if err != nil || !fi.IsDir() {
+			if err == nil && fi.Mode()&os.ModeSymlink != 0 {
+				notes = append(notes, name+": 이 컴퓨터의 내장 디스크예요. Docker에서는 내장 디스크를 백업 디스크로 고를 수 없어요.")
+			}
 			continue // a symlink (the system disk), a file
 		}
 		d := backupDisk{Name: name, Path: path, Folder: filepath.Join(path, BackupFolderName)}
 		if fs, err := storage.StatFS(path); err == nil && fs.Known {
 			if fs.ReadOnly {
+				notes = append(notes, name+": 쓸 수 없는 디스크예요(읽기 전용 — 예: NTFS 형식). 디스크 유틸리티에서 APFS나 exFAT로 포맷한 디스크를 쓰세요.")
 				continue
 			}
 			d.FreeBytes, d.TotalBytes = optBytes(true, fs.FreeBytes), optBytes(true, fs.TotalBytes)
@@ -110,7 +124,8 @@ func (s *Server) listHostDisks() []backupDisk {
 		}
 		out = append(out, d)
 	}
-	return out
+	log.Printf("backup disks: %d usable under %s (%d entries)", len(out), s.hostDisks, len(entries))
+	return out, notes
 }
 
 // listBackupDisks lists the system disk (home folder) and every mounted
@@ -179,7 +194,15 @@ func (s *Server) adminBackupDisks(w http.ResponseWriter, r *http.Request) {
 		errorReply(w, 403, "local_only")
 		return
 	}
-	jsonReply(w, 200, map[string]any{"disks": s.listBackupDisks(), "folder_name": BackupFolderName})
+	body := map[string]any{"disks": s.listBackupDisks(), "folder_name": BackupFolderName}
+	if s.hostDisks != "" {
+		disks, notes := s.listHostDisksWhy()
+		body["disks"], body["notes"] = disks, notes
+		if disks == nil {
+			body["disks"] = []backupDisk{}
+		}
+	}
+	jsonReply(w, 200, body)
 }
 
 // backupFolderOn creates (or reuses) the backup folder on disk, which must
