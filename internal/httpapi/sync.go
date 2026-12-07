@@ -176,6 +176,9 @@ type assetJSON struct {
 	// SubfolderID (M95, "album_folders"): the album's subfolder that holds
 	// the asset; absent at the top of the album.
 	SubfolderID *string `json:"subfolder_id,omitempty"`
+	// Blurred (M112, "asset_blur"): members see the photo blurred until
+	// they open it; display only.
+	Blurred bool `json:"blurred"`
 }
 
 // componentJSON is an extra original of an asset.
@@ -242,7 +245,7 @@ func assetView(as meta.Asset, viewer locationViewer, sum meta.SocialSummary) ass
 		CapturedAt: nonEmpty(as.CapturedAt), UploadedByName: nonEmpty(as.UploaderName), MediaKind: as.MediaKind,
 		Pairing: nonEmpty(as.Pairing), Components: componentsView(as), Playback: playbackView(as),
 		LikeCount: sum.LikeCount, LikedByMe: sum.LikedByMe, CommentCount: sum.CommentCount, Hidden: as.Hidden,
-		SubfolderID: nonEmpty(as.Subfolder)}
+		SubfolderID: nonEmpty(as.Subfolder), Blurred: as.Blurred}
 	if as.MediaKind != meta.MediaLivePhoto {
 		v.DurationMS = positive(as.DurationMS)
 	}
