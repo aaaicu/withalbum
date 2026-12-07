@@ -89,6 +89,10 @@ const (
 	// ProposeInvite: propose someone for the album; nothing is granted
 	// until the OWNER or a MANAGER approves it (every member; M94).
 	ProposeInvite Action = "propose_invite"
+	// EmptyTrash: delete everything in the album's trash for good, now
+	// (OWNER, MANAGER; 2026-12-07). Contributors move photos to the trash and
+	// restore them, but only the owner and managers make it final early.
+	EmptyTrash Action = "empty_trash"
 )
 
 // Principal is derived from the authenticated session and database, never request body fields.
@@ -128,7 +132,7 @@ func Allowed(user Principal, action Action, album *AlbumAccess) bool {
 			DeleteAsset, InviteMember, RevokeMember, ChangeMemberRole,
 			ListMembers, ListInvitations, TransferOwner, DeleteAlbum, UpdateAlbumSettings,
 			ReactToAsset, ModerateComments, HideAsset, SeeHiddenAssets,
-			ReportContent, ReviewReports, RenameAlbum, ProposeInvite, ManageInviteLinks, OrganizeAlbum, SetAlbumCover:
+			ReportContent, ReviewReports, RenameAlbum, ProposeInvite, ManageInviteLinks, OrganizeAlbum, SetAlbumCover, EmptyTrash:
 			return true
 		default:
 			return false
@@ -149,7 +153,7 @@ func Allowed(user Principal, action Action, album *AlbumAccess) bool {
 		return contributor || role == Uploader
 	case DeleteAsset, HideAsset, SeeHiddenAssets, OrganizeAlbum:
 		return contributor
-	case RenameAlbum, InviteMember, ChangeMemberRole, ListInvitations, SetAlbumCover:
+	case RenameAlbum, InviteMember, ChangeMemberRole, ListInvitations, SetAlbumCover, EmptyTrash:
 		return manager
 	default:
 		return false

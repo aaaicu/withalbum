@@ -35,6 +35,7 @@ func (s *Server) albumRoutes(rt *router) {
 	rt.handleAlbum("GET /api/v1/folders/{folderID}/trash", s.listTrash)
 	rt.handleAlbum("GET /api/v1/folders/{folderID}/trash/{assetID}/preview", s.trashPreview)
 	rt.handleAlbum("POST /api/v1/folders/{folderID}/trash/{assetID}/restore", s.restoreAsset)
+	rt.handleAlbum("POST /api/v1/folders/{folderID}/trash/empty", s.emptyTrash)
 }
 
 // view is what the caller may see of the folder's assets.
@@ -236,6 +237,51 @@ func (s *Server) restoreAsset(w http.ResponseWriter, r *http.Request, a albumReq
 	jsonReply(w, 200, assetView(as, a.locationViewer(), sums[as.ID]))
 }
 
+// emptyTrash: POST /folders/{id}/trash/empty (OWNER, MANAGER; 2026-12-07).
+// Every photo in the album's trash is removed for good now, with its likes
+// and comments, and originals no album reaches any more give their space
+// back at once (not at the next maintenance run). Answers how many photos
+// went and how many bytes came back.
+func (s *Server) emptyTrash(w http.ResponseWriter, r *http.Request, a albumRequest) {
+	if !s.storageReady(w) {
+		return
+	}
+	n, err := s.albums.EmptyTrash(r.Context(), s.change(a, authz.EmptyTrash, ""))
+	if err != nil {
+		albumError(w, "empty trash", err)
+		return
+	}
+	freed := int64(0)
+	if n > 0 {
+		_, b, err := s.reclaimOriginals(r.Context())
+		if err != nil {
+			// The photos are gone; the space comes back at the next run.
+			log.Printf("empty trash: reclaim left for the next run: %v", err)
+		}
+		freed = b
+	}
+	jsonReply(w, 200, map[string]any{"purged": n, "reclaimed_bytes": freed})
+}
+
+// reclaimOriginals gives back the space of originals no album can reach
+// any more (M99) and deletes their files.
+func (s *Server) reclaimOriginals(ctx context.Context) (int, int64, error) {
+	rc, ok := s.albums.(meta.OriginalReclaimer)
+	if !ok {
+		return 0, 0, nil
+	}
+	if err := s.vol.Check(); err != nil {
+		return 0, 0, err
+	}
+	r, err := rc.ReclaimOriginals(ctx, s.blobs.DetachOriginals)
+	for _, sha := range r.Blobs {
+		if err := s.blobs.RemoveDetached(sha); err != nil {
+			log.Printf("purge: reclaimed original %s: deletion left for the next start: %v", sha, err)
+		}
+	}
+	return len(r.Blobs), r.Bytes, err
+}
+
 // PurgeReport is what PurgeExpired did.
 type PurgeReport struct {
 	TrashPurged     int // removals made final
@@ -307,20 +353,10 @@ func (s *Server) PurgeExpired(ctx context.Context, now time.Time) (PurgeReport, 
 	}
 	// M99: originals no album can reach any more give their space back
 	// (the rows stay for the album events).
-	if rc, ok := s.albums.(meta.OriginalReclaimer); ok {
-		if err := s.vol.Check(); err != nil {
-			return rep, err
-		}
-		r, err := rc.ReclaimOriginals(ctx, s.blobs.DetachOriginals)
-		rep.OriginalsReclaimed, rep.ReclaimedBytes = len(r.Blobs), r.Bytes
-		for _, sha := range r.Blobs {
-			if err := s.blobs.RemoveDetached(sha); err != nil {
-				log.Printf("purge: reclaimed original %s: deletion left for the next start: %v", sha, err)
-			}
-		}
-		if err != nil {
-			return rep, fmt.Errorf("reclaim originals: %w", err)
-		}
+	n2, b2, err := s.reclaimOriginals(ctx)
+	rep.OriginalsReclaimed, rep.ReclaimedBytes = n2, b2
+	if err != nil {
+		return rep, fmt.Errorf("reclaim originals: %w", err)
 	}
 	if rep.FoldersPurged > 0 {
 		s.kickPlayback()

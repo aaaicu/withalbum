@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (empty an album's trash)
+- `POST /api/v1/folders/{id}/trash/empty` (OWNER, MANAGER): every photo in the album's trash is removed for good now, with its likes and comments, in one audited transaction (`trash.empty`); originals no album reaches any more give their space back at once instead of at the next maintenance run. Contributors still move photos to the trash and restore them but cannot empty it. Answers `purged` and `reclaimed_bytes`. Feature `empty_trash`; no migration.
+
 ## [0.1.0-alpha.20] — 2026-12-07 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.20.md](docs/releases/v0.1.0-alpha.20.md)

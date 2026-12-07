@@ -434,7 +434,7 @@ func TestLivePhotoAccess(t *testing.T) {
 	wantError(t, "demoted", e.completeBundle(t, "uploader", f, bid), 403, "forbidden")
 	e.setMember(t, "uploader", "UPLOADER")
 	me := wantJSON(t, "me", e.as(t, "uploader", "GET", "/api/v1/me", nil, nil), 200)
-	if fmt.Sprint(me["server_features"]) != "[live_photo_bundles folder_create_idempotency asset_duration asset_location reactions_comments asset_camera video_playback album_management sync_state sign_in invitation_history invite_links account_deletion content_reports favorites comment_threads album_managers album_folders album_transfer album_covers invite_by_email album_nicknames web_sign_in_approval]" {
+	if fmt.Sprint(me["server_features"]) != "[live_photo_bundles folder_create_idempotency asset_duration asset_location reactions_comments asset_camera video_playback album_management sync_state sign_in invitation_history invite_links account_deletion content_reports favorites comment_threads album_managers album_folders album_transfer album_covers invite_by_email album_nicknames web_sign_in_approval empty_trash]" {
 		t.Fatalf("server_features %v", me["server_features"])
 	}
 }

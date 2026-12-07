@@ -4013,6 +4013,35 @@ paths:
         '404': {description: 'folder_not_found, asset_not_found (not in the trash: unknown, not removed, purged or removed more than 30 days ago)'}
         '409': {description: 'asset_conflict (the album holds the same original again, uploaded since the removal)'}
         '503': {description: 'storage_unavailable, storage_io_error, busy'}
+  /api/v1/folders/{folder_id}/trash/empty:
+    post:
+      tags: [Assets]
+      summary: Empty the album's trash now (OWNER, MANAGER; server_features empty_trash)
+      description: >-
+        Every photo in the album's trash (hidden ones included) is removed
+        for good in one audited transaction (trash.empty): it can no longer
+        be restored, and its likes and comments are deleted, as the 30-day
+        purge would. Originals no album reaches any more are deleted and
+        their space comes back at once. Contributors move photos to the
+        trash and restore them but cannot empty it. Cookie sessions need
+        X-CSRF-Token.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      responses:
+        '200':
+          description: Emptied (purged 0 when the trash was empty)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [purged, reclaimed_bytes]
+                properties:
+                  purged: {type: integer, description: Photos removed for good}
+                  reclaimed_bytes: {type: integer, description: 'Disk space given back now (0 when the originals are still in another album)'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (CONTRIBUTOR, VIEWER, UPLOADER) or csrf_failed'}
+        '404': {description: folder_not_found}
+        '503': {description: 'storage_unavailable, storage_io_error, busy'}
   /api/v1/sync/state:
     get:
       tags: [Sync]
