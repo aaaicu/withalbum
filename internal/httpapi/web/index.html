@@ -1047,6 +1047,12 @@
         </div>
         <div id="outSteps"></div>
         <p class="caption">위드앨범은 Tailscale 설정을 바꾸지 않아요. 고른 방식에 맞는 단계를 보여 주고, 실제로 어디서 연결이 오는지 표시해요. 자세한 안내: 저장소의 <code>docs/FUNNEL.md</code>.</p>
+        <section class="card" id="upParCard">
+          <h2 class="t-h2">사진 올리기</h2>
+          <p class="note">휴대폰 앱이 한 번에 동시에 보내는 사진 수예요. 집 Wi-Fi가 빠르면 늘리고, 집 밖 연결이 느리거나 서버 디스크가 느리면 줄이세요. 앱은 다음에 서버와 연결할 때 바뀐 값을 써요.</p>
+          <label class="fl"><span>동시에 보내는 사진</span><select id="upParallel"></select></label>
+          <div class="feedback" id="upParFeedback" role="status"></div>
+        </section>
         <section class="card" id="tlsBox">
           <h2 class="t-h2">기기 연결 (QR)</h2>
           <p class="note">가족 휴대폰 앱에서 서버를 추가할 때 이 QR을 찍어요.</p>
@@ -2648,7 +2654,31 @@
     let lastTLS = null;
     let pairURLs = [];
     function revokePairQR() { pairURLs.forEach(u => URL.revokeObjectURL(u)); pairURLs = []; }
+    async function loadUploadParallel() {
+      const sel = $('upParallel');
+      try {
+        const u = await api('/api/v1/admin/server/uploads');
+        sel.replaceChildren();
+        for (let n = u.min; n <= u.max; n++) {
+          sel.append(el('option', {value: String(n), text: n + '장' + (n === u.default ? ' (기본)' : '')}));
+        }
+        sel.value = String(u.parallel);
+        $('upParFeedback').textContent = '';
+      } catch (err) { if (err instanceof ApiError) $('upParFeedback').textContent = '설정을 불러오지 못했어요: ' + err.message; else fail(err); }
+    }
+    $('upParallel').addEventListener('change', async () => {
+      const sel = $('upParallel');
+      sel.disabled = true;
+      try {
+        const u = await api('/api/v1/admin/server/uploads', json('PUT', {parallel: Number(sel.value)}));
+        sel.value = String(u.parallel);
+        $('upParFeedback').textContent = '저장했어요 · 앱이 한 번에 ' + u.parallel + '장씩 보내요';
+      } catch (err) { if (err instanceof ApiError) { $('upParFeedback').textContent = '저장하지 못했어요: ' + err.message; void loadUploadParallel(); } else fail(err); }
+      finally { sel.disabled = false; }
+    });
+
     async function loadServer() {
+      void loadUploadParallel();
       try {
         const t = await api('/api/v1/admin/server/tls');
         lastTLS = t;

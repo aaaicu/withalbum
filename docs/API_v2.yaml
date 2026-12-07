@@ -707,6 +707,14 @@ paths:
                       Apple: it has no password, so the app offers neither
                       changing it nor anything that asks for it. Absent on
                       older servers (treat as true).
+                  upload_parallel:
+                    type: integer
+                    minimum: 1
+                    maximum: 6
+                    description: >-
+                      2026-12-07: how many photos the app should send at the
+                      same time, chosen by the server administrator (PUT
+                      /admin/server/uploads). Absent on older servers (use 2).
                   must_change_password:
                     type: boolean
                     description: 'true: signed in with a temporary password; every other call is 403 password_change_required until POST /me/password (present only then)'
@@ -2164,6 +2172,44 @@ paths:
                       unexpected: {type: integer, description: Entries WithAlbum did not create}
         '401': {description: unauthorized}
         '403': {description: forbidden (not a SERVER_ADMIN)}
+  /api/v1/admin/server/uploads:
+    get:
+      tags: [Server Admin]
+      summary: Upload parallelism the apps use (SERVER_ADMIN only, 2026-12-07)
+      responses:
+        '200':
+          description: Current setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UploadSettings'}
+        '401': {description: unauthorized}
+        '403': {description: forbidden}
+    put:
+      tags: [Server Admin]
+      summary: Set how many photos each app sends at the same time (SERVER_ADMIN only)
+      description: >-
+        Saved in .system/uploads.json and audited (server.upload_settings).
+        Apps read it from GET /me (upload_parallel) when they next refresh;
+        it is advice for their upload queue, not a server-side limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parallel]
+              properties:
+                parallel: {type: integer, minimum: 1, maximum: 6}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UploadSettings'}
+        '400': {description: 'invalid_request, invalid_json'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden, csrf_failed'}
+        '415': {description: json_required}
   /api/v1/admin/server/tls:
     get:
       tags: [Server Admin]
@@ -4999,6 +5045,14 @@ components:
       description: '"true" when this is the stored result of an earlier request with the same Idempotency-Key'
       schema: {type: string, enum: ['true']}
   schemas:
+    UploadSettings:
+      type: object
+      required: [parallel, default, min, max]
+      properties:
+        parallel: {type: integer}
+        default: {type: integer}
+        min: {type: integer}
+        max: {type: integer}
     BackupRun:
       type: [object, 'null']
       description: Result of a dashboard backup or snapshot check (M89)

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (upload parallelism setting)
+- Settings › 접속 on the dashboard: how many photos each phone app sends at the same time (1–6, default 2). `GET|PUT /api/v1/admin/server/uploads` (SERVER_ADMIN, audited `server.upload_settings`, saved in `.system/uploads.json`); every app reads it from `GET /me` `upload_parallel`. It is advice for the apps' upload queues, not a server-side limit.
+
 ### Changed (sharper previews)
 - New previews are up to 2048 px on the longer side (was 1600) and are scaled by averaging the pixels each preview pixel covers instead of picking one (no more jagged edges or moire on JPEG/PNG photos); JPEG quality 86 (was 78), `sips` intermediate 92, video posters `ffmpeg` lanczos `-q:v 2`. Transparent PNG areas are laid on white. Previews made earlier stay as they were.
 
