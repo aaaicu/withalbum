@@ -3972,16 +3972,22 @@ paths:
           application/json:
             schema:
               type: object
-              required: [hidden]
+              description: >-
+                hidden, blurred or both. M112 ("asset_blur"): blurred marks a
+                photo every member sees blurred until they open it in the
+                viewer (display only: it stays readable; audited asset.blur
+                / asset.unblur, one asset_updated event). Same roles as
+                hidden.
               properties:
                 hidden: {type: boolean}
+                blurred: {type: boolean}
       responses:
         '200':
           description: The asset as the caller sees it now
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Asset'}
-        '400': {description: 'invalid_json, invalid_request (hidden missing or not a boolean)'}
+        '400': {description: 'invalid_json, invalid_request (neither hidden nor blurred, or not a boolean)'}
         '401': {description: unauthorized}
         '403': {description: 'forbidden (VIEWER, UPLOADER) or csrf_failed'}
         '404': {description: 'folder_not_found, asset_not_found (unknown, removed, or an asset of another folder)'}
@@ -5307,6 +5313,12 @@ components:
             always false for a VIEWER. Servers before "album_management"
             omit the key.
         subfolder_id: {type: string, description: '"album_folders" servers: the album folder that holds the asset (GET .../subfolders); absent at the top'}
+        blurred:
+          type: boolean
+          description: >-
+            M112 ("asset_blur"): show it blurred in this album until the
+            person taps it open in the viewer (again blurred when they move
+            on). Display only. Servers before "asset_blur" omit the key.
     Playback:
       type: object
       required: [status, bytes, width, height, mime_type]

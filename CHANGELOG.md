@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (blurred photos)
+- A photo of an album can be marked blurred (`PATCH .../assets/{id}` `{"blurred": true|false}`, OWNER, MANAGER, CONTRIBUTOR, audited `asset.blur`/`asset.unblur`, one `asset_updated`). Every member's app shows it blurred until they tap it open; for showing an album to friends on one's phone. Display only, not access control. Assets carry `blurred`. Migration 0032 (`folder_assets.blurred_at`, `blurred_by_user_id`). Feature `asset_blur`.
+
 ## [0.1.0-alpha.22] — 2026-12-07 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.22.md](docs/releases/v0.1.0-alpha.22.md)

@@ -133,6 +133,9 @@ type Asset struct {
 	// Subfolder is the subfolder of the folder it was read from that holds
 	// the asset, "" at the top (M95).
 	Subfolder string `json:"-"`
+	// Blurred: members see it blurred in the folder it was read from until
+	// they open it (M112, display only).
+	Blurred bool `json:"-"`
 }
 
 // Playback is the state of the playback copy of one original: a smaller

@@ -201,6 +201,9 @@ type AlbumManagement interface {
 	// event in the same transaction; the same state changes nothing.
 	// ErrAssetNotFound.
 	SetAssetHidden(ctx context.Context, c AlbumChange, hidden bool) (a Asset, changed bool, err error)
+	// SetAssetBlurred marks or unmarks a photo of the album blurred (M112):
+	// an EventAssetUpdated and an audit row when it changes.
+	SetAssetBlurred(ctx context.Context, c AlbumChange, blurred bool) (a Asset, changed bool, err error)
 	// ListTrash returns up to limit assets of the folder's trash (removed,
 	// not purged, removed after now - TrashRetention) before the cursor,
 	// most recently removed first, hidden ones included.

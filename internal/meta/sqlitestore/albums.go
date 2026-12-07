@@ -353,6 +353,49 @@ func (s *Store) SetAssetHidden(ctx context.Context, c meta.AlbumChange, hidden b
 	return a, changed, err
 }
 
+// SetAssetBlurred implements meta.AlbumManagement.
+func (s *Store) SetAssetBlurred(ctx context.Context, c meta.AlbumChange, blurred bool) (meta.Asset, bool, error) {
+	var a meta.Asset
+	var changed bool
+	err := s.changeTxView(ctx, c, c.FolderID, func(tx *sql.Tx, fa meta.FolderAccess, view meta.View) error {
+		var hiddenAt, blurredAt, label sql.NullString
+		err := tx.QueryRowContext(ctx, "SELECT hidden_at, blurred_at, uploader_device_label FROM folder_assets WHERE folder_id = ? AND asset_id = ? AND removed_at IS NULL",
+			c.FolderID, c.TargetID).Scan(&hiddenAt, &blurredAt, &label)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && view != meta.ViewAll && hiddenAt.Valid {
+			return meta.ErrAssetNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if changed = blurredAt.Valid != blurred; changed {
+			ts := now()
+			action := "asset.unblur"
+			var at, by any
+			if blurred {
+				action, at, by = "asset.blur", ts, c.ActorID
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE folder_assets SET blurred_at = ?, blurred_by_user_id = ? WHERE folder_id = ? AND asset_id = ?",
+				at, by, c.FolderID, c.TargetID); err != nil {
+				return err
+			}
+			seq, err := nextSeq(ctx, tx, c.FolderID)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO folder_changes (folder_id, seq, event_type, asset_id, occurred_at, uploader_device_label)
+				VALUES (?, ?, ?, ?, ?, ?)`, c.FolderID, seq, meta.EventAssetUpdated, c.TargetID, ts, label); err != nil {
+				return err
+			}
+			if err := recordAlbum(ctx, tx, c.ActorID, action, "asset", c.TargetID, map[string]any{"folder_id": c.FolderID, "seq": seq}); err != nil {
+				return err
+			}
+		}
+		a, err = getFolderAsset(ctx, tx, c.FolderID, c.TargetID, view)
+		return err
+	})
+	return a, changed, err
+}
+
 // trashColumns selects a meta.TrashedAsset (scanTrashed) from folder_assets
 // fa JOIN assets a JOIN blobs b.
 var trashColumns = linkedAssetColumns + `, fa.removed_at,
@@ -364,13 +407,13 @@ const inTrash = "fa.removed_at IS NOT NULL AND fa.purged_at IS NULL AND fa.remov
 
 func scanTrashed(row scanner) (meta.TrashedAsset, error) {
 	var t meta.TrashedAsset
-	var hidden bool
+	var hidden, blurred bool
 	var sub string
-	a, err := scanAssetWith(row, &hidden, &sub, &t.RemovedAt, &t.RemovedByName)
+	a, err := scanAssetWith(row, &hidden, &sub, &blurred, &t.RemovedAt, &t.RemovedByName)
 	if err != nil {
 		return meta.TrashedAsset{}, err
 	}
-	a.Hidden, a.Subfolder = hidden, sub
+	a.Hidden, a.Subfolder, a.Blurred = hidden, sub, blurred
 	t.Asset, t.PurgeAfter = a, purgeAfter(t.RemovedAt)
 	return t, nil
 }

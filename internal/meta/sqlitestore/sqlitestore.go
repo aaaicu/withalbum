@@ -650,14 +650,14 @@ func visibleIn(view meta.View) string {
 
 // linkedAssetColumns selects a meta.Asset with its Hidden flag
 // (scanLinkedAsset) from folder_assets fa JOIN assets a JOIN blobs b.
-var linkedAssetColumns = folderAssetColumns + ", fa.hidden_at IS NOT NULL, COALESCE(fa.subfolder_id, '')"
+var linkedAssetColumns = folderAssetColumns + ", fa.hidden_at IS NOT NULL, COALESCE(fa.subfolder_id, ''), fa.blurred_at IS NOT NULL"
 
 // scanLinkedAsset scans linkedAssetColumns.
 func scanLinkedAsset(row scanner) (meta.Asset, error) {
-	var hidden bool
+	var hidden, blurred bool
 	var sub string
-	a, err := scanAssetWith(row, &hidden, &sub)
-	a.Hidden, a.Subfolder = hidden, sub
+	a, err := scanAssetWith(row, &hidden, &sub, &blurred)
+	a.Hidden, a.Subfolder, a.Blurred = hidden, sub, blurred
 	return a, err
 }
 
@@ -926,7 +926,7 @@ func (s *Store) ListEvents(ctx context.Context, folderID string, cursor int64, l
 	rows, err := s.db.QueryContext(ctx, `SELECT c.seq, c.event_type, c.asset_id, COALESCE(c.uploader_device_label, ''), c.occurred_at, COALESCE(c.comment_id, ''),
 			a.original_sha256, a.original_filename, b.mime_type, b.bytes, a.preview_ready, a.preview_state, a.created_at,
 			b.captured_at, b.duration_ms, `+uploaderNameIn("c.folder_id")+`, fa.asset_id IS NOT NULL AND fa.removed_at IS NULL, a.media_kind, a.pairing_state, `+pairedVideo+`,
-			`+blobLocation+`, `+locationHiddenBy+`, `+blobMedia+`, `+blobPlayback+`, fa.hidden_at IS NOT NULL, COALESCE(fa.subfolder_id, '')
+			`+blobLocation+`, `+locationHiddenBy+`, `+blobMedia+`, `+blobPlayback+`, fa.hidden_at IS NOT NULL, COALESCE(fa.subfolder_id, ''), fa.blurred_at IS NOT NULL
 		FROM folder_changes c
 		LEFT JOIN assets a ON a.asset_id = c.asset_id
 		LEFT JOIN blobs b ON b.sha256 = a.original_sha256
@@ -943,10 +943,10 @@ func (s *Store) ListEvents(ctx context.Context, folderID string, cursor int64, l
 		var size, dur sql.NullInt64
 		var preview sql.NullBool
 		var linked bool
-		var hidden sql.NullBool
+		var hidden, blurred sql.NullBool
 		var sub sql.NullString
 		if err := rows.Scan(&e.Seq, &e.Kind, &e.AssetID, &e.UploaderDeviceID, &e.OccurredAt, &e.CommentID,
-			&sha, &filename, &mime, &size, &preview, &state, &uploadedAt, &captured, &dur, &uploader, &linked, &kind, &pairing, &paired, &loc, &hiddenBy, &media, &playback, &hidden, &sub); err != nil {
+			&sha, &filename, &mime, &size, &preview, &state, &uploadedAt, &captured, &dur, &uploader, &linked, &kind, &pairing, &paired, &loc, &hiddenBy, &media, &playback, &hidden, &sub, &blurred); err != nil {
 			return meta.EventPage{}, err
 		}
 		if !sha.Valid || !mime.Valid {
@@ -972,7 +972,7 @@ func (s *Store) ListEvents(ctx context.Context, folderID string, cursor int64, l
 			if err := setPlayback(&a, playback); err != nil {
 				return meta.EventPage{}, err
 			}
-			a.Hidden, a.Subfolder = hidden.Bool, sub.String
+			a.Hidden, a.Subfolder, a.Blurred = hidden.Bool, sub.String, blurred.Bool
 			page.Assets[e.AssetID] = a
 		}
 		page.NextCursor = e.Seq

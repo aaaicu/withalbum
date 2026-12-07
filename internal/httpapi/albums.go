@@ -126,26 +126,38 @@ func (s *Server) restoreFolder(w http.ResponseWriter, r *http.Request, a albumRe
 	jsonReply(w, 200, folderView(a.P, fa))
 }
 
-// updateAsset: PATCH /folders/{id}/assets/{aid} {"hidden": bool} (OWNER,
-// CONTRIBUTOR). Idempotent; answers the asset as the caller sees it.
+// updateAsset: PATCH /folders/{id}/assets/{aid} {"hidden": bool,
+// "blurred": bool} (OWNER, MANAGER, CONTRIBUTOR; one or both). Idempotent;
+// answers the asset as the caller sees it. M112: "blurred" marks a photo
+// every member sees blurred until they open it (display only).
 func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request, a albumRequest) {
 	var req struct {
-		Hidden *bool `json:"hidden"`
+		Hidden  *bool `json:"hidden"`
+		Blurred *bool `json:"blurred"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.Hidden == nil {
+	if req.Hidden == nil && req.Blurred == nil {
 		errorReply(w, 400, "invalid_request")
 		return
 	}
 	if !s.storageReady(w) {
 		return
 	}
-	as, _, err := s.albums.SetAssetHidden(r.Context(), s.change(a, authz.HideAsset, r.PathValue("assetID")), *req.Hidden)
-	if err != nil {
-		albumError(w, "hide asset", err)
-		return
+	var as meta.Asset
+	var err error
+	if req.Blurred != nil {
+		if as, _, err = s.albums.SetAssetBlurred(r.Context(), s.change(a, authz.HideAsset, r.PathValue("assetID")), *req.Blurred); err != nil {
+			albumError(w, "blur asset", err)
+			return
+		}
+	}
+	if req.Hidden != nil {
+		if as, _, err = s.albums.SetAssetHidden(r.Context(), s.change(a, authz.HideAsset, r.PathValue("assetID")), *req.Hidden); err != nil {
+			albumError(w, "hide asset", err)
+			return
+		}
 	}
 	sums, ok := s.summaries(w, r, a, []string{as.ID})
 	if !ok {
