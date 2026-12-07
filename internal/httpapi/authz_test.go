@@ -37,10 +37,18 @@ type aclEnv struct {
 
 var aclRoles = []string{"owner", "contributor", "viewer", "uploader", "outsider", "root"}
 
-func newACLEnv(t *testing.T) *aclEnv {
+func newACLEnv(t *testing.T) *aclEnv { return newACLEnvWith(t, nil) }
+
+// newACLEnvWith is newACLEnv with a change to the server's Config.
+func newACLEnvWith(t *testing.T, more func(*httpapi.Config)) *aclEnv {
 	t.Helper()
 	faults := &faultMap{}
-	e := &aclEnv{contractEnv: newContractEnvWith(t, openSQLiteStore, func(c *httpapi.Config) { c.Faults = faults }),
+	e := &aclEnv{contractEnv: newContractEnvWith(t, openSQLiteStore, func(c *httpapi.Config) {
+		c.Faults = faults
+		if more != nil {
+			more(c)
+		}
+	}),
 		faults: faults, ids: map[string]string{}, tokens: map[string]string{}}
 	us := users.New(e.Meta.DB())
 	root, err := us.GetByLogin(t.Context(), "root")

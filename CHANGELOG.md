@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (backups of a server in Docker)
+- A server in Docker could not choose a backup disk at all: requests reach it through the forwarding container, never from "this computer", and the dashboard still told people to open 127.0.0.1:8787. Now `compose.yaml` mounts the host's disks (`${WITHALBUM_DISKS:-/Volumes}` → `/host-disks`, `WITHALBUM_HOST_DISKS`), and an administrator on the home network (any device) picks one on 서버 › 백업; the server makes its "WithAlbum Backup" folder there and turns on daily backups. Only disk names are shown (`target_disk`), only a listed disk can be chosen, a typed path stays this-computer-only, restore stays this-computer-only. `GET /admin/backup` adds `disk_choice`, `container`, `host_disks`. The Docker dashboard no longer shows the 127.0.0.1 advice.
+
 ## [0.1.0-alpha.23] — 2026-12-07 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.23.md](docs/releases/v0.1.0-alpha.23.md)

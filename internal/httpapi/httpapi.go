@@ -72,10 +72,16 @@ type Config struct {
 	// Restart stops and starts the server again (M100); nil when the
 	// process cannot (tests).
 	Restart func() error
-	Volume  *storage.Volume
-	Meta    meta.MetadataStore
-	Blobs   *blobstore.Store
-	Version string
+	// Container: the server runs in a container (WITHALBUM_CONTAINER=1).
+	// HostDisks (M113): where the host's disks are mounted in it; the
+	// dashboard offers them as backup disks to an administrator on the
+	// home network ("" = none).
+	Container bool
+	HostDisks string
+	Volume    *storage.Volume
+	Meta      meta.MetadataStore
+	Blobs     *blobstore.Store
+	Version   string
 	// MinFreeBytes is the free space an upload must leave on the volume.
 	// Uploads that would go below it are refused with 507 before anything
 	// is written. Zero only requires that the upload itself fits.
@@ -150,6 +156,8 @@ type Server struct {
 	playbackGap      time.Duration   // pause between two conversions
 	backups          *backupJobs     // dashboard backups (M89)
 	uploadPrefs      *uploadSettings // upload parallelism advice for the apps
+	container        bool            // running in a container (M113)
+	hostDisks        string          // host disks mounted in the container (M113)
 }
 
 // New returns a Server for cfg.
@@ -166,6 +174,7 @@ func New(cfg Config) *Server {
 	}
 	s.backups = newBackupJobs(cfg.Volume, authDB, cfg.Version)
 	s.uploadPrefs = newUploadSettings(cfg.Volume)
+	s.container, s.hostDisks = cfg.Container, cfg.HostDisks
 	s.backups.restart = cfg.Restart
 	if s.members == nil {
 		s.members, _ = cfg.Meta.(meta.Memberships)
