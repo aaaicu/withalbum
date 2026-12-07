@@ -189,3 +189,26 @@ func TestReach(t *testing.T) {
 		t.Fatalf("no args: %d", code)
 	}
 }
+
+func TestHostDisksSetting(t *testing.T) {
+	dir := t.TempDir()
+	env := func(v string) func(string) string {
+		return func(k string) string {
+			if k == "WITHALBUM_HOST_DISKS" {
+				return v
+			}
+			return ""
+		}
+	}
+	if got := hostDisksSetting(true, env(dir)); got != dir {
+		t.Fatalf("container with dir: %q", got)
+	}
+	for name, c := range map[string]struct {
+		container bool
+		v         string
+	}{"not container": {false, dir}, "unset": {true, ""}, "relative": {true, "disks"}, "missing": {true, dir + "/nope"}} {
+		if got := hostDisksSetting(c.container, env(c.v)); got != "" {
+			t.Fatalf("%s: %q", name, got)
+		}
+	}
+}

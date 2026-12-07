@@ -1854,7 +1854,10 @@ paths:
         target_state and snapshots (paths) are present only for an
         administrator on this computer (local true: the main listener from a
         loopback address). Restoring stays a console command (the server must
-        stop).
+        stop). M113: disk_choice (this caller may list and choose a backup
+        disk: on this computer, or in Docker with host disks mounted from any
+        device on the home network), container, host_disks, and for such a
+        remote caller target_disk (the chosen disk's name, no path).
       responses:
         '200':
           description: Backup state
@@ -1899,7 +1902,7 @@ paths:
   /api/v1/admin/backup/settings:
     put:
       tags: [Server Admin]
-      summary: Choose the backup folder and schedule (SERVER_ADMIN on this computer)
+      summary: Choose the backup folder and schedule (SERVER_ADMIN on this computer; in Docker with host disks, any device on the home network — disk and schedule only, M113)
       description: >-
         The folder must exist (a mounted backup disk; never created) and must
         not overlap the storage root. A folder that is not a backup target
@@ -1947,7 +1950,7 @@ paths:
   /api/v1/admin/backup/disks:
     get:
       tags: [Server Admin]
-      summary: Disks a backup could go to (SERVER_ADMIN on this computer, M104)
+      summary: Disks a backup could go to (SERVER_ADMIN on this computer, M104; in Docker the host disks mounted at WITHALBUM_HOST_DISKS, from any device on the home network, M113)
       description: >-
         The system disk (the home folder) and every mounted disk (/Volumes on
         macOS; /mnt, /media on Linux), each once, with free space and

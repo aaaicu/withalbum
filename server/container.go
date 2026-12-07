@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -246,4 +247,21 @@ func reach(addr string) (string, string) {
 		return reachRoute, "refused: the address answered"
 	}
 	return reachBlocked, err.Error()
+}
+
+// hostDisksSetting (M113) is WITHALBUM_HOST_DISKS in a container: the
+// directory where compose.yaml mounts the host's disks (macOS /Volumes,
+// Linux /mnt or /media), so the dashboard can offer them as backup disks.
+// "" outside a container, when unset, or when it is not a directory
+// (WITHALBUM_DISKS pointed at an empty folder turns the feature off by
+// leaving nothing to list).
+func hostDisksSetting(container bool, getenv func(string) string) string {
+	dir := getenv("WITHALBUM_HOST_DISKS")
+	if !container || dir == "" || !filepath.IsAbs(dir) {
+		return ""
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return ""
+	}
+	return filepath.Clean(dir)
 }
