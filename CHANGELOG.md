@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed (sharper previews)
+- New previews are up to 2048 px on the longer side (was 1600) and are scaled by averaging the pixels each preview pixel covers instead of picking one (no more jagged edges or moire on JPEG/PNG photos); JPEG quality 86 (was 78), `sips` intermediate 92, video posters `ffmpeg` lanczos `-q:v 2`. Transparent PNG areas are laid on white. Previews made earlier stay as they were.
+
 ### Added (upload into an album folder)
 - Uploads take `X-Subfolder-ID` (single upload, upload session complete, live photo bundle complete): a new photo goes straight into that folder of the album, in the commit transaction, for those who may organize the album (OWNER, MANAGER, CONTRIBUTOR); anyone else's header is ignored, so an upload-only member learns nothing of the folders. An unknown or removed folder puts the photo at the top; a photo the album already holds stays where it is. Feature `upload_into_folder`; no migration.
 

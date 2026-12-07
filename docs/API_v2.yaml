@@ -4294,7 +4294,7 @@ paths:
         - $ref: '#/components/parameters/FolderID'
         - $ref: '#/components/parameters/AssetID'
       responses:
-        '200': {description: JPEG preview, longer side at most 1600 px}
+        '200': {description: JPEG preview, longer side at most 2048 px (averaged, quality 86; previews made before 2026-12-07 stay 1600 px)}
         '401': {description: unauthorized}
         '403': {description: forbidden (UPLOADER)}
         '404': {description: 'folder_not_found, asset_not_found, preview_not_ready'}
