@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.25] — 2026-12-08 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.25.md](docs/releases/v0.1.0-alpha.25.md)
+
 ### Fixed (Docker backup disks: an empty list said nothing)
 - When no disk could be chosen, 서버 › 백업 showed an empty "백업 디스크" card. Now `GET /admin/backup/disks` adds `notes` (the internal disk cannot be chosen in Docker; a read-only disk such as NTFS) and the dashboard says what to do (connect an external disk; restart the server container if it was connected after start). The server logs how many disks it found.
 
