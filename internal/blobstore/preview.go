@@ -79,12 +79,17 @@ func MakeJPEGPreview(src, dst string) error {
 // and writes it as a JPEG to dst (temp file, fsync, rename, directory
 // fsync). Transparent pixels are laid on white.
 func writeJPEGPreview(original image.Image, dst string) error {
+	return writeJPEG(original, dst, PreviewMaxSide, previewQuality)
+}
+
+// writeJPEG is writeJPEGPreview for any longest side and quality.
+func writeJPEG(original image.Image, dst string, maxSide, quality int) error {
 	bounds := original.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
 	if w <= 0 || h <= 0 {
 		return errors.New("empty image")
 	}
-	newW, newH := previewSize(w, h)
+	newW, newH := fitSize(w, h, maxSide)
 	src := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(src, src.Rect, image.White, image.Point{}, draw.Src)
 	draw.Draw(src, src.Rect, original, bounds.Min, draw.Over)
@@ -97,7 +102,7 @@ func writeJPEGPreview(original image.Image, dst string) error {
 		return err
 	}
 	defer os.Remove(out.Name())
-	if err := jpeg.Encode(out, small, &jpeg.Options{Quality: previewQuality}); err != nil {
+	if err := jpeg.Encode(out, small, &jpeg.Options{Quality: quality}); err != nil {
 		out.Close()
 		return err
 	}
@@ -117,12 +122,16 @@ func writeJPEGPreview(original image.Image, dst string) error {
 
 // previewSize is the preview size of a w x h image (aspect kept, longer side
 // at most PreviewMaxSide, never enlarged).
-func previewSize(w, h int) (int, int) {
+func previewSize(w, h int) (int, int) { return fitSize(w, h, PreviewMaxSide) }
+
+// fitSize keeps the aspect with the longer side at most maxSide, never
+// enlarging.
+func fitSize(w, h, maxSide int) (int, int) {
 	switch {
-	case w >= h && w > PreviewMaxSide:
-		return PreviewMaxSide, max(1, h*PreviewMaxSide/w)
-	case h > w && h > PreviewMaxSide:
-		return max(1, w*PreviewMaxSide/h), PreviewMaxSide
+	case w >= h && w > maxSide:
+		return maxSide, max(1, h*maxSide/w)
+	case h > w && h > maxSide:
+		return max(1, w*maxSide/h), maxSide
 	}
 	return w, h
 }

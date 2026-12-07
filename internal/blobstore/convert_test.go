@@ -249,6 +249,7 @@ func TestRealConverters(t *testing.T) {
 			t.Fatalf("%v %s", err, out)
 		}
 		checkRealPreview(t, NewSips(sips), bigHEIC, 2048, 1280)
+		checkRealLarge(t, NewSips(sips), bigHEIC, 3072, 1920)
 		// A geotagged HEIC (sips keeps the JPEG's EXIF GPS when it
 		// converts): the preview made from it carries none.
 		geoJPEG := filepath.Join(work, "geo.jpg")
@@ -288,6 +289,7 @@ func TestRealConverters(t *testing.T) {
 			t.Skip("neither sips nor heif-enc can write HEIC here")
 		}
 		checkRealPreview(t, NewHeifDec(heifDec), heic, 2048, 1280)
+		checkRealLarge(t, NewHeifDec(heifDec), heic, 3072, 1920)
 	})
 	t.Run("ffmpeg", func(t *testing.T) {
 		ffmpeg := realTool(t, "ffmpeg")
@@ -459,3 +461,33 @@ func minimalHEIF(w, h int) []byte {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// checkRealLarge: a large preview (viewer) made by a real converter has the
+// larger size and leaves the original untouched.
+func checkRealLarge(t *testing.T, c Converter, path string, w, h int) {
+	t.Helper()
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := newTestStore(t)
+	s.SetConverters([]Converter{c})
+	sha := pooled(t, s, body)
+	p, err := s.LargePreview(t.Context(), sha, SniffMIME(body))
+	if err != nil {
+		t.Fatalf("%s large: %v", c.Name, err)
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cfg, err := jpeg.DecodeConfig(f)
+	if err != nil || cfg.Width != w || cfg.Height != h {
+		t.Fatalf("%s large preview %+v %v, want %dx%d", c.Name, cfg, err, w, h)
+	}
+	noMetadata(t, p)
+	if after, err := os.ReadFile(s.PoolPath(sha)); err != nil || !bytes.Equal(after, body) {
+		t.Fatalf("%s: original changed (%v)", c.Name, err)
+	}
+}

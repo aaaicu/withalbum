@@ -922,8 +922,26 @@ func (s *Server) download(preview bool) albumHandler {
 			errorReply(w, 404, "preview_not_ready")
 			return
 		}
+		path, size := s.blobs.PreviewPath(asset.SHA256), "standard"
+		// 2026-12-07: the viewer asks for ?size=large (large_previews): a
+		// sharper preview made from the original on first request. When
+		// there is none (video, small original, no converter) or it cannot
+		// be made now, the standard preview answers; X-Preview-Size says
+		// which.
+		if r.URL.Query().Get("size") == "large" {
+			switch p, err := s.blobs.LargePreview(r.Context(), asset.SHA256, asset.MimeType); {
+			case err == nil:
+				path, size = p, "large"
+			case errors.Is(err, blobstore.ErrNoLargePreview):
+			case r.Context().Err() != nil:
+				return
+			default:
+				log.Printf("large preview %s: %v", asset.SHA256[:12], err)
+			}
+		}
 		w.Header().Set("Content-Type", "image/jpeg")
-		http.ServeFile(w, r, s.blobs.PreviewPath(asset.SHA256))
+		w.Header().Set("X-Preview-Size", size)
+		http.ServeFile(w, r, path)
 	}
 }
 
