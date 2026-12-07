@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/aaaicu/withalbum/internal/storage"
 )
@@ -56,9 +57,69 @@ func nearlyEqual(a, b uint64) bool {
 	return d <= max(a, b)/100
 }
 
+// diskChoice reports whether the caller may list backup disks and choose
+// one (M113): on this computer (localAdmin), or, for a server in a
+// container whose host disks are mounted, an administrator on the home
+// network (the route policy already required SERVER_ADMIN). In a
+// container no request is ever local — it always comes through the
+// forwarding container — so without this the choice was impossible. Only
+// disk names under the mount are shown and only a listed disk can be
+// chosen; typing a path stays local only.
+func (s *Server) diskChoice(r *http.Request) bool {
+	return localAdmin(r) || s.hostDisks != "" && RouteFrom(r.Context()) == RouteDirect
+}
+
+// listHostDisks (M113) lists the host's disks mounted in the container at
+// s.hostDisks: its directories, never a symlink (macOS keeps the system
+// disk there as a link to /, which in the container is the container
+// itself) or a read-only disk. The photo library's disk is marked by size
+// (device numbers are not reliable through the container's file sharing).
+func (s *Server) listHostDisks() []backupDisk {
+	var libFS storage.FSInfo
+	if s.vol != nil {
+		libFS, _ = storage.StatFS(s.vol.Root())
+	}
+	entries, err := os.ReadDir(s.hostDisks)
+	if err != nil {
+		return nil
+	}
+	var out []backupDisk
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "com.apple.") || systemVolume[name] {
+			continue
+		}
+		path := filepath.Join(s.hostDisks, name)
+		fi, err := os.Lstat(path)
+		if err != nil || !fi.IsDir() {
+			continue // a symlink (the system disk), a file
+		}
+		d := backupDisk{Name: name, Path: path, Folder: filepath.Join(path, BackupFolderName)}
+		if fs, err := storage.StatFS(path); err == nil && fs.Known {
+			if fs.ReadOnly {
+				continue
+			}
+			d.FreeBytes, d.TotalBytes = optBytes(true, fs.FreeBytes), optBytes(true, fs.TotalBytes)
+			if libFS.Known && fs.TotalBytes == libFS.TotalBytes && nearlyEqual(fs.FreeBytes, libFS.FreeBytes) {
+				d.SameDisk = true
+			}
+		}
+		if fi, err := os.Stat(d.Folder); err == nil && fi.IsDir() {
+			d.HasFolder = true
+			d.Registered = targetState(d.Folder) == "ok"
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
 // listBackupDisks lists the system disk (home folder) and every mounted
-// disk, each once (by device number).
+// disk, each once (by device number). In a container: the host's disks
+// (listHostDisks).
 func (s *Server) listBackupDisks() []backupDisk {
+	if s.hostDisks != "" {
+		return s.listHostDisks()
+	}
 	var libDev uint64
 	libOK := false
 	var libFS storage.FSInfo
@@ -114,7 +175,7 @@ func (s *Server) listBackupDisks() []backupDisk {
 // this computer): where a backup could go, with free space and whether the
 // photo library is on the same disk.
 func (s *Server) adminBackupDisks(w http.ResponseWriter, r *http.Request) {
-	if !localAdmin(r) {
+	if !s.diskChoice(r) {
 		errorReply(w, 403, "local_only")
 		return
 	}
@@ -131,7 +192,9 @@ func (s *Server) backupFolderOn(disk string) (string, string) {
 		}
 		var p string
 		var err error
-		if d.System {
+		if d.System || s.hostDisks != "" {
+			// A host disk is a folder of the container's mount, not a
+			// mount point here; it was just listed, so the disk is there.
 			p, err = storage.MkdirOne(d.Path, BackupFolderName)
 		} else {
 			p, err = storage.MkdirOnMount(d.Path, BackupFolderName)

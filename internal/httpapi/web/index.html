@@ -763,8 +763,8 @@
           <h2 class="t-h2" id="bkSetTitle">백업 폴더와 자동 백업</h2>
           <p class="note" id="bkLocalNote"></p>
           <form id="bkForm" class="pw-form" novalidate>
-            <label class="fl"><span>백업 폴더 (다른 디스크)</span><input id="bkTarget" type="text" placeholder="예: /Volumes/백업디스크/WithAlbum-Backup" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-            <p class="note">위 "백업 디스크"에서 고르면 폴더를 만들어 줘요. 여기에 직접 적는 폴더는 미리 만들어 두세요 — 디스크가 빠졌을 때 엉뚱한 곳에 쓰지 않도록 서버는 아무 경로에나 폴더를 만들지 않아요.</p>
+            <label class="fl" id="bkTargetWrap"><span>백업 폴더 (다른 디스크)</span><input id="bkTarget" type="text" placeholder="예: /Volumes/백업디스크/WithAlbum-Backup" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            <p class="note" id="bkTargetNote">위 "백업 디스크"에서 고르면 폴더를 만들어 줘요. 여기에 직접 적는 폴더는 미리 만들어 두세요 — 디스크가 빠졌을 때 엉뚱한 곳에 쓰지 않도록 서버는 아무 경로에나 폴더를 만들지 않아요.</p>
             <label class="fl"><span>자동 백업</span><select id="bkSchedule"><option value="off">끔</option><option value="daily">매일</option><option value="weekly">매주</option></select></label>
             <label class="fl" id="bkWeekdayWrap"><span>요일</span><select id="bkWeekday"></select></label>
             <label class="fl" id="bkHourWrap"><span>시각</span><select id="bkHour"></select></label>
@@ -2999,6 +2999,7 @@
     const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
     let bkTimer = null;
     let bkPending = null; // settings waiting for "register this folder?"
+    let bkLast = null; // the last GET /admin/backup (M113: local or not)
     function bkWhen(s) {
       const d = new Date(s);
       if (isNaN(d)) return '-';
@@ -3030,8 +3031,12 @@
       } else if (!b.configured) {
         // The button stays off until there is a folder to back up to; say why
         // and where to choose one (folders are chosen on the server only).
-        $('bkState').textContent = b.local
+        // M113: a server in Docker never sees a request as local; with the
+        // host's disks mounted any administrator chooses here.
+        $('bkState').textContent = b.disk_choice
           ? '아직 백업 폴더를 정하지 않았어요. 아래에서 백업할 디스크를 고르면 지금 백업을 누를 수 있어요.'
+          : b.container
+          ? 'Docker로 실행 중인 서버예요. 백업 디스크를 고르려면 서버 컨테이너에 외장 디스크가 연결돼 있어야 해요. 최신 compose.yaml로 업데이트하면 자동으로 연결돼요(docs/DOCKER.md의 "백업").'
           : '백업 디스크는 서버 컴퓨터(이 Mac)에서 정해요. 그 컴퓨터의 브라우저 주소창에 127.0.0.1:8787 을 넣어 관리 화면을 열고 서버 › 백업에서 디스크를 고르면 이 버튼이 켜져요.';
       } else if (b.last) {
         $('bkState').textContent = b.last.ok ? '마지막 백업은 정상이에요.' : '마지막 백업이 실패했어요 · ' + bkErr(b.last.error);
@@ -3046,6 +3051,7 @@
       }
       fact('마지막 백업', b.last ? (b.last.ok ? bkWhen(b.last.finished_at) : '실패 · ' + bkErr(b.last.error)) : '없음');
       fact('자동 백업', b.schedule === 'off' ? '꺼짐' : bkPlan(b) + (b.next_run ? ' · 다음 ' + bkWhen(b.next_run) : ''));
+      if (!b.local && b.target_disk) fact('백업 디스크', b.target_disk);
       if (b.local && b.target) fact('백업 폴더', b.target + (b.target_state === 'missing' ? ' (지금 없음 — 디스크 연결을 확인하세요)' : b.target_state === 'not_registered' ? ' (등록 안 됨)' : ''));
       if (b.same_disk === true) fact('주의', '백업 폴더가 사진 보관 디스크와 같은 디스크에 있어요. 디스크가 고장 나면 둘 다 잃어요 — 다른 디스크를 고르세요.');
       if (typeof b.target_free_bytes === 'number') fact('백업 디스크 여유', fmtBytes(b.target_free_bytes) + (b.target_total_bytes ? ' / ' + fmtBytes(b.target_total_bytes) : ''));
@@ -3055,15 +3061,18 @@
         el('li', {className: stepsDone[i] ? 'done' : ''}, el('span', {className: 'num'}, stepsDone[i] ? icon('check', 'i14') : String(i + 1)), el('span', {text: x}))));
       $('bkTag').className = 'tag ' + (b.running ? 'brand' : b.schedule !== 'off' && b.configured ? 'ok' : 'muted');
       $('bkTag').textContent = b.running ? '진행 중' : b.schedule !== 'off' && b.configured ? '켜짐' : '꺼짐';
-      $('bkSetCard').hidden = !b.local;
+      bkLast = b;
+      $('bkSetCard').hidden = !b.disk_choice;
       $('bkWarn').hidden = !!(b.last && b.last.ok && b.schedule !== 'off' && !b.last.same_device && b.same_disk !== true);
-      $('bkDiskCard').hidden = !b.local;
-      if (b.local) bkLoadDisks(b);
+      $('bkDiskCard').hidden = !b.disk_choice;
+      if (b.disk_choice) bkLoadDisks(b);
       $('bkRun').disabled = !b.configured || !!b.running;
-      // Settings: only on this Mac.
-      $('bkForm').hidden = !b.local;
+      // Settings: on this Mac, or (M113) a container's host disks — there
+      // without typing a path.
+      $('bkForm').hidden = !b.disk_choice;
+      $('bkTargetWrap').hidden = $('bkTargetNote').hidden = !b.local;
       $('bkLocalNote').textContent = '서버가 실행 중이어도 정해진 시각에 백업해요. 서버 컴퓨터가 잠자기 중이면 깨어난 뒤 이어서 해요.';
-      if (b.local && document.activeElement && !$('bkForm').contains(document.activeElement)) {
+      if (b.disk_choice && document.activeElement && !$('bkForm').contains(document.activeElement)) {
         $('bkTarget').value = b.target || '';
         $('bkSchedule').value = b.schedule; $('bkHour').value = String(b.hour); $('bkWeekday').value = String(b.weekday);
         $('bkKeep').value = [0, 7, 14, 30, 90].includes(b.keep) ? String(b.keep) : '0';
@@ -3107,7 +3116,7 @@
       let r;
       try { r = await api('/api/v1/admin/backup/disks'); } catch (err) { if (err instanceof ApiError) $('bkDisks').replaceChildren(el('li', {className: 'row error', text: err.message})); return; }
       $('bkDisks').replaceChildren(...r.disks.map(d => {
-        const current = b.target && b.target === d.folder;
+        const current = (b.target && b.target === d.folder) || (b.target_disk && b.target_disk === d.name);
         const used = d.total_bytes ? Math.round((1 - d.free_bytes / d.total_bytes) * 100) : null;
         const meta = [d.free_bytes !== null ? fmtBytes(d.free_bytes) + ' 남음' : '여유 공간 모름', used !== null ? used + '% 사용' : null,
           d.same_disk ? '사진 보관 디스크와 같아요 — 고장 대비가 안 돼요' : d.system ? '이 컴퓨터 내장 디스크' : '외장 디스크'].filter(Boolean).join(' · ');
@@ -3127,7 +3136,7 @@
       } catch (err) { if (err instanceof ApiError) say(err.message, true); else fail(err); }
     }
     async function bkSave(register) {
-      const body = bkPending || {target: $('bkTarget').value.trim(), schedule: $('bkSchedule').value, hour: Number($('bkHour').value), weekday: Number($('bkWeekday').value), keep: Number($('bkKeep').value)};
+      const body = bkPending || {...(bkLast && !bkLast.local ? {} : {target: $('bkTarget').value.trim()}), schedule: $('bkSchedule').value, hour: Number($('bkHour').value), weekday: Number($('bkWeekday').value), keep: Number($('bkKeep').value)};
       try {
         const r = await api('/api/v1/admin/backup/settings', json('PUT', {...body, register: !!register}));
         bkPending = null;

@@ -31,7 +31,7 @@ Tailscale Funnel ──▶ 이 컴퓨터 127.0.0.1:8788 ─┤
   바이트만 옮기므로, 앱과 서버 사이의 TLS·지문 고정은 그대로입니다. edge는 정해진 두 주소(서버의 8787·8788)로만
   연결합니다.
 - 서버는 일반 사용자(uid 10001)로, 읽기 전용 파일 시스템·모든 권한(capability) 제거·`no-new-privileges`로 돕니다.
-  쓸 수 있는 곳은 사진 보관 폴더(`/data`)와 작은 `/tmp`뿐입니다.
+  쓸 수 있는 곳은 사진 보관 폴더(`/data`), 백업용으로 연결한 외장 디스크(`/host-disks`, 아래 "백업"), 작은 `/tmp`입니다.
 
 ### 이 구성이 막는 것과 못 막는 것
 
@@ -41,6 +41,7 @@ Tailscale Funnel ──▶ 이 컴퓨터 127.0.0.1:8788 ─┤
 | ✅ 줄임 | 서버가 뚫렸을 때 이 컴퓨터의 다른 파일·프로그램까지 닿는 범위(컨테이너 안에 갇힘) |
 | ❌ 못 막음 | 같은 와이파이의 **다른 기기**(휴대폰·노트북·스마트 가전)가 뚫렸을 때 그 기기 → 홈캠 |
 | ❌ 못 막음 | 사진 보관 폴더 자체: 서버가 뚫리면 `/data`의 사진·DB는 읽히거나 지워질 수 있음 → **백업은 따로** |
+| ❌ 못 막음 | 백업용으로 연결한 외장 디스크(`/host-disks`): 서버가 뚫리면 백업도 지워질 수 있음 → 원치 않으면 `WITHALBUM_DISKS`를 빈 폴더로(아래 "백업") |
 | ❌ 못 막음 | Docker나 그 아래 가상 머신·커널의 취약점(드물지만 있음) — Docker·OS 업데이트 유지 |
 
 그래서 Docker와 함께 아래 "5. 공유기를 못 바꿀 때 같이 할 일"도 해 주세요.
@@ -190,9 +191,18 @@ git fetch --tags && git checkout v<새 버전>   # 릴리스 태그로 (main/dev
 docker compose build --pull && docker compose up -d
 ```
 
-- 백업: 서버가 켜진 채로 `docker compose exec withalbum withalbum-server backup -to /data/...`는 **권하지 않습니다**
-  (같은 디스크). 다른 디스크를 컨테이너에 추가로 연결하거나, 서버를 멈추고 호스트에서 `withalbum-server backup`을
-  실행하세요([`BACKUP_RESTORE.md`](BACKUP_RESTORE.md)).
+- 백업(M113): 관리 화면 **서버 › 백업**에서 합니다. 휴대폰·PC 어느 관리 화면이든 서버 관리자면 됩니다.
+  1. 백업용 외장 디스크를 이 컴퓨터에 연결합니다(사진 보관 디스크와 다른 디스크).
+  2. **백업 디스크 정하기**에서 그 디스크를 고릅니다. 서버가 디스크에 `WithAlbum Backup` 폴더를 만들고 자동 백업(매일)을 켭니다.
+  3. **지금 백업**으로 첫 백업을 합니다.
+
+  `compose.yaml`이 이 컴퓨터의 외장 디스크(macOS `/Volumes`)를 서버 컨테이너 `/host-disks`로 연결해 두기 때문에
+  가능한 일입니다. 서버는 고른 디스크의 `WithAlbum Backup` 폴더에만 쓰고, 경로를 직접 적는 설정은 Docker에서 쓰지 않습니다.
+  - 디스크를 꽂았는데 목록에 없으면 `docker compose restart withalbum`.
+  - Linux는 `.env`에 `WITHALBUM_DISKS=/mnt`(또는 `/media`)를 적고, 백업 디스크에 컨테이너 사용자(uid 10001)가 쓸 수 있어야 합니다.
+  - 서버가 외장 디스크에 아예 닿지 않게 하려면 `.env`에 빈 폴더를 적습니다(`WITHALBUM_DISKS=./no-disks`). 이때는
+    서버를 멈추고 호스트에서 `withalbum-server backup`을 실행하세요([`BACKUP_RESTORE.md`](BACKUP_RESTORE.md)).
+  - 복원은 아직 Docker 관리 화면에서 할 수 없습니다(서버를 멈추고 `withalbum-server restore`).
 - 점검: `docker compose exec withalbum withalbum-server verify`
 - 외장 디스크가 빠지면 서버는 쓰기를 멈춥니다(fail closed). 디스크를 다시 연결한 뒤 `docker compose restart withalbum`.
 

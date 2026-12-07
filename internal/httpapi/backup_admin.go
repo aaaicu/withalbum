@@ -724,6 +724,21 @@ func (s *Server) adminBackup(w http.ResponseWriter, r *http.Request) {
 		"last_verify":  st.LastVerify,
 		"last_restore": nil,
 		"can_restore":  local && s.backups.restart != nil,
+		// M113: may this caller choose the backup disk; is the server in a
+		// container, with the host's disks mounted.
+		"disk_choice": s.diskChoice(r),
+		"container":   s.container,
+		"host_disks":  s.hostDisks != "",
+	}
+	if !local && s.hostDisks != "" && st.Target != "" {
+		// The chosen disk's name, not a path of this computer.
+		base := s.hostDisks
+		if b, err := filepath.EvalSymlinks(base); err == nil {
+			base = b // the target is stored resolved
+		}
+		if rel, err := filepath.Rel(base, st.Target); err == nil && !strings.HasPrefix(rel, "..") {
+			body["target_disk"] = strings.SplitN(filepath.ToSlash(rel), "/", 2)[0]
+		}
 	}
 	if s.backups.root != "" {
 		if rr := backup.ReadRestoreResult(s.backups.root); rr != nil {
@@ -768,7 +783,8 @@ func (s *Server) adminBackup(w http.ResponseWriter, r *http.Request) {
 // adminBackupSettings answers PUT /api/v1/admin/backup/settings
 // (SERVER_ADMIN on this Mac).
 func (s *Server) adminBackupSettings(w http.ResponseWriter, r *http.Request) {
-	if !localAdmin(r) {
+	local := localAdmin(r)
+	if !local && !s.diskChoice(r) {
 		errorReply(w, 403, "local_only")
 		return
 	}
@@ -784,6 +800,12 @@ func (s *Server) adminBackupSettings(w http.ResponseWriter, r *http.Request) {
 		Keep     int     `json:"keep"`
 	}
 	if !decodeJSON(w, r, &req) {
+		return
+	}
+	// M113: away from this computer (a container's host disks) only a
+	// listed disk and the schedule; a typed path stays local only.
+	if !local && (req.Target != nil || req.Register) {
+		errorReply(w, 403, "local_only")
 		return
 	}
 	switch req.Schedule {

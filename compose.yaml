@@ -35,6 +35,9 @@ services:
     image: withalbum-server:local
     build: .
     environment:
+      # M113: the host's disks below, offered as backup disks on the
+      # dashboard (any administrator on the home network chooses one).
+      WITHALBUM_HOST_DISKS: /host-disks
       # The address phones use: this computer's home-network IP and port.
       WITHALBUM_LAN_URL: ${WITHALBUM_LAN_URL:?set WITHALBUM_LAN_URL in .env}
       # Optional: https://<machine>.<tailnet>.ts.net (docs/FUNNEL.md); empty = off.
@@ -50,6 +53,12 @@ services:
       TZ: ${TZ:-Asia/Seoul}
     volumes:
       - ${WITHALBUM_DATA:?set WITHALBUM_DATA in .env}:/data
+      # M113: external disks for backups (macOS /Volumes; Linux: set
+      # WITHALBUM_DISKS=/mnt or /media in .env). The server writes only a
+      # "WithAlbum Backup" folder on the disk an administrator picks; to
+      # keep the server off every disk, point WITHALBUM_DISKS at an empty
+      # folder (docs/DOCKER.md, "백업").
+      - ${WITHALBUM_DISKS:-/Volumes}:/host-disks
       - oidc-keys:/keys:ro
       - mail:/mail
     tmpfs:
