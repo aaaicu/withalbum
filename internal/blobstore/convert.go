@@ -197,8 +197,8 @@ func NewSips(path string) Converter {
 				return nil, fmt.Errorf("image of %dx%d pixels is above the %d limit", w, h, maxConvertPixels)
 			}
 			args := []string{"-s", "format", "jpeg", "-s", "formatOptions", "92"}
-			if max(w, h) > PreviewMaxSide {
-				args = append(args, "-Z", strconv.Itoa(PreviewMaxSide))
+			if m := maxSideFrom(ctx); max(w, h) > m {
+				args = append(args, "-Z", strconv.Itoa(m))
 			}
 			return [][]string{append(args, src, "--out", out)}, nil
 		}}
@@ -296,7 +296,32 @@ func findTool(name, configured string) string {
 // type mime with the first converter that handles the type. ErrNoConverter,
 // ErrConvert (wrapping the reason); other errors (storage, cancellation)
 // mean the preview may be tried again later.
-func (s *Store) MakeConvertedPreview(ctx context.Context, sha, mime string) (err error) {
+func (s *Store) MakeConvertedPreview(ctx context.Context, sha, mime string) error {
+	img, err := s.convertImage(ctx, sha, mime)
+	if err != nil {
+		return err
+	}
+	return writeJPEGPreview(img, s.PreviewPath(sha))
+}
+
+type maxSideKey struct{}
+
+// withMaxSide asks a converter for an image whose longer side is at most n
+// (sips scales while decoding); the default is PreviewMaxSide.
+func withMaxSide(ctx context.Context, n int) context.Context {
+	return context.WithValue(ctx, maxSideKey{}, n)
+}
+
+func maxSideFrom(ctx context.Context) int {
+	if n, ok := ctx.Value(maxSideKey{}).(int); ok && n > 0 {
+		return n
+	}
+	return PreviewMaxSide
+}
+
+// convertImage runs the first converter for mime on the original of sha
+// and returns its decoded, checked output (not yet scaled or written).
+func (s *Store) convertImage(ctx context.Context, sha, mime string) (img image.Image, err error) {
 	convertSlots <- struct{}{}
 	defer func() { <-convertSlots }()
 	defer func() {
@@ -312,25 +337,25 @@ func (s *Store) MakeConvertedPreview(ctx context.Context, sha, mime string) (err
 		}
 	}
 	if conv == nil {
-		return ErrNoConverter
+		return nil, ErrNoConverter
 	}
 	if err := s.vol.Check(); err != nil {
-		return err
+		return nil, err
 	}
 	src := s.PoolPath(sha)
 	before, err := os.Lstat(src)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !before.Mode().IsRegular() {
-		return fmt.Errorf("%w: original is not a regular file", ErrConvert)
+		return nil, fmt.Errorf("%w: original is not a regular file", ErrConvert)
 	}
 	if conv.MaxInput > 0 && before.Size() > conv.MaxInput {
-		return fmt.Errorf("%w: original has %d bytes, %s limit %d", ErrConvert, before.Size(), conv.Name, conv.MaxInput)
+		return nil, fmt.Errorf("%w: original has %d bytes, %s limit %d", ErrConvert, before.Size(), conv.Name, conv.MaxInput)
 	}
 	work, err := os.MkdirTemp(filepath.Join(s.root, filepath.FromSlash(WorkRelDir)), workPrefix+"*")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer os.RemoveAll(work)
 	out := filepath.Join(work, "out.jpg")
@@ -344,28 +369,28 @@ func (s *Store) MakeConvertedPreview(ctx context.Context, sha, mime string) (err
 			runErr = errors.New("no output")
 		}
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
 	}
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return nil, ctx.Err()
 	}
 	// Whatever happened, the original must be exactly as it was.
 	after, err := os.Lstat(src)
 	if err != nil || after.Size() != before.Size() || after.Mode() != before.Mode() || !after.ModTime().Equal(before.ModTime()) {
-		return fmt.Errorf("%w: INTEGRITY: original %s changed while %s ran (%v)", ErrConvert, sha, conv.Name, err)
+		return nil, fmt.Errorf("%w: INTEGRITY: original %s changed while %s ran (%v)", ErrConvert, sha, conv.Name, err)
 	}
 	if runErr != nil {
-		return fmt.Errorf("%w: %s: %w", ErrConvert, conv.Name, runErr)
+		return nil, fmt.Errorf("%w: %s: %w", ErrConvert, conv.Name, runErr)
 	}
-	img, err := decodeToolJPEG(out)
+	img, err = decodeToolJPEG(out)
 	if err != nil {
-		return fmt.Errorf("%w: %s output: %w", ErrConvert, conv.Name, err)
+		return nil, fmt.Errorf("%w: %s output: %w", ErrConvert, conv.Name, err)
 	}
 	if err := s.vol.Check(); err != nil {
-		return err
+		return nil, err
 	}
-	return writeJPEGPreview(img, s.PreviewPath(sha))
+	return img, nil
 }
 
 // decodeToolJPEG accepts a converter's output only if it is a JPEG of sane

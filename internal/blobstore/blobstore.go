@@ -59,6 +59,7 @@ type Store struct {
 	// other's fresh file for a damaged one. One process owns the volume
 	// (instance lock), so an in-process lock is enough.
 	promoteMu [256]sync.Mutex
+	large     largeState // large preview makers (large_preview.go)
 }
 
 // New creates .system/incoming, .system/pool, .system/previews,
@@ -71,7 +72,7 @@ func New(vol *storage.Volume) (*Store, error) {
 		return nil, err
 	}
 	root := vol.Root()
-	for _, p := range []string{".system", ".system/incoming", ".system/pool", ".system/previews", ".system/uploads", ".system/work", PlaybackRelDir} {
+	for _, p := range []string{".system", ".system/incoming", ".system/pool", ".system/previews", ".system/uploads", ".system/work", PlaybackRelDir, LargePreviewRelDir} {
 		if err := storage.MkdirIn(filepath.Join(root, p)); err != nil {
 			return nil, err
 		}
