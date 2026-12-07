@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (HEIC previews above 12 MP)
+- The preview of a HEIC photo larger than 4096 px on a side (24 and 48 MP iPhone photos, live photos included) failed on servers that use `heif-dec` (Docker, Linux): the converter writes the full-size JPEG and its output was refused above 4096 px. Now any output within the converter's pixel limit is accepted and scaled down. Migration 0033 puts every failed preview back in the queue once; the worker makes it again (JPEG/PNG/GIF in-process) and the apps get `asset_updated` when it is ready.
+
 ## [0.1.0-alpha.24] — 2026-12-08 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.24.md](docs/releases/v0.1.0-alpha.24.md)

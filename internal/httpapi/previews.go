@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"time"
 
@@ -74,7 +75,17 @@ func (s *Server) ProcessPreviews(ctx context.Context) (int, error) {
 			return done, err
 		}
 		status := meta.PreviewStatusReady
-		err := s.blobs.MakeConvertedPreview(ctx, j.SHA256, j.MimeType)
+		var err error
+		if s.blobs.PreviewMode(j.MimeType) == blobstore.PreviewBuiltin {
+			// A JPEG/PNG/GIF put back in the queue (migration 0033: failed
+			// previews are tried once more) is made in-process as at upload.
+			err = s.blobs.MakePreview(j.SHA256)
+			if err != nil && !errors.Is(err, blobstore.ErrConvert) {
+				err = fmt.Errorf("%w: %w", blobstore.ErrConvert, err)
+			}
+		} else {
+			err = s.blobs.MakeConvertedPreview(ctx, j.SHA256, j.MimeType)
+		}
 		switch {
 		case err == nil:
 		case errors.Is(err, blobstore.ErrNoConverter):
