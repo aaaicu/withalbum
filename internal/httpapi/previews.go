@@ -37,6 +37,15 @@ func (s *Server) kickPreviews() {
 
 // RunPreviews runs the preview worker until ctx ends.
 func (s *Server) RunPreviews(ctx context.Context) {
+	// 2026-12-08: previews of turned JPEGs (EXIF Orientation) were sideways;
+	// make them again once, in the background.
+	go func() {
+		if n, err := s.blobs.FixPreviewOrientation(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			log.Printf("previews: orientation fix: %v", err)
+		} else if n > 0 {
+			log.Printf("previews: made %d sideways previews again (EXIF orientation)", n)
+		}
+	}()
 	t := time.NewTicker(previewRescan)
 	defer t.Stop()
 	for {

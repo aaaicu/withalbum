@@ -31,7 +31,8 @@ import (
 const (
 	LargePreviewMaxSide  = 3072
 	largePreviewQuality  = 88
-	LargePreviewRelDir   = ".system/previews-large"
+	LargePreviewRelDir   = ".system/previews-large-2" // -2: turned by EXIF Orientation (2026-12-08)
+	oldLargePreviewDir   = ".system/previews-large"
 	largePreviewTmp      = "large-"
 	largePruneEvery      = 32
 	maxLargeSourcePixels = 120_000_000
@@ -151,7 +152,7 @@ func (s *Store) makeBuiltinLarge(sha, path string) (err error) {
 	if err != nil {
 		return err
 	}
-	return writeJPEG(img, path, LargePreviewMaxSide, largePreviewQuality)
+	return writeJPEGOriented(img, path, LargePreviewMaxSide, largePreviewQuality, exifOrientation(f))
 }
 
 func (s *Store) makeConvertedLarge(ctx context.Context, sha, mime, path string) error {
