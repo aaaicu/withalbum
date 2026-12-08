@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (sideways previews of turned JPEGs)
+- Go's JPEG decoder ignores EXIF Orientation, so a photo stored sideways with an orientation (Galaxy portrait photos) got a sideways preview while the asset's width and height were upright; the apps' open/close animation stretched it. Previews (and large previews) are now turned by the orientation (`capturetime.MediaInfo.Orientation`). At start the server makes the previews of such JPEGs again once, in the background (`.system/preview-orientation-1` marks it done), and drops the large previews made before (`.system/previews-large` → `-2`).
+
 ## [0.1.0-alpha.25] — 2026-12-08 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.25.md](docs/releases/v0.1.0-alpha.25.md)

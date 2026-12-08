@@ -1,6 +1,7 @@
 package blobstore
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -8,9 +9,13 @@ import (
 	_ "image/gif" // register GIF for image.Decode
 	"image/jpeg"
 	_ "image/png" // register PNG for image.Decode
+	"io"
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/aaaicu/withalbum/internal/capturetime"
 	"github.com/aaaicu/withalbum/internal/storage"
 )
 
@@ -70,7 +75,23 @@ func MakeJPEGPreview(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	return writeJPEGPreview(original, dst)
+	return writeJPEGOriented(original, dst, PreviewMaxSide, previewQuality, exifOrientation(file))
+}
+
+// exifOrientation is the EXIF Orientation of the image file f (1 when
+// none or unknown). Go's decoders ignore it: a phone that stores a
+// portrait photo sideways with Orientation 6 (Galaxy) gave a sideways
+// preview while the asset's width and height were upright (2026-12-08).
+func exifOrientation(f *os.File) int {
+	fi, err := f.Stat()
+	if err != nil {
+		return 1
+	}
+	m, err := capturetime.ExtractMediaInfo(f, fi.Size())
+	if err != nil || m.Orientation < 1 || m.Orientation > 8 {
+		return 1
+	}
+	return m.Orientation
 }
 
 // writeJPEGPreview scales img so that its longer side is at most
@@ -84,6 +105,12 @@ func writeJPEGPreview(original image.Image, dst string) error {
 
 // writeJPEG is writeJPEGPreview for any longest side and quality.
 func writeJPEG(original image.Image, dst string, maxSide, quality int) error {
+	return writeJPEGOriented(original, dst, maxSide, quality, 1)
+}
+
+// writeJPEGOriented is writeJPEG that also turns the (scaled) picture by
+// the EXIF orientation o.
+func writeJPEGOriented(original image.Image, dst string, maxSide, quality, o int) error {
 	bounds := original.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
 	if w <= 0 || h <= 0 {
@@ -93,7 +120,7 @@ func writeJPEG(original image.Image, dst string, maxSide, quality int) error {
 	src := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(src, src.Rect, image.White, image.Point{}, draw.Src)
 	draw.Draw(src, src.Rect, original, bounds.Min, draw.Over)
-	small := boxScale(src, newW, newH)
+	small := orient(boxScale(src, newW, newH), o)
 	if err := storage.MkdirIn(filepath.Dir(dst)); err != nil {
 		return err
 	}
@@ -182,4 +209,117 @@ func boxScale(src *image.RGBA, newW, newH int) *image.RGBA {
 		}
 	}
 	return dst
+}
+
+// orient turns or mirrors img as EXIF Orientation o says (2..8); 1 and
+// anything else return img.
+func orient(img *image.RGBA, o int) *image.RGBA {
+	if o < 2 || o > 8 {
+		return img
+	}
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	dw, dh := w, h
+	if o >= 5 {
+		dw, dh = h, w
+	}
+	out := image.NewRGBA(image.Rect(0, 0, dw, dh))
+	for y := 0; y < dh; y++ {
+		for x := 0; x < dw; x++ {
+			var sx, sy int
+			switch o {
+			case 2:
+				sx, sy = w-1-x, y
+			case 3:
+				sx, sy = w-1-x, h-1-y
+			case 4:
+				sx, sy = x, h-1-y
+			case 5:
+				sx, sy = y, x
+			case 6:
+				sx, sy = y, h-1-x
+			case 7:
+				sx, sy = w-1-y, h-1-x
+			case 8:
+				sx, sy = w-1-y, x
+			}
+			si := sy*img.Stride + sx*4
+			di := y*out.Stride + x*4
+			copy(out.Pix[di:di+4], img.Pix[si:si+4])
+		}
+	}
+	return out
+}
+
+// previewOrientationMarker records that FixPreviewOrientation has run.
+const previewOrientationMarker = ".system/preview-orientation-1"
+
+// FixPreviewOrientation (2026-12-08) makes again, once, the preview of
+// every JPEG original that carries an EXIF Orientation other than 1:
+// previews made before were not turned by it (a Galaxy portrait photo had
+// a sideways preview). It reads only the headers of the others, and drops
+// the large previews made before (they were not turned either). Returns
+// how many it made again.
+func (s *Store) FixPreviewOrientation(ctx context.Context) (int, error) {
+	marker := filepath.Join(s.root, filepath.FromSlash(previewOrientationMarker))
+	if _, err := os.Stat(marker); err == nil {
+		return 0, nil
+	}
+	if err := s.vol.Check(); err != nil {
+		return 0, err
+	}
+	_ = os.RemoveAll(filepath.Join(s.root, filepath.FromSlash(oldLargePreviewDir)))
+	root := filepath.Join(s.root, ".system", "previews")
+	tops, err := os.ReadDir(root)
+	if err != nil {
+		return 0, err
+	}
+	fixed := 0
+	for _, top := range tops {
+		if !top.IsDir() {
+			continue
+		}
+		entries, err := os.ReadDir(filepath.Join(root, top.Name()))
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if err := ctx.Err(); err != nil {
+				return fixed, err
+			}
+			sha, ok := strings.CutSuffix(e.Name(), ".jpg")
+			if !ok || len(sha) != 64 {
+				continue
+			}
+			if _, err := prefixOf(sha); err != nil {
+				continue
+			}
+			if !turnedJPEG(s.PoolPath(sha)) {
+				continue
+			}
+			if err := s.MakePreview(sha); err != nil {
+				log.Printf("previews: orientation of %s: %v", sha[:12], err)
+				continue
+			}
+			fixed++
+		}
+	}
+	if err := os.WriteFile(marker, []byte("1\n"), 0o600); err != nil {
+		return fixed, err
+	}
+	return fixed, nil
+}
+
+// turnedJPEG reports whether the file is a JPEG with an EXIF Orientation
+// other than 1.
+func turnedJPEG(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var head [2]byte
+	if _, err := io.ReadFull(f, head[:]); err != nil || head[0] != 0xFF || head[1] != 0xD8 {
+		return false
+	}
+	return exifOrientation(f) != 1
 }
