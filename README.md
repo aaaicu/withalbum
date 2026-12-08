@@ -34,7 +34,7 @@
 
 ```sh
 # 1) 받기와 확인 (터미널로 받으면 macOS 격리 속성이 붙지 않습니다)
-V=0.1.0-alpha.25
+V=0.1.0-alpha.26
 curl -LO https://github.com/aaaicu/withalbum/releases/download/v$V/withalbum-server_${V}_darwin_arm64.zip
 curl -LO https://github.com/aaaicu/withalbum/releases/download/v$V/checksums.txt
 shasum -a 256 -c checksums.txt --ignore-missing
