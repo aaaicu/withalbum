@@ -30,6 +30,10 @@ func (c Camera) Empty() bool {
 type MediaInfo struct {
 	Camera        *Camera
 	Width, Height int
+	// Orientation is the EXIF Orientation (1..8) of a JPEG or TIFF, 0 when
+	// unknown; for HEIF it is 1 (irot is already in Width/Height and
+	// decoders apply it). 2026-12-08: previews turn the picture by it.
+	Orientation int
 }
 
 // Limits of what ExtractMediaInfo reports.
@@ -147,7 +151,7 @@ type exifFacts struct {
 // info combines a frame size (w×h as stored, turned when the container
 // rotates by 90°) with the EXIF facts.
 func (e exifFacts) info(w, h int, turned bool) MediaInfo {
-	var m MediaInfo
+	m := MediaInfo{Orientation: e.orientation}
 	if !e.camera.Empty() {
 		c := e.camera
 		m.Camera = &c

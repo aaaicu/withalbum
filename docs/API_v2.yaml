@@ -4355,7 +4355,7 @@ paths:
             2026-12-07 (large_previews): "large" asks for the viewer's sharper
             preview, longer side up to 3072 px (quality 88), made from the
             original on first request (built-in JPEG/PNG/GIF or a still-image
-            converter) and cached in .system/previews-large (not backed up,
+            converter) and cached in .system/previews-large-2 (not backed up,
             least recently served removed beyond 4 GiB). A video, an original
             no larger than the standard preview, or one that cannot be made
             now gets the standard preview. The X-Preview-Size response header
