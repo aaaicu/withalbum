@@ -937,7 +937,20 @@ func (s *Server) download(preview bool) albumHandler {
 		// there is none (video, small original, no converter) or it cannot
 		// be made now, the standard preview answers; X-Preview-Size says
 		// which.
-		if r.URL.Query().Get("size") == "large" {
+		// 2026-12-09: the gallery grid asks for ?size=small (small_previews):
+		// a lighter preview made from the standard one (see blobstore
+		// SmallPreview); the standard preview answers when it is already
+		// small or the small one cannot be made now.
+		switch r.URL.Query().Get("size") {
+		case "small":
+			switch p, err := s.blobs.SmallPreview(asset.SHA256); {
+			case err == nil:
+				path, size = p, "small"
+			case errors.Is(err, blobstore.ErrNoSmallPreview):
+			default:
+				log.Printf("small preview %s: %v", asset.SHA256[:12], err)
+			}
+		case "large":
 			switch p, err := s.blobs.LargePreview(r.Context(), asset.SHA256, asset.MimeType); {
 			case err == nil:
 				path, size = p, "large"

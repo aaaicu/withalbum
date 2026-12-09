@@ -173,7 +173,14 @@ func (s *Store) makeConvertedLarge(ctx context.Context, sha, mime, path string) 
 // PruneLargePreviews deletes the least recently served large previews
 // until the cache holds at most limit bytes, and leftover temp files.
 func (s *Store) PruneLargePreviews(limit int64) {
-	root := filepath.Join(s.root, filepath.FromSlash(LargePreviewRelDir))
+	s.pruneDerived(LargePreviewRelDir, limit, "large previews")
+}
+
+// pruneDerived deletes the files of a derived preview cache under rel with
+// the oldest modification time first (large previews touch theirs when
+// served) until it holds at most limit bytes, and leftover temp files.
+func (s *Store) pruneDerived(rel string, limit int64, label string) {
+	root := filepath.Join(s.root, filepath.FromSlash(rel))
 	type file struct {
 		path string
 		size int64
@@ -213,5 +220,5 @@ func (s *Store) PruneLargePreviews(limit int64) {
 			removed++
 		}
 	}
-	log.Printf("large previews: removed %d least recently served (cache limit %d bytes)", removed, limit)
+	log.Printf("%s: removed %d least recently used (cache limit %d bytes)", label, removed, limit)
 }
