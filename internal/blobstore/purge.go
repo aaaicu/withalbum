@@ -139,7 +139,7 @@ func (s *Store) RemoveDetached(sha string) error {
 		return err
 	}
 	var errs []error
-	for _, path := range []string{s.purgePath(sha), s.PreviewPath(sha), s.LargePreviewPath(sha), s.PlaybackPath(sha)} {
+	for _, path := range []string{s.purgePath(sha), s.PreviewPath(sha), s.LargePreviewPath(sha), s.SmallPreviewPath(sha), s.PlaybackPath(sha)} {
 		if err := os.Remove(path); err == nil {
 			errs = append(errs, storage.SyncDir(filepath.Dir(path)))
 		} else if !errors.Is(err, os.ErrNotExist) {
