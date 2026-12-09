@@ -4359,10 +4359,17 @@ paths:
             least recently served removed beyond 4 GiB). A video, an original
             no larger than the standard preview, or one that cannot be made
             now gets the standard preview. The X-Preview-Size response header
-            says which (large | standard).
-          schema: {type: string, enum: [large]}
+            says which (large | small | standard).
+            2026-12-09 (small_previews): "small" asks for the gallery grid's
+            lighter preview, longer side up to 1024 px (quality 80), made
+            from the standard preview on first request and cached in
+            .system/previews-small (not backed up, oldest removed beyond 2 GiB,
+            remade when the standard preview is newer). A standard preview
+            no larger than that, or one that cannot be made now, answers
+            instead.
+          schema: {type: string, enum: [large, small]}
       responses:
-        '200': {description: 'JPEG preview, longer side at most 2048 px (averaged, quality 86; previews made before 2026-12-07 stay 1600 px), or the large one with size=large'}
+        '200': {description: 'JPEG preview, longer side at most 2048 px (averaged, quality 86; previews made before 2026-12-07 stay 1600 px), the large one with size=large or the small one with size=small'}
         '401': {description: unauthorized}
         '403': {description: forbidden (UPLOADER)}
         '404': {description: 'folder_not_found, asset_not_found, preview_not_ready'}
