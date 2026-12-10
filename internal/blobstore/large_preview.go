@@ -29,14 +29,33 @@ import (
 // as sharp as it can be.
 
 const (
-	LargePreviewMaxSide  = 3072
-	largePreviewQuality  = 88
-	LargePreviewRelDir   = ".system/previews-large-2" // -2: turned by EXIF Orientation (2026-12-08)
+	LargePreviewMaxSide = 3072
+	// largePreviewQuality: 82 since 2026-12-10 (was 88): about 30% smaller
+	// (25-35% on sample pictures) for the phone's data and cache, a
+	// difference hard to see even zoomed on an unfolded Fold.
+	largePreviewQuality = 82
+	// -2: turned by EXIF Orientation (2026-12-08); -3: quality 82 (2026-12-10).
+	LargePreviewRelDir   = ".system/previews-large-3"
 	oldLargePreviewDir   = ".system/previews-large"
 	largePreviewTmp      = "large-"
 	largePruneEvery      = 32
 	maxLargeSourcePixels = 120_000_000
 )
+
+// oldLargePreviewDirs are earlier large preview caches, removed at start
+// (RemoveOldLargePreviews): their previews are made again on request.
+var oldLargePreviewDirs = []string{oldLargePreviewDir, ".system/previews-large-2"}
+
+// RemoveOldLargePreviews deletes the earlier large preview caches.
+func (s *Store) RemoveOldLargePreviews() {
+	for _, rel := range oldLargePreviewDirs {
+		p := filepath.Join(s.root, filepath.FromSlash(rel))
+		if _, err := os.Stat(p); err == nil {
+			_ = os.RemoveAll(p)
+			log.Printf("large previews: removed the earlier cache %s", rel)
+		}
+	}
+}
 
 // LargePreviewCacheBytes bounds the large preview cache (a variable for
 // tests).
