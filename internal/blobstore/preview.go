@@ -323,3 +323,96 @@ func turnedJPEG(path string) bool {
 	}
 	return exifOrientation(f) != 1
 }
+
+// videoPreviewColorsMarker records that FixVideoPreviewColors has run.
+const videoPreviewColorsMarker = ".system/preview-video-hdr-1"
+
+// FixVideoPreviewColors (2026-12-13) makes again, once, the preview of
+// every video original, when this server's video converter tone maps HDR
+// (Converter.ToneMap): previews made before took the HDR frame as it was
+// and looked washed out. The small previews follow (they are remade when
+// older than the standard preview); videos have no large preview. Without
+// a tone-mapping converter it does nothing and leaves no marker, so a
+// later ffmpeg with zscale still fixes them. Returns how many it made.
+func (s *Store) FixVideoPreviewColors(ctx context.Context) (int, error) {
+	toneMaps := false
+	for _, c := range s.converters {
+		if c.ToneMap && typeMatches(c.Types, "video/mp4") {
+			toneMaps = true
+		}
+	}
+	if !toneMaps {
+		return 0, nil
+	}
+	marker := filepath.Join(s.root, filepath.FromSlash(videoPreviewColorsMarker))
+	if _, err := os.Stat(marker); err == nil {
+		return 0, nil
+	}
+	if err := s.vol.Check(); err != nil {
+		return 0, err
+	}
+	root := filepath.Join(s.root, ".system", "previews")
+	tops, err := os.ReadDir(root)
+	if err != nil {
+		return 0, err
+	}
+	fixed := 0
+	for _, top := range tops {
+		if !top.IsDir() {
+			continue
+		}
+		entries, err := os.ReadDir(filepath.Join(root, top.Name()))
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if err := ctx.Err(); err != nil {
+				return fixed, err
+			}
+			sha, ok := strings.CutSuffix(e.Name(), ".jpg")
+			if !ok || len(sha) != 64 {
+				continue
+			}
+			if _, err := prefixOf(sha); err != nil {
+				continue
+			}
+			if !looksLikeVideo(s.PoolPath(sha)) {
+				continue
+			}
+			if err := s.MakeConvertedPreview(ctx, sha, "video/mp4"); err != nil {
+				if ctx.Err() != nil {
+					return fixed, ctx.Err()
+				}
+				log.Printf("previews: video colours of %s: %v", sha[:12], err)
+				continue
+			}
+			fixed++
+		}
+	}
+	if err := os.WriteFile(marker, []byte("1\n"), 0o600); err != nil {
+		return fixed, err
+	}
+	return fixed, nil
+}
+
+// looksLikeVideo reports whether the file starts like a QuickTime/MP4,
+// Matroska/WebM or AVI container (the video types previews are made for).
+func looksLikeVideo(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var head [12]byte
+	if _, err := io.ReadFull(f, head[:]); err != nil {
+		return false
+	}
+	switch string(head[4:8]) {
+	case "ftyp", "moov", "mdat", "wide", "free", "skip":
+		return true
+	}
+	if head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3 {
+		return true
+	}
+	return string(head[0:4]) == "RIFF" && string(head[8:12]) == "AVI "
+}

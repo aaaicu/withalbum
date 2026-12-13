@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (washed-out video previews)
+- The preview frame of an HDR video (HLG or PQ in BT.2020 — the default of iPhone videos) was taken as it was, so the preview looked washed out next to the video, whose playback copy is tone mapped. When ffmpeg has the `zscale` and `tonemap` filters (Debian/Ubuntu packages, the Docker image), the preview frame is now tone mapped to BT.709 the same way. At start the server makes the previews of video originals again once, in the background (`.system/preview-video-hdr-1` marks it done; without those filters nothing is changed and no marker is left). A CI job checks the real colours with Ubuntu's ffmpeg.
+
 ## [0.1.0-alpha.26] — 2026-12-08 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.26.md](docs/releases/v0.1.0-alpha.26.md)

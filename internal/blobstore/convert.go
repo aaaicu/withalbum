@@ -52,6 +52,9 @@ type Converter struct {
 	Types []string
 	// MaxInput bounds the original's size (0: no bound).
 	MaxInput int64
+	// ToneMap: the video converter turns HDR (PQ, HLG) into SDR BT.709
+	// colours (ffmpeg with zscale), as the playback copy does.
+	ToneMap bool
 	// attempts returns the argument lists to try in order until one writes
 	// out (a video shorter than the seek position gets a second try). It
 	// may run the tool itself (in dir) to inspect src.
@@ -218,16 +221,37 @@ func sipsDimension(info, key string) int {
 	return 0
 }
 
-// NewFFmpeg returns the ffmpeg converter (videos) for the executable at path.
-func NewFFmpeg(path string) Converter {
-	return Converter{Name: "ffmpeg", Path: path, Types: []string{"video/"},
-		attempts: func(_ context.Context, src, out, _ string) ([][]string, error) {
+// NewFFmpeg returns the ffmpeg converter (videos) for the executable at
+// path, without HDR tone mapping.
+func NewFFmpeg(path string) Converter { return NewFFmpegToneMapped(path, false) }
+
+// NewFFmpegToneMapped is NewFFmpeg that, when toneMap (the build has the
+// zscale and tonemap filters), turns an HDR frame (PQ, HLG — the default
+// of iPhone videos) into SDR BT.709 like the playback copy. Without it the
+// frame's BT.2020 values were written as they are and the preview looked
+// washed out next to the video (2026-12-13).
+func NewFFmpegToneMapped(path string, toneMap bool) Converter {
+	return Converter{Name: "ffmpeg", Path: path, Types: []string{"video/"}, ToneMap: toneMap,
+		attempts: func(ctx context.Context, src, out, dir string) ([][]string, error) {
+			vf := "scale=w='min(2048,iw)':h='min(2048,ih)':force_original_aspect_ratio=decrease:flags=lanczos"
+			if toneMap {
+				// The stream list of "ffmpeg -i" (it exits with an error: no
+				// output was named) tells the transfer function.
+				info, _ := runToolLimit(ctx, path, []string{"-nostdin", "-hide_banner", "-protocol_whitelist", "file",
+					"-format_whitelist", ffmpegFormats, "-i", src}, dir, playbackLogLimit)
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				if isHDRStreamInfo(info) {
+					vf = ffmpegToneMap + "," + vf + ",format=yuvj420p"
+				}
+			}
 			args := func(seek []string) []string {
 				a := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "1", "-max_alloc", "268435456"}
 				a = append(a, seek...)
 				a = append(a, "-protocol_whitelist", "file", "-format_whitelist", ffmpegFormats, "-i", src,
 					"-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn",
-					"-vf", "scale=w='min(2048,iw)':h='min(2048,ih)':force_original_aspect_ratio=decrease:flags=lanczos",
+					"-vf", vf,
 					"-f", "image2", "-c:v", "mjpeg", "-q:v", "2", "-y", out)
 				return a
 			}
@@ -235,6 +259,29 @@ func NewFFmpeg(path string) Converter {
 			// clips; shorter clips get their first frame.
 			return [][]string{args([]string{"-ss", "1"}), args(nil)}, nil
 		}}
+}
+
+// ffmpegToneMaps reports whether the ffmpeg at path has the zscale and
+// tonemap filters.
+func ffmpegToneMaps(path string) bool {
+	dir, err := os.MkdirTemp("", "withalbum-ffmpeg-filters-")
+	if err != nil {
+		return false
+	}
+	defer os.RemoveAll(dir)
+	filters, err := runToolLimit(context.Background(), path, []string{"-hide_banner", "-nostdin", "-filters"}, dir, playbackLogLimit)
+	if err != nil {
+		return false
+	}
+	has := func(name string) bool {
+		for _, line := range strings.Split(filters, "\n") {
+			if f := strings.Fields(line); len(f) >= 2 && f[1] == name {
+				return true
+			}
+		}
+		return false
+	}
+	return has("zscale") && has("tonemap")
 }
 
 // toolDirs are searched after PATH: a service started by launchd has a
@@ -262,7 +309,7 @@ func FindConverters(getenv func(string) string) []Converter {
 		out = append(out, NewHeifDec(p))
 	}
 	if p := findTool("ffmpeg", getenv("WITHALBUM_FFMPEG")); p != "" {
-		out = append(out, NewFFmpeg(p))
+		out = append(out, NewFFmpegToneMapped(p, ffmpegToneMaps(p)))
 	}
 	return out
 }
@@ -436,13 +483,19 @@ func (b *boundedBuffer) Write(p []byte) (int, error) {
 // runTool runs path with args in dir, isolated as described above, and
 // returns the start of its output.
 func runTool(ctx context.Context, path string, args []string, dir string) (string, error) {
+	return runToolLimit(ctx, path, args, dir, toolLogLimit)
+}
+
+// runToolLimit is runTool keeping up to limit bytes of the output (a
+// stream list or filter list is longer than a log line).
+func runToolLimit(ctx context.Context, path string, args []string, dir string, limit int) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, convertTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...) // #nosec G204 -- absolute tool path from FindConverters, argument array, no shell
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + dir, "TMPDIR=" + dir, "LC_ALL=C"}
 	cmd.Stdin = nil
-	output := &boundedBuffer{limit: toolLogLimit}
+	output := &boundedBuffer{limit: limit}
 	cmd.Stdout = output
 	cmd.Stderr = output
 	cmd.WaitDelay = 5 * time.Second
