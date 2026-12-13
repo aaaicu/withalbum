@@ -198,6 +198,9 @@ var routePolicies = []RoutePolicy{
 	{"GET /api/v1/folders/{folderID}/mentionable", AccessAlbum, authz.ListAlbumAssets},
 	// Only the caller's own activity, in folders it can read now.
 	{"GET /api/v1/me/activity", AccessSession, ""},
+	// The caller's own read marks of it (activity_reads.go).
+	{"GET /api/v1/me/activity/read", AccessSession, ""},
+	{"POST /api/v1/me/activity/read", AccessSession, ""},
 	// Deleting (restorable for 30 days) and archiving (albums.go): OWNER.
 	{"DELETE /api/v1/folders/{folderID}", AccessAlbum, authz.DeleteAlbum},
 	{"POST /api/v1/folders/{folderID}/archive", AccessAlbum, authz.DeleteAlbum},

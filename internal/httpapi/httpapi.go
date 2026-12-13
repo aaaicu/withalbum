@@ -136,6 +136,7 @@ type Server struct {
 	accounts         meta.Accounts
 	reports          meta.Reports
 	favorites        meta.Favorites
+	activityReads    meta.ActivityReads
 	subfolders       meta.Subfolders
 	transfers        meta.Transfers
 	linkLimit        *ratelimit.Limiter // invite link token lookups
@@ -191,6 +192,7 @@ func New(cfg Config) *Server {
 	s.accounts, _ = cfg.Meta.(meta.Accounts)
 	s.reports, _ = cfg.Meta.(meta.Reports)
 	s.favorites, _ = cfg.Meta.(meta.Favorites)
+	s.activityReads, _ = cfg.Meta.(meta.ActivityReads)
 	s.subfolders, _ = cfg.Meta.(meta.Subfolders)
 	s.transfers, _ = cfg.Meta.(meta.Transfers)
 	if s.freeBytes == nil {
@@ -278,6 +280,9 @@ func (s *Server) Handler() http.Handler {
 	s.socialRoutes(rt)
 	s.reportRoutes(rt)
 	s.favoriteRoutes(rt)
+	if s.activityReads != nil {
+		s.activityReadRoutes(rt)
+	}
 	s.subfolderRoutes(rt)
 	s.coverRoutes(rt)
 	s.memberRoutes(rt)

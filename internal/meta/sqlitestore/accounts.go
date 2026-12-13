@@ -229,6 +229,7 @@ func dropAllSocial(ctx context.Context, tx *sql.Tx, userID, ts string) error {
 		return err
 	}
 	for _, q := range []string{"DELETE FROM comment_likes WHERE user_id = ?", "DELETE FROM asset_favorites WHERE user_id = ?",
+		"DELETE FROM activity_seen WHERE user_id = ?", "DELETE FROM activity_read_items WHERE user_id = ?",
 		// The account's replies first: a comment they were the only replies to goes whole.
 		"DELETE FROM asset_comments WHERE author_user_id = ? AND parent_id IS NOT NULL"} {
 		if _, err := tx.ExecContext(ctx, q, userID); err != nil {

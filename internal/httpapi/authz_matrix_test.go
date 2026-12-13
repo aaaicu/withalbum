@@ -91,6 +91,8 @@ var matrixClasses = map[string]matrixClass{
 	"POST /api/v1/me/sign-ins":                      classSession,
 	"DELETE /api/v1/me/sign-ins/{provider}":         classSession,
 	"GET /api/v1/me/activity":                       classSession,
+	"GET /api/v1/me/activity/read":                  classSession,
+	"POST /api/v1/me/activity/read":                 classSession,
 	"GET /api/v1/folders":                           classSession,
 	"GET /api/v1/sync/state":                        classSession,
 	"GET /api/v1/folders/deleted":                   classSession,
