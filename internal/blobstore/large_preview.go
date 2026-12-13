@@ -198,16 +198,24 @@ func (s *Store) PruneLargePreviews(limit int64) {
 // pruneDerived deletes the files of a derived preview cache under rel with
 // the oldest modification time first (large previews touch theirs when
 // served) until it holds at most limit bytes, and leftover temp files.
+//
+// 2026-12-10: walked and removed through an os.Root of the cache directory,
+// so a symlink swapped in during the walk cannot send a removal outside it
+// (gosec G122).
 func (s *Store) pruneDerived(rel string, limit int64, label string) {
-	root := filepath.Join(s.root, filepath.FromSlash(rel))
+	root, err := os.OpenRoot(filepath.Join(s.root, filepath.FromSlash(rel)))
+	if err != nil {
+		return
+	}
+	defer root.Close()
 	type file struct {
 		path string
 		size int64
 		at   time.Time
 	}
-	var files []file
+	var files, stale []file
 	var total int64
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	_ = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
 		}
@@ -217,7 +225,7 @@ func (s *Store) pruneDerived(rel string, limit int64, label string) {
 		}
 		if strings.HasPrefix(d.Name(), largePreviewTmp) || strings.HasPrefix(d.Name(), previewTempPrefix) {
 			if time.Since(fi.ModTime()) > time.Hour {
-				_ = os.Remove(p)
+				stale = append(stale, file{path: p})
 			}
 			return nil
 		}
@@ -225,6 +233,9 @@ func (s *Store) pruneDerived(rel string, limit int64, label string) {
 		total += fi.Size()
 		return nil
 	})
+	for _, f := range stale {
+		_ = root.Remove(f.path)
+	}
 	if total <= limit {
 		return
 	}
@@ -234,7 +245,7 @@ func (s *Store) pruneDerived(rel string, limit int64, label string) {
 		if total <= limit {
 			break
 		}
-		if os.Remove(f.path) == nil {
+		if root.Remove(f.path) == nil {
 			total -= f.size
 			removed++
 		}
