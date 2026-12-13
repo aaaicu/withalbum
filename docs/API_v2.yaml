@@ -4964,6 +4964,55 @@ paths:
                   has_more: {type: boolean}
         '400': {description: 'invalid_cursor, invalid_limit'}
         '401': {description: unauthorized}
+  /api/v1/me/activity/read:
+    get:
+      tags: [Social]
+      summary: The caller's read marks of its activity ("activity_read")
+      description: >-
+        What the caller has read in GET /me/activity, kept on the server so
+        that a new install or another phone does not show it as new again.
+        An item is read when its created_at is at or before seen_at, or its
+        id is in items. Nobody else sees the marks.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActivityRead'}
+        '401': {description: unauthorized}
+    post:
+      tags: [Social]
+      summary: Mark activity read ("activity_read")
+      description: >-
+        seen_at (optional) marks every item at or before it read; it only
+        moves forward, and a time later than now is taken as now. items (at
+        most 200) are items read one by one, with their created_at from GET
+        /me/activity. Marks at or before seen_at, of items older than 14
+        days, and beyond the newest 500 are dropped. Answers the marks
+        afterwards. No event, no audit row.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                seen_at: {type: string, format: date-time}
+                items:
+                  type: array
+                  maxItems: 200
+                  items: {$ref: '#/components/schemas/ActivityReadItem'}
+      responses:
+        '200':
+          description: The marks afterwards
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActivityRead'}
+        '400': {description: 'invalid_json, invalid_time, invalid_item, too_many_items'}
+        '401': {description: unauthorized}
+        '415': {description: json_required}
+        '429': {description: rate_limited}
+        '503': {description: storage_unavailable}
 components:
   parameters:
     FolderID:
@@ -5074,6 +5123,21 @@ components:
       description: '"true" when this is the stored result of an earlier request with the same Idempotency-Key'
       schema: {type: string, enum: ['true']}
   schemas:
+    ActivityReadItem:
+      type: object
+      required: [id, created_at]
+      properties:
+        id: {type: string, minLength: 1, maxLength: 200, description: the item's id in GET /me/activity}
+        created_at: {type: string, format: date-time}
+    ActivityRead:
+      type: object
+      required: [seen_at, items]
+      properties:
+        seen_at: {type: string, nullable: true, format: date-time, description: null when nothing is marked yet}
+        items:
+          type: array
+          description: oldest first
+          items: {$ref: '#/components/schemas/ActivityReadItem'}
     UploadSettings:
       type: object
       required: [parallel, default, min, max]
