@@ -189,26 +189,51 @@ func TestRealFFmpegToneMappedPreview(t *testing.T) {
 	plain := preview(NewFFmpeg(ffmpeg), hlg)
 	mapped := preview(NewFFmpegToneMapped(ffmpeg, true), hlg)
 	// The seven top bars (grey, yellow, cyan, green, magenta, red, blue).
-	diff := func(img image.Image) float64 {
+	// Tone mapping (hable) also dims the picture, like the playback copy,
+	// so colour is compared apart from brightness: the share of each
+	// channel (r, g, b over their sum) — a washed-out frame has shares
+	// closer to grey.
+	names := []string{"grey", "yellow", "cyan", "green", "magenta", "red", "blue"}
+	at := func(img image.Image, i int) (float64, float64, float64) {
 		b := img.Bounds()
+		x := b.Min.X + int(float64(b.Dx())*(0.125+(float64(i)+0.5)*0.75/7))
+		y := b.Min.Y + b.Dy()*3/10
+		r, g, bl, _ := img.At(x, y).RGBA()
+		return float64(r >> 8), float64(g >> 8), float64(bl >> 8)
+	}
+	share := func(r, g, b float64) [3]float64 {
+		sum := r + g + b + 1
+		return [3]float64{r / sum, g / sum, b / sum}
+	}
+	colour := func(img image.Image) float64 {
 		total := 0.0
-		for i := 0; i < 7; i++ {
-			x := b.Min.X + int(float64(b.Dx())*(0.125+(float64(i)+0.5)*0.75/7))
-			y := b.Min.Y + b.Dy()*3/10
-			r1, g1, b1, _ := ref.At(x, y).RGBA()
-			r2, g2, b2, _ := img.At(x, y).RGBA()
-			for _, d := range []int{int(r1>>8) - int(r2>>8), int(g1>>8) - int(g2>>8), int(b1>>8) - int(b2>>8)} {
+		for i := range names {
+			r1, g1, b1 := at(ref, i)
+			r2, g2, b2 := at(img, i)
+			a, c := share(r1, g1, b1), share(r2, g2, b2)
+			for k := 0; k < 3; k++ {
+				d := a[k] - c[k]
 				if d < 0 {
 					d = -d
 				}
-				total += float64(d)
+				total += d
 			}
 		}
-		return total / 21
+		return total / float64(len(names)*3)
 	}
-	dp, dm := diff(plain), diff(mapped)
-	t.Logf("mean channel difference from the SDR bars: as is %.1f, tone mapped %.1f", dp, dm)
-	if dm >= dp*0.6 || dm > 40 {
-		t.Fatalf("tone-mapped preview not close to SDR colours: as is %.1f, tone mapped %.1f", dp, dm)
+	for i, n := range names {
+		r0, g0, b0 := at(ref, i)
+		r1, g1, b1 := at(plain, i)
+		r2, g2, b2 := at(mapped, i)
+		t.Logf("%-7s SDR (%3.0f,%3.0f,%3.0f)  as is (%3.0f,%3.0f,%3.0f)  tone mapped (%3.0f,%3.0f,%3.0f)", n, r0, g0, b0, r1, g1, b1, r2, g2, b2)
+	}
+	cp, cm := colour(plain), colour(mapped)
+	t.Logf("colour (channel share) difference from the SDR bars: as is %.3f, tone mapped %.3f", cp, cm)
+	if cm >= cp*0.5 {
+		t.Fatalf("tone-mapped preview colours not close to SDR: as is %.3f, tone mapped %.3f", cp, cm)
+	}
+	// Dimmed, not black: the grey bar keeps a usable brightness.
+	if r, g, b := at(mapped, 0); r+g+b < 3*60 {
+		t.Fatalf("tone-mapped grey bar too dark: (%.0f,%.0f,%.0f)", r, g, b)
 	}
 }
