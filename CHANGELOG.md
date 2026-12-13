@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.32] — 2026-12-14 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.32.md](docs/releases/v0.1.0-alpha.32.md)
+
+### Added (activity read marks on the server)
+- What a person has read in their activity feed was kept only on each phone, so a new install or another phone counted every recent item as new again. `GET`/`POST /api/v1/me/activity/read` keep it per account (migration 0034): `seen_at` (everything at or before it is read, only moves forward, a later time is taken as now) and items read one by one after it (14 days, at most 500). Server feature `activity_read`. They go with the account.
+
 ## [0.1.0-alpha.31] — 2026-12-14 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.31.md](docs/releases/v0.1.0-alpha.31.md)
