@@ -46,6 +46,12 @@ func (s *Server) RunPreviews(ctx context.Context) {
 		} else if n > 0 {
 			log.Printf("previews: made %d sideways previews again (EXIF orientation)", n)
 		}
+		// 2026-12-13: video previews took HDR frames as they were (washed out).
+		if n, err := s.blobs.FixVideoPreviewColors(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			log.Printf("previews: video colour fix: %v", err)
+		} else if n > 0 {
+			log.Printf("previews: made %d video previews again (HDR colours)", n)
+		}
 	}()
 	t := time.NewTicker(previewRescan)
 	defer t.Stop()

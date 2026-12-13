@@ -25,6 +25,24 @@ jobs:
       - run: go test -race -count=1 -timeout 30m ./...
       - name: Third-party licenses are up to date
         run: bash scripts/third-party-licenses.sh --check
+  hdr-preview:
+    # Video previews tone map HDR with ffmpeg's zscale (2026-12-13). The
+    # Docker image uses Debian's ffmpeg; Ubuntu's has the same filters, so
+    # the real colour check runs against it here (in parallel, ~1 minute).
+    name: HDR video preview colours (real ffmpeg)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - name: Tone-mapped preview test
+        env:
+          WITHALBUM_REQUIRE_ZSCALE: '1'
+        run: go test -count=1 -run 'TestRealFFmpegToneMappedPreview|TestRealConverters' -v ./internal/blobstore
   security-checks:
     # docs/SECURITY_REVIEW_2026-10.md explains the gosec exclusions: G104
     # (unchecked Close/Remove on cleanup paths), G115 (integer conversions,
