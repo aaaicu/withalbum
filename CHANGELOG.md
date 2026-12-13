@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.31] — 2026-12-14 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.31.md](docs/releases/v0.1.0-alpha.31.md)
+
+### Fixed (HEIC previews that were a corner of the photo)
+- Some iPhone HEIC previews were a single 512x512 grid tile — a zoomed-in corner — instead of the whole photo (the large viewer preview, made later, was right). A HEIF converter output must now have the original's shape (either way round, within 2%), or the preview fails instead of showing a wrong picture. At start the server makes again, once, every HEIF preview whose shape does not match the original, and drops its small and large previews (`.system/preview-heif-shape-1`).
+
+## [0.1.0-alpha.30] — 2026-12-14 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.30.md](docs/releases/v0.1.0-alpha.30.md)
+
 ### Fixed (washed-out video previews)
 - The preview frame of an HDR video (HLG or PQ in BT.2020 — the default of iPhone videos) was taken as it was, so the preview looked washed out next to the video, whose playback copy is tone mapped. When ffmpeg has the `zscale` and `tonemap` filters (Debian/Ubuntu packages, the Docker image), the preview frame is now tone mapped to BT.709 the same way. At start the server makes the previews of video originals again once, in the background (`.system/preview-video-hdr-1` marks it done; without those filters nothing is changed and no marker is left). A CI job checks the real colours with Ubuntu's ffmpeg.
 

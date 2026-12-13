@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/jpeg"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -154,6 +155,17 @@ func NewHeifDec(path string) Converter {
 			}
 			return [][]string{{"-q", "90", src, out}}, nil
 		}}
+}
+
+// sameShape reports whether a w×h picture has the aspect of an ow×oh one
+// (either way round: a rotation tag may turn it), within 2%.
+func sameShape(w, h, ow, oh int) bool {
+	if w <= 0 || h <= 0 || ow <= 0 || oh <= 0 {
+		return false
+	}
+	near := func(a, b float64) bool { return math.Abs(a-b) <= 0.02*b }
+	r, or := float64(w)/float64(h), float64(ow)/float64(oh)
+	return near(r, or) || near(r, 1/or)
 }
 
 // heifSize is the displayed size of the HEIF/AVIF still at path.
@@ -433,6 +445,17 @@ func (s *Store) convertImage(ctx context.Context, sha, mime string) (img image.I
 	img, err = decodeToolJPEG(out)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s output: %w", ErrConvert, conv.Name, err)
+	}
+	// 2026-12-14: some iPhone HEIC previews were one 512x512 grid tile (a
+	// corner of the photo) instead of the whole picture. A HEIF output must
+	// have the original's shape; otherwise no preview beats a wrong one.
+	if typeMatches(heifTypes, mime) {
+		if w, h, err := heifSize(src); err == nil {
+			b := img.Bounds()
+			if !sameShape(b.Dx(), b.Dy(), w, h) {
+				return nil, fmt.Errorf("%w: %s output %dx%d is not the shape of the %dx%d original", ErrConvert, conv.Name, b.Dx(), b.Dy(), w, h)
+			}
+		}
 	}
 	if err := s.vol.Check(); err != nil {
 		return nil, err

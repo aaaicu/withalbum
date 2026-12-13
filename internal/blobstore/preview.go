@@ -416,3 +416,117 @@ func looksLikeVideo(path string) bool {
 	}
 	return string(head[0:4]) == "RIFF" && string(head[8:12]) == "AVI "
 }
+
+// heifShapeMarker records that FixHEIFPreviewShapes has run.
+const heifShapeMarker = ".system/preview-heif-shape-1"
+
+// FixHEIFPreviewShapes (2026-12-14) makes again, once, the preview of
+// every HEIF original whose preview does not have the original's shape:
+// some iPhone HEIC previews were a single 512x512 grid tile (a corner of
+// the photo). Their small and large previews are dropped (made again on
+// request). Without a HEIF converter it does nothing and leaves no marker.
+// Returns how many it made.
+func (s *Store) FixHEIFPreviewShapes(ctx context.Context) (int, error) {
+	can := false
+	for _, c := range s.converters {
+		if typeMatches(c.Types, "image/heic") {
+			can = true
+		}
+	}
+	if !can {
+		return 0, nil
+	}
+	marker := filepath.Join(s.root, filepath.FromSlash(heifShapeMarker))
+	if _, err := os.Stat(marker); err == nil {
+		return 0, nil
+	}
+	if err := s.vol.Check(); err != nil {
+		return 0, err
+	}
+	root := filepath.Join(s.root, ".system", "previews")
+	tops, err := os.ReadDir(root)
+	if err != nil {
+		return 0, err
+	}
+	fixed := 0
+	for _, top := range tops {
+		if !top.IsDir() {
+			continue
+		}
+		entries, err := os.ReadDir(filepath.Join(root, top.Name()))
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if err := ctx.Err(); err != nil {
+				return fixed, err
+			}
+			sha, ok := strings.CutSuffix(e.Name(), ".jpg")
+			if !ok || len(sha) != 64 {
+				continue
+			}
+			if _, err := prefixOf(sha); err != nil {
+				continue
+			}
+			src := s.PoolPath(sha)
+			if !looksLikeHEIF(src) {
+				continue
+			}
+			w, h, err := heifSize(src)
+			if err != nil {
+				continue
+			}
+			pw, ph, err := jpegSize(s.PreviewPath(sha))
+			if err == nil && sameShape(pw, ph, w, h) {
+				continue
+			}
+			if err := s.MakeConvertedPreview(ctx, sha, "image/heic"); err != nil {
+				if ctx.Err() != nil {
+					return fixed, ctx.Err()
+				}
+				log.Printf("previews: HEIF preview shape of %s: %v", sha[:12], err)
+				continue
+			}
+			_ = os.Remove(s.SmallPreviewPath(sha))
+			_ = os.Remove(s.LargePreviewPath(sha))
+			fixed++
+		}
+	}
+	if err := os.WriteFile(marker, []byte("1\n"), 0o600); err != nil {
+		return fixed, err
+	}
+	return fixed, nil
+}
+
+// jpegSize is the size of the JPEG at path (header only).
+func jpegSize(path string) (int, int, error) {
+	f, err := os.Open(path) // #nosec G304 -- a preview under the storage root
+	if err != nil {
+		return 0, 0, err
+	}
+	defer f.Close()
+	cfg, err := jpeg.DecodeConfig(f)
+	if err != nil {
+		return 0, 0, err
+	}
+	return cfg.Width, cfg.Height, nil
+}
+
+// looksLikeHEIF reports whether the file starts like a HEIF/AVIF still
+// (an ISO BMFF "ftyp" box with an image brand).
+func looksLikeHEIF(path string) bool {
+	f, err := os.Open(path) // #nosec G304 -- a pooled original
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var head [12]byte
+	if _, err := io.ReadFull(f, head[:]); err != nil || string(head[4:8]) != "ftyp" {
+		return false
+	}
+	switch string(head[8:12]) {
+	case "heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1", "avif", "avis":
+		return true
+	}
+	return false
+}
