@@ -1,13 +1,17 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
+	"log"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/aaaicu/withalbum/internal/authz"
+	"github.com/aaaicu/withalbum/internal/capturetime"
 	"github.com/aaaicu/withalbum/internal/meta"
 )
 
@@ -50,6 +54,7 @@ func validIdempotencyKey(k string) bool { return idempotencyKeyRE.MatchString(k)
 func (s *Server) syncRoutes(rt *router) {
 	rt.handleAlbum("GET /api/v1/folders/{folderID}/assets", s.listAssets)
 	rt.handleAlbum("POST /api/v1/folders/{folderID}/assets/check", s.checkAssets)
+	rt.handleAlbum(captureHintsRoute, s.setCaptureHints)
 	rt.handleAlbum("DELETE /api/v1/folders/{folderID}/assets/{assetID}", s.removeAsset)
 	rt.handleAlbum("GET /api/v1/folders/{folderID}/sync", s.syncEvents)
 	rt.handleAlbum("PUT /api/v1/folders/{folderID}/sync/cursor", s.ackCursor)
@@ -448,6 +453,94 @@ func (s *Server) checkAssets(w http.ResponseWriter, r *http.Request, a albumRequ
 	}
 	jsonReply(w, 200, map[string]any{"folder_id": a.Folder.Folder.ID, "present": present})
 }
+
+// headerCapturedAt carries the capture time the phone's photo library
+// knows for the uploaded original (2026-12-15), see capturetime.ParseHint.
+const headerCapturedAt = "X-Captured-At"
+
+// captureHint is the store form of a hint, ok false when s is not one.
+func captureHint(sha, s string) (meta.CaptureHint, bool) {
+	t, ok := capturetime.ParseHint(s, time.Now())
+	if !ok {
+		return meta.CaptureHint{}, false
+	}
+	in, _ := t.Instant()
+	return meta.CaptureHint{SHA256: sha, CapturedAt: t.String(), CapturedUTC: in.UTC().Format(time.RFC3339)}, true
+}
+
+// recordCaptureHeader keeps the X-Captured-At of a committed upload. The
+// hint is advisory: a malformed one or a failure to keep it never fails
+// the upload (and the reply is the same either way, for every role).
+func (s *Server) recordCaptureHeader(r *http.Request, folderID, sha string) {
+	v := r.Header.Get(headerCapturedAt)
+	if v == "" {
+		return
+	}
+	h, ok := captureHint(sha, v)
+	if !ok {
+		return
+	}
+	if _, err := s.meta.SetCaptureHints(context.WithoutCancel(r.Context()), folderID, []meta.CaptureHint{h}); err != nil {
+		log.Printf("capture hint: %v", err)
+	}
+}
+
+// setCaptureHints: POST /folders/{id}/assets/capture-hints
+// {"hints": [{"sha256", "captured_at"}]} (2026-12-15), the capture times
+// the phone's photo library knows for originals this folder already holds
+// (the app found them with assets/check and did not upload them again).
+// Used only for originals without a capture time of their own; the first
+// hint for some bytes is kept. Callers who can both read the album and
+// upload to it (an upload-only member never learns which bytes the album
+// holds; a viewer changes nothing). 204, whatever was taken.
+func (s *Server) setCaptureHints(w http.ResponseWriter, r *http.Request, a albumRequest) {
+	if !a.allowed(authz.ListAlbumAssets) {
+		s.denied(r, a.P.UserID, captureHintsRoute, 403, a.Folder.Folder.ID)
+		errorReply(w, 403, "forbidden")
+		return
+	}
+	var req struct {
+		Hints []struct {
+			SHA256     string `json:"sha256"`
+			CapturedAt string `json:"captured_at"`
+		} `json:"hints"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if len(req.Hints) == 0 || len(req.Hints) > maxCheckHashes {
+		errorReply(w, 400, "invalid_request")
+		return
+	}
+	hints := make([]meta.CaptureHint, 0, len(req.Hints))
+	for _, x := range req.Hints {
+		sha := strings.ToLower(strings.TrimSpace(x.SHA256))
+		if !sha256RE.MatchString(sha) {
+			errorReply(w, 400, "invalid_sha256")
+			return
+		}
+		h, ok := captureHint(sha, x.CapturedAt)
+		if !ok {
+			errorReply(w, 400, "invalid_captured_at")
+			return
+		}
+		hints = append(hints, h)
+	}
+	if !s.storageReady(w) {
+		return
+	}
+	n, err := s.meta.SetCaptureHints(r.Context(), a.Folder.Folder.ID, hints)
+	if err != nil {
+		writeFailed(w, "capture hints", err, "metadata_write_failed")
+		return
+	}
+	if n > 0 {
+		s.kickCaptures()
+	}
+	w.WriteHeader(204)
+}
+
+const captureHintsRoute = "POST /api/v1/folders/{folderID}/assets/capture-hints"
 
 // removeAsset: DELETE /folders/{id}/assets/{aid} (OWNER, CONTRIBUTOR, any
 // asset of the album). The asset moves to the album's trash (albums.go)

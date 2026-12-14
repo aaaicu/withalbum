@@ -295,6 +295,14 @@ type CaptureResult struct {
 	Media MediaInfo
 }
 
+// CaptureHint is the capture time an app's photo library knows for an
+// original (SetCaptureHints).
+type CaptureHint struct {
+	SHA256      string
+	CapturedAt  string // capturetime.Time.String (Offset or UTC kind)
+	CapturedUTC string // the UTC instant (RFC 3339, "Z")
+}
+
 // Preview states of an asset (Asset.PreviewStatus).
 const (
 	PreviewStatusReady       = "ready"       // the JPEG preview exists
@@ -1172,6 +1180,15 @@ type MetadataStore interface {
 	// original with nothing known changes nothing a client sees, so it gets
 	// no event. It returns the number of events appended.
 	SetCaptureTimes(ctx context.Context, results []CaptureResult) (int, error)
+	// SetCaptureHints records, for the originals of assets linked to
+	// folderID (not removed), the capture time an app's photo library knows
+	// (2026-12-15). A hint is kept only for bytes that have none yet; it is
+	// used only when the original has no capture time of its own. An
+	// original already read without one is read again (its capture state
+	// goes back to pending), so the capture-time worker records the hint
+	// and tells the folders (EventAssetUpdated). Hashes of other bytes are
+	// ignored. It returns how many originals took a hint.
+	SetCaptureHints(ctx context.Context, folderID string, hints []CaptureHint) (int, error)
 	// GetFolderAsset returns the asset with this ID if it is currently linked
 	// to the folder and visible with view, and ErrAssetNotFound otherwise
 	// (unknown ID, removed, hidden from view, or an asset of another folder).

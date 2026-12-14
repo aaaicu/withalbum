@@ -829,6 +829,7 @@ func (s *Server) commitOriginal(w http.ResponseWriter, r *http.Request, a albumR
 	if previewStatus == meta.PreviewStatusPending {
 		s.kickPreviews()
 	}
+	s.recordCaptureHeader(r, folderID, sha)
 	// Every outcome wakes the capture-time worker (it finds nothing to do
 	// for bytes it has already read) and the playback worker (a video's
 	// original was queued in the commit).

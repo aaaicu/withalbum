@@ -158,6 +158,8 @@ var routePolicies = []RoutePolicy{
 	{"POST /api/v1/folders/{folderID}/bundles/{bundleID}/complete", AccessAlbum, authz.UploadAsset},
 	{"GET /api/v1/folders/{folderID}/assets", AccessAlbum, authz.ListAlbumAssets},
 	{"POST /api/v1/folders/{folderID}/assets/check", AccessAlbum, authz.ListAlbumAssets},
+	// Readers who also upload (the handler checks ListAlbumAssets too).
+	{"POST /api/v1/folders/{folderID}/assets/capture-hints", AccessAlbum, authz.UploadAsset},
 	// Removal goes to the album's trash (albums.go): OWNER and CONTRIBUTOR
 	// remove, list, preview and restore; hiding likewise.
 	{"DELETE /api/v1/folders/{folderID}/assets/{assetID}", AccessAlbum, authz.DeleteAsset},
