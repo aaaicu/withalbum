@@ -156,6 +156,7 @@ var matrixClasses = map[string]matrixClass{
 	"POST /api/v1/folders/{folderID}/bundles/{bundleID}/complete":                      classUpload,
 	"GET /api/v1/folders/{folderID}/assets":                                            classRead,
 	"POST /api/v1/folders/{folderID}/assets/check":                                     classRead,
+	"POST /api/v1/folders/{folderID}/assets/capture-hints":                             classManage,
 	"DELETE /api/v1/folders/{folderID}/assets/{assetID}":                               classManage,
 	"PATCH /api/v1/folders/{folderID}/assets/{assetID}":                                classManage,
 	"GET /api/v1/folders/{folderID}/trash":                                             classManage,

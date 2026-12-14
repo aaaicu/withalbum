@@ -58,7 +58,7 @@ const bundleCompleteRoute = "POST /api/v1/folders/{folderID}/bundles/{bundleID}/
 // reports.go), favorites (favorites.go), comment_threads (replies to and
 // likes of comments and their activity, social.go), activity_read (the
 // caller's read marks of /me/activity, activity_reads.go).
-var ServerFeatures = []string{"live_photo_bundles", "folder_create_idempotency", "asset_duration", "asset_location", "reactions_comments", "asset_camera", "video_playback", "album_management", "sync_state", "sign_in", "invitation_history", "invite_links", "account_deletion", "content_reports", "favorites", "comment_threads", "album_managers", "album_folders", "album_transfer", "album_covers", "invite_by_email", "album_nicknames", "web_sign_in_approval", "upload_into_folder", "empty_trash", "large_previews", "asset_blur", "small_previews", "activity_read"}
+var ServerFeatures = []string{"live_photo_bundles", "folder_create_idempotency", "asset_duration", "asset_location", "reactions_comments", "asset_camera", "video_playback", "album_management", "sync_state", "sign_in", "invitation_history", "invite_links", "account_deletion", "content_reports", "favorites", "comment_threads", "album_managers", "album_folders", "album_transfer", "album_covers", "invite_by_email", "album_nicknames", "web_sign_in_approval", "upload_into_folder", "empty_trash", "large_previews", "asset_blur", "small_previews", "activity_read", "capture_hints"}
 
 func (s *Server) bundleRoutes(rt *router) {
 	rt.handleAlbum("POST /api/v1/folders/{folderID}/bundles", s.createBundle)
@@ -452,6 +452,7 @@ func (s *Server) completeBundle(w http.ResponseWriter, r *http.Request, a albumR
 	if previewStatus == meta.PreviewStatusPending {
 		s.kickPreviews()
 	}
+	s.recordCaptureHeader(r, a.Folder.Folder.ID, still.SHA256)
 	s.kickCaptures()
 	for _, c := range b.Components {
 		if err := s.blobs.RemovePart(c.ID); err != nil {

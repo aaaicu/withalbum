@@ -201,7 +201,10 @@ info:
     worker after the commit, and never changes the original. An asset
     therefore arrives with captured_at null, and an asset_updated event
     follows when a capture time was found; when none is found it stays
-    null and no event is sent. captured_at is never the upload time: a
+    null and no event is sent (since 2026-12-15, capture_hints: when the
+    original has none, the time the uploader's photo library knows, sent
+    as X-Captured-At or with assets/capture-hints, is used instead, with
+    the same asset_updated event). captured_at is never the upload time: a
     client that has none shows uploaded_at as "added" instead. Originals
     stored before a server upgrade are read in the background too (with
     the same asset_updated events). The same worker reads the playing time
@@ -3407,6 +3410,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/SubfolderHeader'
+        - $ref: '#/components/parameters/CapturedAtHeader'
       requestBody:
         required: true
         content:
@@ -3439,6 +3443,7 @@ paths:
         '403': {description: 'forbidden (VIEWER, or role lowered during the upload) or csrf_failed'}
         '404': {description: 'folder_not_found (not owner/member, or membership removed during the upload)'}
         '413': {description: file_too_large}
+        '415': {description: 'not_media (an Apple binary property list: the placeholder iOS gives a share extension instead of the photo)'}
         '422': {description: 'hash_mismatch, idempotency_key_reused (this key was committed with other bytes)'}
         '500': {description: 'temp_failed, temp_close_failed, temp_write_failed, file_sync_failed, storage_failed, metadata_write_failed'}
         '503':
@@ -3632,6 +3637,7 @@ paths:
       - $ref: '#/components/parameters/FolderID'
       - $ref: '#/components/parameters/UploadID'
       - $ref: '#/components/parameters/SubfolderHeader'
+      - $ref: '#/components/parameters/CapturedAtHeader'
     post:
       tags: [Assets]
       summary: Verify and commit a fully received upload session
@@ -3673,6 +3679,7 @@ paths:
         '403': {description: 'forbidden (VIEWER, or role lowered during the upload) or csrf_failed'}
         '404': {description: 'folder_not_found (also when the membership was removed), upload_not_found'}
         '409': {description: 'upload_incomplete (body {"error", "offset"}), offset_mismatch (stored bytes lost; offset 0), upload_busy, upload_in_bundle (complete the bundle instead)'}
+        '415': {description: 'not_media (an Apple binary property list: the placeholder iOS gives a share extension instead of the photo)'}
         '422': {description: 'hash_mismatch (session restarted at offset 0), idempotency_key_reused'}
         '500': {description: 'storage_failed, metadata_write_failed'}
         '503': {description: 'storage_unavailable, storage_io_error, busy (Retry-After: 1)'}
@@ -3805,6 +3812,7 @@ paths:
       - $ref: '#/components/parameters/FolderID'
       - $ref: '#/components/parameters/BundleID'
       - $ref: '#/components/parameters/SubfolderHeader'
+      - $ref: '#/components/parameters/CapturedAtHeader'
     post:
       tags: [Assets]
       summary: Verify both components of a bundle and commit them as one asset
@@ -3927,6 +3935,49 @@ paths:
         '403': {description: 'forbidden (UPLOADER) or csrf_failed'}
         '404': {description: folder_not_found}
         '415': {description: json_required}
+  /api/v1/folders/{folder_id}/assets/capture-hints:
+    post:
+      tags: [Assets]
+      summary: When originals this folder holds were taken, as the phone's photo library knows (OWNER, MANAGER, CONTRIBUTOR)
+      description: >-
+        2026-12-15, server_features capture_hints. For originals the app
+        found with assets/check and did not upload again (the upload itself
+        carries X-Captured-At). A hint is used as captured_at only when the
+        original records no capture time of its own; the first hint for
+        some bytes is kept, and hashes the folder does not hold are
+        ignored. A changed capture time reaches the album as asset_updated
+        once the server has read the original again. 204 whatever was
+        taken. Callers who can read the album and upload to it: UPLOADER
+        and VIEWER get 403.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hints]
+              properties:
+                hints:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [sha256, captured_at]
+                    properties:
+                      sha256: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
+                      captured_at: {type: string, maxLength: 40, description: 'as X-Captured-At'}
+      responses:
+        '204': {description: Recorded}
+        '400': {description: 'invalid_json, invalid_request (0 or more than 100 hints), invalid_sha256, invalid_captured_at'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (UPLOADER, VIEWER) or csrf_failed'}
+        '404': {description: folder_not_found}
+        '415': {description: json_required}
+        '500': {description: metadata_write_failed}
+        '503': {description: storage_unavailable}
   /api/v1/folders/{folder_id}/assets/{asset_id}:
     delete:
       tags: [Assets]
@@ -5109,6 +5160,12 @@ components:
       required: false
       description: 'The folder of the album a new photo goes into (2026-12-07, server_features upload_into_folder). Honored for those who may organize the album (OWNER, MANAGER, CONTRIBUTOR); ignored for anyone else. An unknown or removed folder puts the photo at the top; a photo the album already holds stays where it is.'
       schema: {type: string, maxLength: 64}
+    CapturedAtHeader:
+      in: header
+      name: X-Captured-At
+      required: false
+      description: 'When the photo was taken as the phone''s photo library knows it (2026-12-15, server_features capture_hints): RFC 3339 with a zone, e.g. 2019-08-22T23:26:22+09:00 (fractions dropped; from 1900 to two days ahead). Used as captured_at only when the original records no capture time of its own (messenger photos, screenshots, exported videos); the first hint for some bytes is kept. Advisory: a malformed value is ignored and never fails the upload. For a bundle it applies to the still.'
+      schema: {type: string, maxLength: 40}
     IdempotencyKey:
       in: header
       name: Idempotency-Key

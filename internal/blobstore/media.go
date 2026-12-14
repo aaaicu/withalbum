@@ -6,6 +6,13 @@ import (
 	"net/http"
 )
 
+// MIMEBinaryPlist is what SniffMIME reports for an Apple binary property
+// list. Uploads of one are refused (415 not_media): iOS hands a share
+// extension such a placeholder (an archived _EXItemProviderSandboxedResource,
+// about 340 bytes) instead of the photo when it cannot deliver the file, and
+// an app that does not notice would store it as a broken "photo".
+const MIMEBinaryPlist = "application/x-bplist"
+
 // SniffMIME returns the media type of a file from its first bytes (up to
 // 512 are used). It is http.DetectContentType, plus the ISO base media
 // file types that it reports as application/octet-stream or as plain MP4:
@@ -14,6 +21,9 @@ import (
 func SniffMIME(head []byte) string {
 	if len(head) > 512 {
 		head = head[:512]
+	}
+	if bytes.HasPrefix(head, []byte("bplist")) {
+		return MIMEBinaryPlist
 	}
 	if t := ftypMIME(head); t != "" {
 		return t

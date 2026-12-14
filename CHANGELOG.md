@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.33] — 2026-12-15 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.33.md](docs/releases/v0.1.0-alpha.33.md)
+
+### Added (the photo library's capture time)
+- Originals without a capture time of their own (messenger photos, screenshots, exported videos) were shown at their upload time. Apps may send the time the phone's photo library knows: `X-Captured-At` on an upload (single, session, bundle) or `POST /folders/{id}/assets/capture-hints` for originals the album already holds (readers who upload; UPLOADER and VIEWER 403). Used only when the original records none; the first hint per bytes is kept (migration 0035). Server feature `capture_hints`.
+
+### Fixed (share sheet placeholders)
+- When thousands of photos are shared at once, the iPhone share sheet can hand over a 340-byte property list instead of the photo. Such uploads are refused with `415 not_media`.
+
 ## [0.1.0-alpha.32] — 2026-12-14 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.32.md](docs/releases/v0.1.0-alpha.32.md)

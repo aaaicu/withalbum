@@ -393,6 +393,8 @@ func contractUpload(t *testing.T, env contractEnv) {
 	check("declared hash", uploadTo(t, h, third, pic, map[string]string{"X-Content-SHA256": " " + strings.ToUpper(sha) + " "}), 201, "created", true, third)
 
 	wantError(t, "empty", uploadTo(t, h, fid, []byte{}, nil), 400, "empty_file")
+	// A Photos share placeholder (binary plist) is not stored as a photo.
+	wantError(t, "share placeholder", uploadTo(t, h, fid, append([]byte("bplist00"), make([]byte, 330)...), nil), 415, "not_media")
 	wantError(t, "hash mismatch", uploadTo(t, h, fid, []byte("hello"), map[string]string{"X-Content-SHA256": strings.Repeat("0", 64)}), 422, "hash_mismatch")
 	wantError(t, "long device id", uploadTo(t, h, fid, []byte("hello"), map[string]string{"X-Device-ID": strings.Repeat("d", 101)}), 400, "invalid_device_id")
 

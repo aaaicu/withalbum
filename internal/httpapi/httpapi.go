@@ -762,6 +762,10 @@ func (s *Server) commitOriginal(w http.ResponseWriter, r *http.Request, a albumR
 	ctx := r.Context()
 	folderID := a.Folder.Folder.ID
 	staged, sha := o.staged, o.staged.SHA256
+	if staged.MimeType == blobstore.MIMEBinaryPlist {
+		errorReply(w, 415, "not_media")
+		return false
+	}
 	// Blob before metadata: the pool file must be durable before
 	// CommitUpload makes the asset visible. For bytes the pool already holds
 	// Promote re-hashes the existing file (and puts it back if it is missing
@@ -825,6 +829,7 @@ func (s *Server) commitOriginal(w http.ResponseWriter, r *http.Request, a albumR
 	if previewStatus == meta.PreviewStatusPending {
 		s.kickPreviews()
 	}
+	s.recordCaptureHeader(r, folderID, sha)
 	// Every outcome wakes the capture-time worker (it finds nothing to do
 	// for bytes it has already read) and the playback worker (a video's
 	// original was queued in the commit).
