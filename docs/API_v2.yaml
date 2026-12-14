@@ -3439,6 +3439,7 @@ paths:
         '403': {description: 'forbidden (VIEWER, or role lowered during the upload) or csrf_failed'}
         '404': {description: 'folder_not_found (not owner/member, or membership removed during the upload)'}
         '413': {description: file_too_large}
+        '415': {description: 'not_media (an Apple binary property list: the placeholder iOS gives a share extension instead of the photo)'}
         '422': {description: 'hash_mismatch, idempotency_key_reused (this key was committed with other bytes)'}
         '500': {description: 'temp_failed, temp_close_failed, temp_write_failed, file_sync_failed, storage_failed, metadata_write_failed'}
         '503':
@@ -3673,6 +3674,7 @@ paths:
         '403': {description: 'forbidden (VIEWER, or role lowered during the upload) or csrf_failed'}
         '404': {description: 'folder_not_found (also when the membership was removed), upload_not_found'}
         '409': {description: 'upload_incomplete (body {"error", "offset"}), offset_mismatch (stored bytes lost; offset 0), upload_busy, upload_in_bundle (complete the bundle instead)'}
+        '415': {description: 'not_media (an Apple binary property list: the placeholder iOS gives a share extension instead of the photo)'}
         '422': {description: 'hash_mismatch (session restarted at offset 0), idempotency_key_reused'}
         '500': {description: 'storage_failed, metadata_write_failed'}
         '503': {description: 'storage_unavailable, storage_io_error, busy (Retry-After: 1)'}
