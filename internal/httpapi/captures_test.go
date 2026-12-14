@@ -362,3 +362,98 @@ func TestCaptureBackfillWithoutStorage(t *testing.T) {
 		t.Fatalf("pending %d, want %d: originals settled without storage", pending(), all)
 	}
 }
+
+// TestCaptureHints (2026-12-15): the capture time the phone's photo
+// library knows, sent with the upload (X-Captured-At) or afterwards for
+// originals the album already holds (assets/capture-hints), is used only
+// when the original records none; the original's own wins, the first hint
+// is kept, bytes the folder does not hold are ignored, and only those who
+// can read the album and upload to it may send hints afterwards.
+func TestCaptureHints(t *testing.T) {
+	e := newACLEnv(t)
+	processCaptures(t, e)
+	f := "/api/v1/folders/" + e.family
+
+	// No capture time in the file: the header's is used.
+	plain := jpegBytes(t, 30, 11)
+	plainID := wantJSON(t, "upload", e.as(t, "owner", "POST", f+"/assets", plain,
+		map[string]string{"X-Captured-At": "2019-08-22T23:26:22.512+09:00"}), 201)["asset_id"].(string)
+	// The file's own wins over the header.
+	shot := withExif(t, jpegBytes(t, 31, 11), "2021:05:05 10:00:00", "+09:00")
+	shotID := wantJSON(t, "upload exif", e.as(t, "owner", "POST", f+"/assets", shot,
+		map[string]string{"X-Captured-At": "2019-01-01T00:00:00Z"}), 201)["asset_id"].(string)
+	// A malformed header never fails the upload.
+	badID := wantJSON(t, "upload bad", e.as(t, "owner", "POST", f+"/assets", jpegBytes(t, 32, 11),
+		map[string]string{"X-Captured-At": "last summer"}), 201)["asset_id"].(string)
+	// An upload-only member's header counts too (same 202).
+	up := jpegBytes(t, 33, 11)
+	if r := e.as(t, "uploader", "POST", f+"/assets", up, map[string]string{"X-Captured-At": "2018-03-03T03:03:03Z"}); r.Status != 202 {
+		t.Fatalf("uploader upload %d", r.Status)
+	}
+	// Uploaded without a hint, hinted later.
+	later := jpegBytes(t, 34, 11)
+	laterID := wantJSON(t, "upload later", e.as(t, "contributor", "POST", f+"/assets", later, nil), 201)["asset_id"].(string)
+	processCaptures(t, e)
+
+	as := e.snapshotAssets(t, "viewer")
+	for id, want := range map[string]any{plainID: "2019-08-22T23:26:22+09:00", shotID: "2021-05-05T10:00:00+09:00", badID: nil, laterID: nil} {
+		if got := as[id]["captured_at"]; got != want {
+			t.Errorf("asset %s captured_at %v, want %v", id, got, want)
+		}
+	}
+	upFound := false
+	for _, a := range as {
+		if a["sha256"] == shaHex(up) {
+			upFound = a["captured_at"] == "2018-03-03T03:03:03Z"
+		}
+	}
+	if !upFound {
+		t.Errorf("uploader's hint not used")
+	}
+
+	hints := func(login string, list ...[2]string) int {
+		var hs []map[string]string
+		for _, h := range list {
+			hs = append(hs, map[string]string{"sha256": h[0], "captured_at": h[1]})
+		}
+		return e.asJSON(t, login, "POST", f+"/assets/capture-hints", string(mustJSON(t, map[string]any{"hints": hs}))).Status
+	}
+	// Only readers who upload.
+	for login, want := range map[string]int{"uploader": 403, "viewer": 403, "outsider": 404} {
+		if got := hints(login, [2]string{shaHex(later), "2017-07-07T07:07:07+09:00"}); got != want {
+			t.Errorf("%s capture-hints %d, want %d", login, got, want)
+		}
+	}
+	if got := hints("contributor", [2]string{shaHex(later), "not a time"}); got != 400 {
+		t.Errorf("bad time %d", got)
+	}
+	if got := hints("contributor", [2]string{"zz", "2017-07-07T07:07:07+09:00"}); got != 400 {
+		t.Errorf("bad sha %d", got)
+	}
+	// Bytes another folder (or nobody) holds are ignored.
+	stranger := jpegBytes(t, 35, 11)
+	if got := hints("contributor", [2]string{shaHex(later), "2017-07-07T07:07:07+09:00"},
+		[2]string{shaHex(stranger), "2010-01-01T00:00:00Z"}, [2]string{shaHex(shot), "2010-01-01T00:00:00Z"}); got != 204 {
+		t.Fatalf("capture-hints %d", got)
+	}
+	// The first hint is kept.
+	if got := hints("owner", [2]string{shaHex(later), "2001-01-01T00:00:00Z"}); got != 204 {
+		t.Fatalf("second hint %d", got)
+	}
+	if n := processCaptures(t, e); n != 1 {
+		t.Errorf("re-read %d originals, want 1 (only the one without a capture time)", n)
+	}
+	as = e.snapshotAssets(t, "viewer")
+	if got := as[laterID]["captured_at"]; got != "2017-07-07T07:07:07+09:00" {
+		t.Errorf("hinted later: %v", got)
+	}
+	if got := as[shotID]["captured_at"]; got != "2021-05-05T10:00:00+09:00" {
+		t.Errorf("file's own time changed: %v", got)
+	}
+	// The stranger's bytes, uploaded afterwards, did not inherit the hint.
+	strangerID := wantJSON(t, "upload stranger", e.as(t, "owner", "POST", f+"/assets", stranger, nil), 201)["asset_id"].(string)
+	processCaptures(t, e)
+	if got := e.snapshotAssets(t, "viewer")[strangerID]["captured_at"]; got != nil {
+		t.Errorf("stranger captured_at %v", got)
+	}
+}

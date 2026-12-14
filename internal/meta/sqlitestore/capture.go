@@ -66,7 +66,10 @@ func (s *Store) setCaptureTimes(ctx context.Context, results []meta.CaptureResul
 	events := 0
 	ts := now()
 	for _, r := range results {
-		res, err := tx.ExecContext(ctx, "UPDATE blobs SET capture_state = 'done', captured_at = ?, captured_utc = ? WHERE sha256 = ? AND capture_state = 'pending'",
+		// The original's own capture time, else the hint an app sent
+		// (SetCaptureHints, 2026-12-15).
+		res, err := tx.ExecContext(ctx, `UPDATE blobs SET capture_state = 'done', captured_at = COALESCE(?1, captured_hint),
+			captured_utc = CASE WHEN ?1 IS NULL THEN captured_hint_utc ELSE ?2 END WHERE sha256 = ?3 AND capture_state = 'pending'`,
 			nullable(r.CapturedAt), nullable(r.CapturedUTC), r.SHA256)
 		if err != nil {
 			return 0, err
@@ -74,6 +77,12 @@ func (s *Store) setCaptureTimes(ctx context.Context, results []meta.CaptureResul
 		captured, err := res.RowsAffected()
 		if err != nil {
 			return 0, err
+		}
+		hinted := false
+		if captured > 0 && r.CapturedAt == "" {
+			if err := tx.QueryRowContext(ctx, "SELECT captured_at IS NOT NULL FROM blobs WHERE sha256 = ?", r.SHA256).Scan(&hinted); err != nil {
+				return 0, err
+			}
 		}
 		var dur any
 		if r.DurationMS > 0 {
@@ -114,7 +123,7 @@ func (s *Store) setCaptureTimes(ctx context.Context, results []meta.CaptureResul
 			return 0, err
 		}
 		newMedia := described > 0 && (r.Media.Camera != nil || r.Media.Width > 0)
-		newTime, newDuration, newLocation := captured > 0 && r.CapturedAt != "", timed > 0 && r.DurationMS > 0, located > 0 && r.Location != nil
+		newTime, newDuration, newLocation := captured > 0 && (r.CapturedAt != "" || hinted), timed > 0 && r.DurationMS > 0, located > 0 && r.Location != nil
 		if !newTime && !newDuration && !newLocation && !newMedia {
 			continue // settled already, or nothing a client sees changed
 		}
@@ -190,4 +199,50 @@ func mediaArgs(m meta.MediaInfo) (mk, mo, le, fo, w, h any) {
 		w, h = m.Width, m.Height
 	}
 	return
+}
+
+// SetCaptureHints implements meta.MetadataStore.
+func (s *Store) SetCaptureHints(ctx context.Context, folderID string, hints []meta.CaptureHint) (int, error) {
+	n, err := s.setCaptureHints(ctx, folderID, hints)
+	return n, classify(err)
+}
+
+func (s *Store) setCaptureHints(ctx context.Context, folderID string, hints []meta.CaptureHint) (int, error) {
+	if len(hints) == 0 {
+		return 0, nil
+	}
+	for _, h := range hints {
+		if h.CapturedAt == "" || h.CapturedUTC == "" {
+			return 0, errors.New("sqlitestore: a capture hint without a time")
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	n := 0
+	for _, h := range hints {
+		// Only bytes this folder holds (an asset's own original), never a
+		// hint for bytes the caller cannot see. An original read without a
+		// capture time is read again, so the worker records the hint.
+		res, err := tx.ExecContext(ctx, `UPDATE blobs SET captured_hint = ?, captured_hint_utc = ?,
+			capture_state = CASE WHEN capture_state = 'done' AND captured_at IS NULL THEN 'pending' ELSE capture_state END
+			WHERE sha256 = ? AND captured_hint IS NULL AND reclaimed_at IS NULL
+			AND EXISTS (SELECT 1 FROM assets a JOIN folder_assets fa ON fa.asset_id = a.asset_id
+				WHERE fa.folder_id = ? AND fa.removed_at IS NULL AND a.original_sha256 = blobs.sha256)`,
+			h.CapturedAt, h.CapturedUTC, h.SHA256, folderID)
+		if err != nil {
+			return 0, err
+		}
+		c, err := res.RowsAffected()
+		if err != nil {
+			return 0, err
+		}
+		n += int(c)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return n, nil
 }
