@@ -4,6 +4,14 @@
 
 | 버전 | 주요 내용 | 상태 |
 |---|---|---|
+| [v0.1.0-alpha.34 릴리스 노트](v0.1.0-alpha.34.md) | 5천만~1억 화소 사진의 미리보기(JPEG 1억 2천만 화소까지), 실패했던 미리보기 다시 만들기 | prerelease |
+| [v0.1.0-alpha.33 릴리스 노트](v0.1.0-alpha.33.md) | 촬영 시각이 없는 사진에 휴대폰 사진 앱의 날짜(`capture_hints`), 공유 시트의 빈 껍데기 파일 415 | prerelease |
+| [v0.1.0-alpha.32 릴리스 노트](v0.1.0-alpha.32.md) | 피드 읽음 기록 서버 저장(`activity_read`) | prerelease |
+| [v0.1.0-alpha.31 릴리스 노트](v0.1.0-alpha.31.md) | HEIC 미리보기가 사진 한 귀퉁이로 나오던 문제 | prerelease |
+| [v0.1.0-alpha.30 릴리스 노트](v0.1.0-alpha.30.md) | 동영상 미리보기 색 바로잡기(HDR) | prerelease |
+| [v0.1.0-alpha.29 릴리스 노트](v0.1.0-alpha.29.md) | 미리보기 캐시 정리를 더 안전하게 | prerelease |
+| [v0.1.0-alpha.28 릴리스 노트](v0.1.0-alpha.28.md) | 사진을 열었을 때의 큰 미리보기 용량 약 30% 감소 | prerelease |
+| [v0.1.0-alpha.27 릴리스 노트](v0.1.0-alpha.27.md) | 앨범을 열 때 느림 — 갤러리 칸용 작은 미리보기 | prerelease |
 | [v0.1.0-alpha.26 릴리스 노트](v0.1.0-alpha.26.md) | 회전 정보가 있는 JPEG(갤럭시 세로 사진)의 미리보기가 옆으로 눕던 문제 | prerelease |
 | [v0.1.0-alpha.25 릴리스 노트](v0.1.0-alpha.25.md) | 24·48MP HEIC(라이브 포토 포함) 미리보기 실패 수정·실패한 미리보기 다시 만들기, Docker 백업 디스크 목록 안내 | prerelease |
 | [v0.1.0-alpha.24 릴리스 노트](v0.1.0-alpha.24.md) | Docker 서버도 관리 화면에서 백업 디스크 고르기 | prerelease |

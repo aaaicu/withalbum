@@ -61,11 +61,11 @@ func MakeJPEGPreview(src, dst string) error {
 		return err
 	}
 	defer file.Close()
-	cfg, _, err := image.DecodeConfig(file)
+	cfg, format, err := image.DecodeConfig(file)
 	if err != nil {
 		return err
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 40_000_000 {
+	if cfg.Width <= 0 || cfg.Height <= 0 || !decodablePixels(cfg, format) {
 		return errors.New("unsupported dimensions")
 	}
 	if _, err := file.Seek(0, 0); err != nil {
@@ -76,6 +76,29 @@ func MakeJPEGPreview(src, dst string) error {
 		return err
 	}
 	return writeJPEGOriented(original, dst, PreviewMaxSide, previewQuality, exifOrientation(file))
+}
+
+// maxDecodePixels bounds the canvas of a PNG or GIF the built-in decoders
+// take: a 16-bit RGBA PNG is 8 bytes a pixel once decoded.
+const maxDecodePixels = 40_000_000
+
+// maxJPEGPixels bounds the canvas of a JPEG the built-in decoder takes. A
+// decoded JPEG is 1.5 (4:2:0, phones) to 4 (CMYK) bytes a pixel, and the
+// preview is scaled from it row by row (no full-size copy), so 120 MP
+// stays under about 480 MiB. 50-108 MP phone photos (Galaxy 108 MP, 48 MP
+// iPhone ProRAW JPEG exports, panoramas) were refused by the 40 MP limit
+// and their preview stayed "failed" (2026-12-16: 368 of 375 failed
+// previews on a 25,000-photo library).
+const maxJPEGPixels = 120_000_000
+
+// decodablePixels reports whether an image of cfg's size in format may be
+// decoded by the built-in decoders.
+func decodablePixels(cfg image.Config, format string) bool {
+	limit := int64(maxDecodePixels)
+	if format == "jpeg" {
+		limit = maxJPEGPixels
+	}
+	return int64(cfg.Width)*int64(cfg.Height) <= limit
 }
 
 // exifOrientation is the EXIF Orientation of the image file f (1 when
@@ -117,10 +140,7 @@ func writeJPEGOriented(original image.Image, dst string, maxSide, quality, o int
 		return errors.New("empty image")
 	}
 	newW, newH := fitSize(w, h, maxSide)
-	src := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(src, src.Rect, image.White, image.Point{}, draw.Src)
-	draw.Draw(src, src.Rect, original, bounds.Min, draw.Over)
-	small := orient(boxScale(src, newW, newH), o)
+	small := orient(scaleImage(original, newW, newH), o)
 	if err := storage.MkdirIn(filepath.Dir(dst)); err != nil {
 		return err
 	}
@@ -170,6 +190,37 @@ func boxScale(src *image.RGBA, newW, newH int) *image.RGBA {
 	if newW == w && newH == h {
 		return src
 	}
+	return boxScaleRows(w, h, newW, newH, func(sy int) []uint8 {
+		return src.Pix[sy*src.Stride : sy*src.Stride+w*4]
+	})
+}
+
+// scaleImage is boxScale of original laid on white, reading original one
+// row at a time: no full-size RGBA copy (4 bytes a pixel — 432 MiB for a
+// 108 MP photo) besides the decoded image itself.
+func scaleImage(original image.Image, newW, newH int) *image.RGBA {
+	b := original.Bounds()
+	w, h := b.Dx(), b.Dy()
+	line := image.NewRGBA(image.Rect(0, 0, w, 1))
+	row := func(sy int) []uint8 {
+		draw.Draw(line, line.Rect, image.White, image.Point{}, draw.Src)
+		draw.Draw(line, line.Rect, original, image.Pt(b.Min.X, b.Min.Y+sy), draw.Over)
+		return line.Pix[:w*4]
+	}
+	if newW == w && newH == h {
+		dst := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y++ {
+			copy(dst.Pix[y*dst.Stride:], row(y))
+		}
+		return dst
+	}
+	return boxScaleRows(w, h, newW, newH, row)
+}
+
+// boxScaleRows box-scales a w x h picture whose RGBA row sy row(sy)
+// returns (valid until the next call) to newW x newH. Each source row is
+// asked for once, in order.
+func boxScaleRows(w, h, newW, newH int, row func(sy int) []uint8) *image.RGBA {
 	dst := image.NewRGBA(image.Rect(0, 0, newW, newH))
 	// Column spans, computed once.
 	x0 := make([]int, newW+1)
@@ -184,7 +235,7 @@ func boxScale(src *image.RGBA, newW, newH int) *image.RGBA {
 		}
 		clear(sums)
 		for sy := ya; sy < yb; sy++ {
-			row := src.Pix[sy*src.Stride : sy*src.Stride+w*4]
+			row := row(sy)
 			for x := 0; x < newW; x++ {
 				xa, xb := x0[x], max(x0[x+1], x0[x]+1)
 				var r, g, b, a uint64

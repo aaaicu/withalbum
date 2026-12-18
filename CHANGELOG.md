@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.34] — 2026-12-18 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.34.md](docs/releases/v0.1.0-alpha.34.md)
+
+### Fixed (previews of 50-108 MP photos)
+- JPEGs above 40 MP (Galaxy 108 MP photos, 48 MP iPhone exports, panoramas) got no preview: the built-in decoder refused them and the preview stayed failed, so the apps showed "could not make a preview". JPEGs up to 120 MP are now taken; the preview is scaled one row at a time without a full-size RGBA copy (a 108 MP JPEG: 1.5 s, 187 MiB peak). PNG and GIF keep the 40 MP limit. Migration 0036 puts failed previews back in the queue once; the apps learn about each new preview through `asset_updated`.
+
 ## [0.1.0-alpha.33] — 2026-12-15 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.33.md](docs/releases/v0.1.0-alpha.33.md)
