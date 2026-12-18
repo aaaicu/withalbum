@@ -154,14 +154,14 @@ func (s *Store) makeBuiltinLarge(sha, path string) (err error) {
 		return err
 	}
 	defer f.Close()
-	cfg, _, err := image.DecodeConfig(f)
+	cfg, format, err := image.DecodeConfig(f)
 	if err != nil {
 		return err
 	}
 	if max(cfg.Width, cfg.Height) <= PreviewMaxSide {
 		return ErrNoLargePreview
 	}
-	if int64(cfg.Width)*int64(cfg.Height) > 40_000_000 {
+	if !decodablePixels(cfg, format) {
 		return ErrNoLargePreview
 	}
 	if _, err := f.Seek(0, 0); err != nil {
