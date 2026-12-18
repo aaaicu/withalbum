@@ -44,7 +44,7 @@ marks what is not mitigated or not tested.
 2. **LAN ↔ Mac**: a non-loopback listener exists only with `-allow-lan` + `-tls` + a usable administrator (`checkListen`, `listenAllowed`).
 3. **This Mac ↔ server**: plain HTTP on loopback (dashboard, setup screen); `Host` must be loopback (DNS rebinding).
 4. **Authenticated caller ↔ album**: every album route is authorized per request against the database (`middleware_authz.go`), writes re-check inside the transaction.
-5. **Untrusted bytes ↔ parsers**: uploads feed EXIF/HEIF/QuickTime parsers (pure Go, bounded), the built-in image decoder (40 MP cap) and optional external tools (`sips`, `ffmpeg`).
+5. **Untrusted bytes ↔ parsers**: uploads feed EXIF/HEIF/QuickTime parsers (pure Go, bounded), the built-in image decoder (40 MP cap, JPEG 120 MP) and optional external tools (`sips`, `ffmpeg`).
 6. **Backup disk ↔ library**: a backup is trusted content once its manifest and checksums verify (see "Backup/restore").
 
 ## E1. Main listener (loopback plain HTTP; LAN over TLS)
@@ -123,7 +123,7 @@ marks what is not mitigated or not tested.
 | STRIDE | Threat | Mitigation | Test |
 |---|---|---|---|
 | D/E | Malformed EXIF/HEIF/QuickTime | Pure Go, ReaderAt budget (1 MiB, 4096 reads), box/IFD/segment count limits | `FuzzExtract`, `FuzzDuration`, `FuzzExtractLocation`, `FuzzISO6709`, `FuzzExtractMediaInfo`, `FuzzStillIdentifier`, `FuzzVideoIdentifier` |
-| D | Decompression bomb in the built-in decoder | `DecodeConfig` first, 40 MP cap, one decode at a time, panic recovered | `blobstore` tests |
+| D | Decompression bomb in the built-in decoder | `DecodeConfig` first, 40 MP cap (JPEG 120 MP: 1.5–4 bytes a pixel decoded, preview scaled row by row without a full-size copy — 108 MP measured at 187 MiB peak), one decode at a time, panic recovered | `blobstore` tests |
 | D | Decompression bomb through `sips` | Refused above 120 MP before conversion (M41), 256 MiB input, 90 s, one at a time | `TestSipsRefusesHugeCanvas`; **GAP (open, low)**: no total memory limit for the tools |
 | E | Argument or protocol injection into `ffmpeg`/`sips` | Absolute tool path, argument array, no shell, minimal env, `-protocol_whitelist file`, `-format_whitelist`, source is a hex pool path | `TestRunToolMinimalEnvironment`, `TestConverterContract` |
 | T | Tool modifies the original | Original 0400, size/mode/mtime compared before and after | `TestConverterContract` (tamper mode) |
