@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.36] — 2026-12-19 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.36.md](docs/releases/v0.1.0-alpha.36.md)
+
+### Added (automatic classification by an optional classifier)
+- `docker compose --profile ai up -d` adds a photo classifier container (`classifier/`: zero-shot SigLIP base, Apache-2.0 weights, int8 ONNX, model pinned and SHA-256 checked at build time, on the internal network only). A server worker (`WITHALBUM_CLASSIFIER_URL`) sends it the standard preview of each photo whose tags someone may be shown (its uploader turned classification on, or its album allows others' photos and a reader turned it on) and stores up to two tags (`food`, `sea`, `dog`, …) per photo. Migration 0039 (`blobs.ai_state`, `ai_next_at`). `GET /me/tags` also reports `analysis` (`available`, `pending`).
+
 ## [0.1.0-alpha.35] — 2026-12-19 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.35.md](docs/releases/v0.1.0-alpha.35.md)

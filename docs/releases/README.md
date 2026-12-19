@@ -4,6 +4,7 @@
 
 | 버전 | 주요 내용 | 상태 |
 |---|---|---|
+| [v0.1.0-alpha.36 릴리스 노트](v0.1.0-alpha.36.md) | AI 자동분류 분류기(선택, compose 프로필 `ai`) | prerelease |
 | [v0.1.0-alpha.35 릴리스 노트](v0.1.0-alpha.35.md) | 사진 정리용 지문(`visual_hash`), 자동분류 설정·동의·태그(`ai_tags`) | prerelease |
 | [v0.1.0-alpha.34 릴리스 노트](v0.1.0-alpha.34.md) | 5천만~1억 화소 사진의 미리보기(JPEG 1억 2천만 화소까지), 실패했던 미리보기 다시 만들기 | prerelease |
 | [v0.1.0-alpha.33 릴리스 노트](v0.1.0-alpha.33.md) | 촬영 시각이 없는 사진에 휴대폰 사진 앱의 날짜(`capture_hints`), 공유 시트의 빈 껍데기 파일 415 | prerelease |
