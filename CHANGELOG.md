@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.38] — 2026-12-20 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.38.md](docs/releases/v0.1.0-alpha.38.md)
+
 ### Fixed
 - Moving or copying more than about 230 photos at once (`POST /folders/{id}/move`, `/transfer`) was refused as `invalid_json`: the body was cut at 8 KiB. These two routes now read up to 64 KiB, enough for the 500 items they allow.
 
