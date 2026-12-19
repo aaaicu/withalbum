@@ -5,6 +5,7 @@
 | 버전 | 주요 내용 | 상태 |
 |---|---|---|
 | [v0.1.0-alpha.36 릴리스 노트](v0.1.0-alpha.36.md) | AI 자동분류 분류기(선택, compose 프로필 `ai`) | prerelease |
+| [v0.1.0-alpha.38 릴리스 노트](v0.1.0-alpha.38.md) | 사진 여러 장 이동·복제 거절 수정 | prerelease |
 | [v0.1.0-alpha.37 릴리스 노트](v0.1.0-alpha.37.md) | 갤러리 칸 썸네일 미리 만들기 | prerelease |
 | [v0.1.0-alpha.35 릴리스 노트](v0.1.0-alpha.35.md) | 사진 정리용 지문(`visual_hash`), 자동분류 설정·동의·태그(`ai_tags`) | prerelease |
 | [v0.1.0-alpha.34 릴리스 노트](v0.1.0-alpha.34.md) | 5천만~1억 화소 사진의 미리보기(JPEG 1억 2천만 화소까지), 실패했던 미리보기 다시 만들기 | prerelease |
