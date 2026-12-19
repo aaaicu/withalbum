@@ -1,0 +1,13 @@
+{
+  "food": "food", "fruit": "fruit", "dessert": "a dessert or cake", "coffee": "coffee or a cafe", "drink": "a drink or cocktail",
+  "sea": "the sea or a beach", "beach": "a sandy beach", "mountain": "mountains", "waterfall": "a waterfall", "lake": "a lake or river",
+  "forest": "a forest or trees", "snow": "snow", "sky": "the sky or clouds", "sunset": "a sunset", "night": "a night scene",
+  "flower": "flowers", "garden": "a garden",
+  "dog": "a dog", "cat": "a cat", "bird": "a bird", "animal": "an animal",
+  "baby": "a baby", "child": "a child", "people": "a group of people", "selfie": "a selfie portrait",
+  "city": "a city street", "building": "a building", "house": "a room interior", "boat": "a boat", "car": "a car",
+  "bicycle": "a bicycle", "airplane": "an airplane", "balloon": "a hot air balloon", "road": "a road",
+  "document": "a document or text", "book": "books", "computer": "a computer or laptop", "phone": "a mobile phone",
+  "camping": "camping or a tent", "party": "a party or celebration", "sports": "sports", "wedding": "a wedding",
+  "birthday": "a birthday cake with candles", "christmas": "christmas decorations"
+}

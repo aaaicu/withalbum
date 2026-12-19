@@ -48,7 +48,16 @@ func (s *Server) myTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items := []assetTagsJSON{}
+	// analysis (M122): whether a classifier is configured, and how many
+	// of the caller's visible photos it has not looked at yet.
+	analysis := map[string]any{"available": s.ClassifierEnabled(), "pending": 0}
 	if on {
+		pending, err := s.aiTags.AnalysisPending(r.Context(), id.UserID)
+		if err != nil {
+			metaReadFailed(w, err)
+			return
+		}
+		analysis["pending"] = pending
 		list, err := s.aiTags.VisibleTags(r.Context(), id.UserID)
 		if err != nil {
 			metaReadFailed(w, err)
@@ -58,7 +67,7 @@ func (s *Server) myTags(w http.ResponseWriter, r *http.Request) {
 			items = append(items, assetTagsJSON{FolderID: a.FolderID, AssetID: a.AssetID, Tags: a.Tags})
 		}
 	}
-	body, err := json.Marshal(map[string]any{"enabled": on, "items": items})
+	body, err := json.Marshal(map[string]any{"enabled": on, "items": items, "analysis": analysis})
 	if err != nil {
 		writeFailed(w, "tags", err, "internal_error")
 		return

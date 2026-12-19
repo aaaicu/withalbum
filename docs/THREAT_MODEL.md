@@ -44,7 +44,7 @@ marks what is not mitigated or not tested.
 2. **LAN ↔ Mac**: a non-loopback listener exists only with `-allow-lan` + `-tls` + a usable administrator (`checkListen`, `listenAllowed`).
 3. **This Mac ↔ server**: plain HTTP on loopback (dashboard, setup screen); `Host` must be loopback (DNS rebinding).
 4. **Authenticated caller ↔ album**: every album route is authorized per request against the database (`middleware_authz.go`), writes re-check inside the transaction.
-5. **Untrusted bytes ↔ parsers**: uploads feed EXIF/HEIF/QuickTime parsers (pure Go, bounded), the built-in image decoder (40 MP cap, JPEG 120 MP) and optional external tools (`sips`, `ffmpeg`).
+5. **Untrusted bytes ↔ parsers**: uploads feed EXIF/HEIF/QuickTime parsers (pure Go, bounded), the built-in image decoder (40 MP cap, JPEG 120 MP) and optional external tools (`sips`, `ffmpeg`). The optional classifier container (M122) decodes the server's own standard previews (not uploads) with Pillow on the internal network only; its answers are validated (lower-case word tags, confidence 0..1, at most 8) before they are stored, and it receives only previews of photos whose tags some account consented to see.
 6. **Backup disk ↔ library**: a backup is trusted content once its manifest and checksums verify (see "Backup/restore").
 
 ## E1. Main listener (loopback plain HTTP; LAN over TLS)

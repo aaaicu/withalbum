@@ -218,6 +218,24 @@ tailscale funnel --bg --tcp=443 --proxy-protocol=2 tcp://127.0.0.1:8788
 edge 컨테이너가 이 컴퓨터의 `127.0.0.1:8788`에서만 받으므로, Funnel 경로는 이 컴퓨터 밖에서 직접 닿지 않습니다.
 Funnel 경로에서는 지금처럼 앱 기능만 열리고 관리 화면·설치 화면은 막힙니다.
 
+### AI 자동분류 (선택)
+
+앱의 "자동분류"에 사진 종류(음식·바다·강아지·꽃 등)를 붙이려면 분류기 컨테이너를 함께 띄웁니다:
+
+```sh
+docker compose --profile ai build classifier   # 처음 한 번: 모델(약 100MB)을 받아 이미지에 넣음
+docker compose --profile ai up -d
+```
+
+- 분류기는 **"internal" 네트워크에만** 있습니다(바깥 길 없음). 모델은 이미지를 만들 때 한 번, 고정된 버전을
+  받아 SHA-256으로 확인하고 넣습니다. 돌아가는 동안 인터넷에 나가지 않습니다([`classifier/README.md`](../classifier/README.md)).
+- 서버는 **자동분류를 켠 계정이 올린 사진**과, **오너가 "다른 멤버 사진도 보이기"를 켠 앨범에서 그 앨범을 볼 수
+  있는 누군가가 켠 경우**의 사진만 보냅니다. 보내는 것은 미리보기(긴 변 2048 JPEG)뿐이고, 원본·계정·앨범은
+  보내지 않습니다. 분류기는 아무것도 저장하지 않습니다.
+- 한 장씩 천천히 처리합니다(Apple Silicon에서 장당 0.1초 안팎, Docker 가상 머신에서는 더 걸릴 수 있음). 메모리
+  한도는 `WITHALBUM_CLASSIFIER_MEMORY`(기본 1g), CPU는 `WITHALBUM_CLASSIFIER_CPUS`(기본 2).
+- 끄려면 `docker compose --profile ai stop classifier`. 이미 붙은 분류는 남고(앱에서 끌 때 지울 수 있음), 새 사진은 분류되지 않습니다.
+
 ## 7. 알아 둘 점
 
 - **로그인 시도 제한이 주소별로 나뉘지 않습니다**(집 안 연결): 서버에는 모든 집 안 연결이 edge 컨테이너 주소에서
@@ -236,6 +254,7 @@ Funnel 경로에서는 지금처럼 앱 기능만 열리고 관리 화면·설�
 | `WITHALBUM_CONTAINER=1` | 이미지가 설정. Funnel 리스너를 컨테이너 주소(`0.0.0.0:8788`)에 열 수 있게 하고, 디스크 UUID를 읽을 수 없을 때 그 확인만 건너뜀 |
 | `WITHALBUM_LAN_URL` | 연결 QR에 넣을 집 주소. `https://<사설 IP>:<포트>`, 쉼표로 여러 개 |
 | `WITHALBUM_OIDC_KEYS_DIR=/keys` | compose가 설정. Google·Apple 로그인 키를 이 폴더의 파일에서 읽음(`keys` 컨테이너가 씀), 서버는 외부에 묻지 않음 |
+| `WITHALBUM_CLASSIFIER_URL` | compose가 `http://classifier:8790`으로 설정(M122). 분류기 컨테이너가 없으면 분류만 하지 않음 |
 | `WITHALBUM_GOOGLE_CLIENT_IDS` | 비우면 위드앨범 앱의 공개 클라이언트 ID(내장), `off`면 Google 로그인 끔 |
 | `WITHALBUM_ROOT=/data`, `WITHALBUM_LISTEN=0.0.0.0:8787`, `WITHALBUM_FUNNEL_LISTEN=0.0.0.0:8788` | 이미지 기본값 |
 | `WITHALBUM_HEIFDEC` | `heif-dec` 경로 지정, `off`면 끔 |

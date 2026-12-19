@@ -373,6 +373,7 @@ func (s *Server) updateMySettings(w http.ResponseWriter, r *http.Request) {
 			writeFailed(w, "update settings", err, "metadata_write_failed")
 			return
 		}
+		s.kickClassify()
 	}
 	settings, ok := s.mySettings(w, r, id.UserID)
 	if !ok {

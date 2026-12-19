@@ -128,6 +128,7 @@ func (s *Server) ProcessPreviews(ctx context.Context) (int, error) {
 		}
 		if status == meta.PreviewStatusReady {
 			s.kickVisualHashes()
+			s.kickClassify()
 		}
 		done++
 	}

@@ -4849,6 +4849,12 @@ paths:
                 required: [enabled, items]
                 properties:
                   enabled: {type: boolean}
+                  analysis:
+                    type: object
+                    description: 'M122: available = the server has a classifier configured (WITHALBUM_CLASSIFIER_URL); pending = how many of the photos above (ai_classify on) the classifier has not looked at yet. Servers before alpha.36 omit it.'
+                    properties:
+                      available: {type: boolean}
+                      pending: {type: integer, minimum: 0}
                   items:
                     type: array
                     items:

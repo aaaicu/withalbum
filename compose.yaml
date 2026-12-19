@@ -21,6 +21,13 @@
 #              verification codes and temporary passwords through the SMTP
 #              account in .env. It shares the "mail" volume, not a network,
 #              with the server; only it knows the SMTP password (M77).
+#
+# Optional (M122): `docker compose --profile ai up -d` adds
+#   classifier the photo classifier (classifier/): ONLY on the "internal"
+#              network. The server sends it the preview of photos whose
+#              owners turned automatic classification on and gets tags
+#              back. Its model is downloaded once while building the image
+#              (pinned revision, SHA-256 checked); it never goes online.
 name: withalbum
 
 x-hardening: &hardening
@@ -50,6 +57,8 @@ services:
       WITHALBUM_OIDC_KEYS_DIR: /keys
       # Mail goes through the "mailer" container, not from here.
       WITHALBUM_MAIL_OUTBOX: /mail
+      # M122: the optional classifier (profile "ai"); unreachable = no tags.
+      WITHALBUM_CLASSIFIER_URL: ${WITHALBUM_CLASSIFIER_URL:-http://classifier:8790}
       TZ: ${TZ:-Asia/Seoul}
     volumes:
       - ${WITHALBUM_DATA:?set WITHALBUM_DATA in .env}:/data
@@ -113,6 +122,18 @@ services:
     networks: [mailer]
     pids_limit: 32
     mem_limit: 64m
+
+  classifier:
+    <<: *hardening
+    profiles: [ai]
+    image: withalbum-classifier:local
+    build: ./classifier
+    tmpfs:
+      - /tmp:size=16m
+    networks: [internal]
+    pids_limit: 64
+    mem_limit: ${WITHALBUM_CLASSIFIER_MEMORY:-1g}
+    cpus: ${WITHALBUM_CLASSIFIER_CPUS:-2}
 
 networks:
   internal:
