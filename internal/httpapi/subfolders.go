@@ -166,6 +166,10 @@ func (s *Server) removeSubfolder(w http.ResponseWriter, r *http.Request, a album
 	jsonReply(w, 200, map[string]any{"assets_to_trash": n})
 }
 
+// maxMoveBody bounds a move or transfer body: meta.MaxMoveItems IDs of
+// up to 64 bytes, quoted and separated, with room to spare.
+const maxMoveBody = 64 << 10
+
 // moveItems: {"asset_ids": [...], "subfolder_ids": [...], "to": null|id}.
 func (s *Server) moveItems(w http.ResponseWriter, r *http.Request, a albumRequest) {
 	var req struct {
@@ -173,7 +177,7 @@ func (s *Server) moveItems(w http.ResponseWriter, r *http.Request, a albumReques
 		SubfolderIDs []string `json:"subfolder_ids"`
 		To           *string  `json:"to"`
 	}
-	if !decodeJSON(w, r, &req) {
+	if !decodeJSONMax(w, r, &req, maxMoveBody) {
 		return
 	}
 	if n := len(req.AssetIDs) + len(req.SubfolderIDs); n == 0 || n > meta.MaxMoveItems {
@@ -221,7 +225,7 @@ func (s *Server) transferItems(w http.ResponseWriter, r *http.Request, a albumRe
 		ToSubfolderID *string  `json:"to_subfolder_id"`
 		Mode          string   `json:"mode"`
 	}
-	if !decodeJSON(w, r, &req) {
+	if !decodeJSONMax(w, r, &req, maxMoveBody) {
 		return
 	}
 	n := len(req.AssetIDs) + len(req.SubfolderIDs)

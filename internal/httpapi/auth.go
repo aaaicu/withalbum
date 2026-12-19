@@ -62,6 +62,14 @@ func (s *Server) authRoutes(rt *router) {
 // server (also over the relay or the funnel), and must not hold a
 // connection open by trickling bytes.
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeJSONMax(w, r, v, maxAuthBody)
+}
+
+// decodeJSONMax is decodeJSON for a route that takes a larger body (in
+// session-only routes): moving or copying up to meta.MaxMoveItems photos
+// (M124, 2026-12-20 — about 230 asset IDs filled 8 KiB, so a larger move
+// arrived cut short and was refused as invalid_json).
+func decodeJSONMax(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "application/json" {
 		errorReply(w, 415, "json_required")
@@ -71,7 +79,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	if rc.SetReadDeadline(time.Now().Add(jsonBodyTimeout)) == nil {
 		defer rc.SetReadDeadline(time.Time{})
 	}
-	dec := json.NewDecoder(io.LimitReader(r.Body, maxAuthBody))
+	dec := json.NewDecoder(io.LimitReader(r.Body, limit))
 	if err := dec.Decode(v); err != nil {
 		errorReply(w, 400, "invalid_json")
 		return false

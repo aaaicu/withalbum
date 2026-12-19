@@ -2,7 +2,10 @@ package httpapi_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
+
+	"github.com/aaaicu/withalbum/internal/meta"
 )
 
 // M95: folders inside an album. Readers see the tree and where each photo
@@ -67,6 +70,20 @@ func TestAlbumSubfolders(t *testing.T) {
 	wantError(t, "viewer moves", e.asJSON(t, "viewer", "POST", f+"/move", `{"asset_ids":["`+third+`"],"to":null}`), 403, "forbidden")
 	wantError(t, "unknown asset", e.asJSON(t, "owner", "POST", f+"/move", `{"asset_ids":["nope"],"to":null}`), 404, "asset_not_found")
 	wantError(t, "nothing", e.asJSON(t, "owner", "POST", f+"/move", `{"to":null}`), 400, "invalid_request")
+	// M124: a move of up to MaxMoveItems photos fits the body (about 230
+	// IDs filled the old 8 KiB and were refused as invalid_json).
+	many := func(n int) string {
+		ids := make([]string, n)
+		for i := range ids {
+			ids[i] = `"` + third + `"`
+		}
+		return `{"asset_ids":[` + strings.Join(ids, ",") + `],"to":null}`
+	}
+	if body := many(meta.MaxMoveItems); len(body) <= 8<<10 {
+		t.Fatalf("body %d bytes does not test the old limit", len(body))
+	}
+	wantJSON(t, "move 500", e.asJSON(t, "owner", "POST", f+"/move", many(meta.MaxMoveItems)), 200)
+	wantError(t, "move 501", e.asJSON(t, "owner", "POST", f+"/move", many(meta.MaxMoveItems+1)), 400, "invalid_request")
 	// A folder into itself or below.
 	wantError(t, "cycle", e.asJSON(t, "owner", "POST", f+"/move", `{"subfolder_ids":["`+jid+`"],"to":"`+did+`"}`), 409, "subfolder_cycle")
 	wantError(t, "cycle patch", e.asJSON(t, "owner", "PATCH", f+"/subfolders/"+jid, `{"parent_id":"`+jid+`"}`), 409, "subfolder_cycle")
