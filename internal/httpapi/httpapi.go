@@ -136,6 +136,7 @@ type Server struct {
 	accounts         meta.Accounts
 	reports          meta.Reports
 	favorites        meta.Favorites
+	aiTags           meta.AITags
 	activityReads    meta.ActivityReads
 	subfolders       meta.Subfolders
 	transfers        meta.Transfers
@@ -193,6 +194,7 @@ func New(cfg Config) *Server {
 	s.accounts, _ = cfg.Meta.(meta.Accounts)
 	s.reports, _ = cfg.Meta.(meta.Reports)
 	s.favorites, _ = cfg.Meta.(meta.Favorites)
+	s.aiTags, _ = cfg.Meta.(meta.AITags)
 	s.activityReads, _ = cfg.Meta.(meta.ActivityReads)
 	s.subfolders, _ = cfg.Meta.(meta.Subfolders)
 	s.transfers, _ = cfg.Meta.(meta.Transfers)
@@ -281,6 +283,7 @@ func (s *Server) Handler() http.Handler {
 	s.socialRoutes(rt)
 	s.reportRoutes(rt)
 	s.favoriteRoutes(rt)
+	s.aiTagRoutes(rt)
 	if s.activityReads != nil {
 		s.activityReadRoutes(rt)
 	}
@@ -314,6 +317,10 @@ type folderJSON struct {
 	// HideLocation (readers only, like MemberCount): the owner hides the
 	// location of the folder's assets from members (PATCH /folders/{id}).
 	HideLocation *bool `json:"hide_location,omitempty"`
+	// AnalyzeOthers (readers only, "ai_tags", M120): the owner allows
+	// accounts using automatic classification to see the tags of photos
+	// other members put in this album (PATCH /folders/{id}).
+	AnalyzeOthers *bool `json:"analyze_others,omitempty"`
 	// CanManageAssets (readers only): the caller may remove and restore
 	// any asset, see the trash and hide assets (OWNER, CONTRIBUTOR).
 	CanManageAssets *bool `json:"can_manage_assets,omitempty"`
@@ -346,6 +353,8 @@ func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
 	if v.CanRead {
 		n, hide, manage := fa.MemberCount, fa.Folder.HideLocation, authz.Allowed(p, authz.DeleteAsset, &fa.Access)
 		v.MemberCount, v.HideLocation, v.CanManageAssets = &n, &hide, &manage
+		others := fa.Folder.AnalyzeOthers
+		v.AnalyzeOthers = &others
 		rev := fa.Folder.SubfoldersRev
 		v.SubfoldersRev = &rev
 		v.Cover = coverView(p, fa)
@@ -366,8 +375,9 @@ func folderView(p authz.Principal, fa meta.FolderAccess) folderJSON {
 // is written.
 func (s *Server) updateFolder(w http.ResponseWriter, r *http.Request, a albumRequest) {
 	var req struct {
-		HideLocation *bool   `json:"hide_location"`
-		Name         *string `json:"name"`
+		HideLocation  *bool   `json:"hide_location"`
+		Name          *string `json:"name"`
+		AnalyzeOthers *bool   `json:"analyze_others"`
 	}
 	if !a.allowed(authz.RenameAlbum) && !a.allowed(authz.UpdateAlbumSettings) {
 		errorReply(w, 403, "forbidden")
@@ -376,7 +386,7 @@ func (s *Server) updateFolder(w http.ResponseWriter, r *http.Request, a albumReq
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.HideLocation == nil && req.Name == nil {
+	if req.HideLocation == nil && req.Name == nil && req.AnalyzeOthers == nil {
 		errorReply(w, 400, "invalid_settings")
 		return
 	}
@@ -388,7 +398,7 @@ func (s *Server) updateFolder(w http.ResponseWriter, r *http.Request, a albumReq
 			return
 		}
 	}
-	if (req.Name != nil && !a.allowed(authz.RenameAlbum)) || (req.HideLocation != nil && !a.allowed(authz.UpdateAlbumSettings)) {
+	if (req.Name != nil && !a.allowed(authz.RenameAlbum)) || ((req.HideLocation != nil || req.AnalyzeOthers != nil) && !a.allowed(authz.UpdateAlbumSettings)) {
 		errorReply(w, 403, "forbidden")
 		return
 	}
@@ -405,6 +415,12 @@ func (s *Server) updateFolder(w http.ResponseWriter, r *http.Request, a albumReq
 	}
 	if req.HideLocation != nil {
 		if fa, err = s.members.SetHideLocation(r.Context(), s.change(a, authz.UpdateAlbumSettings, ""), *req.HideLocation); err != nil {
+			membershipError(w, "update folder", err)
+			return
+		}
+	}
+	if req.AnalyzeOthers != nil {
+		if fa, err = s.aiTags.SetAnalyzeOthers(r.Context(), s.change(a, authz.UpdateAlbumSettings, ""), *req.AnalyzeOthers); err != nil {
 			membershipError(w, "update folder", err)
 			return
 		}

@@ -304,7 +304,7 @@ func principalTx(ctx context.Context, q queryer, userID, sessionID string) (auth
 // folderAccessQuery selects one folder in use (not archived or deleted) and
 // the relation of the user given as the first argument. It is completed by
 // a WHERE clause.
-var folderAccessQuery = `SELECT f.folder_id, f.folder_name, f.created_at, f.hide_location, f.subfolders_rev, f.owner_user_id, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END,
+var folderAccessQuery = `SELECT f.folder_id, f.folder_name, f.created_at, f.hide_location, f.analyze_others, f.subfolders_rev, f.owner_user_id, CASE WHEN m.manager = 1 THEN 'MANAGER' ELSE m.role END,
 		(SELECT count(*) FROM users u WHERE u.user_id = f.owner_user_id AND ` + activeUser + `) +
 		(SELECT count(*) FROM folder_members mm JOIN users u ON u.user_id = mm.user_id WHERE mm.folder_id = f.folder_id AND ` + activeUser + `),
 		COALESCE((SELECT fc.asset_id FROM folder_covers fc JOIN folder_assets ca ON ca.folder_id = fc.folder_id AND ca.asset_id = fc.asset_id
@@ -325,7 +325,7 @@ type scanner interface{ Scan(dest ...any) error }
 func scanFolderAccess(row scanner) (meta.FolderAccess, error) {
 	var fa meta.FolderAccess
 	var role sql.NullString
-	if err := row.Scan(&fa.Folder.ID, &fa.Folder.Name, &fa.Folder.CreatedAt, &fa.Folder.HideLocation, &fa.Folder.SubfoldersRev, &fa.Access.OwnerID, &role, &fa.MemberCount,
+	if err := row.Scan(&fa.Folder.ID, &fa.Folder.Name, &fa.Folder.CreatedAt, &fa.Folder.HideLocation, &fa.Folder.AnalyzeOthers, &fa.Folder.SubfoldersRev, &fa.Access.OwnerID, &role, &fa.MemberCount,
 		&fa.Folder.CoverAssetID, &fa.Folder.CoverHidden, &fa.Folder.CoverImageSHA, &fa.Folder.MyNickname); err != nil {
 		return meta.FolderAccess{}, err
 	}

@@ -25,6 +25,10 @@ type Folder struct {
 	// the folder's photos were taken (Asset.Location). Not part of the PoC
 	// format.
 	HideLocation bool `json:"-"`
+	// AnalyzeOthers is the owner's album setting (M120): accounts that use
+	// automatic classification may see the tags of the photos other
+	// members put in this album, not only of their own.
+	AnalyzeOthers bool `json:"-"`
 	// SubfoldersRev changes with every change of the album's subfolder
 	// tree (M95); clients fetch the tree again when it differs.
 	SubfoldersRev int64 `json:"-"`
@@ -1218,4 +1222,47 @@ type MetadataStore interface {
 type VisualHashResult struct {
 	SHA256 string
 	Hash   string
+}
+
+// AITags (M120) serves automatic classification: each account's setting,
+// the owner's album setting, the tags an account may see and its own
+// corrections.
+type AITags interface {
+	// AIClassify reports whether the account uses automatic classification.
+	AIClassify(ctx context.Context, userID string) (bool, error)
+	// SetAIClassify turns it on or off for the account.
+	SetAIClassify(ctx context.Context, userID string, on bool) error
+	// SetAnalyzeOthers sets the folder's AnalyzeOthers (the owner's album
+	// setting) and returns the folder as the actor sees it.
+	SetAnalyzeOthers(ctx context.Context, c AlbumChange, on bool) (FolderAccess, error)
+	// VisibleTags returns, for an account with AIClassify on, the tags of
+	// every asset it can read now (not removed; hidden ones only where it
+	// may see them) that it uploaded itself or that sits in a folder with
+	// AnalyzeOthers: the analyzer's tags without the ones it removed, and
+	// the ones it added. Assets with no tag are left out.
+	VisibleTags(ctx context.Context, userID string) ([]AssetTags, error)
+	// EditTags records the actor's corrections for the bytes of the asset
+	// c.TargetID of c.FolderID (readable by it): tags to add and tags to
+	// remove. Adding a removed tag or removing an added one replaces the
+	// earlier correction.
+	EditTags(ctx context.Context, c AlbumChange, add, remove []string) error
+	// DeleteAIData deletes the account's corrections and, when no active
+	// account uses automatic classification any more, every analyzer tag.
+	// It returns how many corrections and tags were deleted.
+	DeleteAIData(ctx context.Context, userID string) (edits, tags int, err error)
+	// SetAITags replaces the analyzer tags of the original sha (the analyzer
+	// worker, M122; tests).
+	SetAITags(ctx context.Context, sha, model string, tags []AITag) error
+}
+
+// AssetTags is the tags of one asset an account may see.
+type AssetTags struct {
+	FolderID, AssetID string
+	Tags              []string
+}
+
+// AITag is one analyzer tag with its confidence (0..1).
+type AITag struct {
+	Tag        string
+	Confidence float64
 }

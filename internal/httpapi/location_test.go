@@ -186,7 +186,7 @@ func TestHideMyLocation(t *testing.T) {
 	processCaptures(t, e)
 
 	me := wantJSON(t, "me", e.as(t, "contributor", "GET", "/api/v1/me", nil, nil), 200)
-	wantKeys(t, "settings", me["settings"].(map[string]any), "hide_my_location")
+	wantKeys(t, "settings", me["settings"].(map[string]any), "hide_my_location", "ai_classify")
 	if me["settings"].(map[string]any)["hide_my_location"] != false {
 		t.Fatalf("default settings %v", me["settings"])
 	}
