@@ -740,6 +740,7 @@ paths:
                       /me/activity, the social event kinds and
                       like_count/liked_by_me/comment_count on assets.
                       "asset_camera": assets carry camera, width and height.
+                      "visual_hash": assets carry visual_hash.
                       "video_playback": assets carry playback and GET
                       .../assets/{asset_id}/playback serves the copy.
                       "invitation_history": invitation lists take
@@ -5393,6 +5394,20 @@ components:
           maximum: 131072
           example: 3024
           description: 'Pixel height, as width.'
+        visual_hash:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{16}$'
+          example: 'c4e0f0f8b8b0a0e0'
+          description: >-
+            64-bit difference hash (dHash) of the asset's standard preview, as
+            16 hex digits (2026-12-19, server_features visual_hash). Pictures
+            that look alike (the same photo resized or re-compressed, frames
+            of a burst) are a few bits apart (Hamming distance); different
+            pictures about 32. Apps use it to suggest duplicates and similar
+            photos; the server removes nothing by it. null until it is made
+            after the preview (an asset_updated event follows) or when the
+            preview is unreadable. Made again when a new preview is made.
+            Servers before "visual_hash" omit the key.
         uploaded_by_name:
           type: [string, 'null']
           description: >-

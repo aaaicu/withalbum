@@ -150,6 +150,7 @@ type Server struct {
 	uploads          uploadLocks
 	previewKick      chan struct{} // wakes the preview worker (capacity 1)
 	captureKick      chan struct{} // wakes the capture-time worker (capacity 1)
+	visualKick       chan struct{} // wakes the visual-hash worker (capacity 1, M119)
 	playbackKick     chan struct{} // wakes the playback worker (capacity 1)
 	playback         meta.PlaybackStore
 	playbackNow      func() time.Time
@@ -166,7 +167,7 @@ func New(cfg Config) *Server {
 	s := &Server{vol: cfg.Volume, meta: cfg.Meta, blobs: cfg.Blobs, version: cfg.Version,
 		minFree: max(cfg.MinFreeBytes, 0), freeBytes: cfg.FreeBytes, integrityWarning: cfg.IntegrityWarning, faults: cfg.Faults, auth: cfg.Auth,
 		members: cfg.Members, tls: cfg.TLS, startup: cfg.StartupCheck, previewKick: make(chan struct{}, 1),
-		captureKick: make(chan struct{}, 1), playbackKick: make(chan struct{}, 1), social: cfg.Social, albums: cfg.Albums, socialLimit: newSocialLimiter(),
+		captureKick: make(chan struct{}, 1), visualKick: make(chan struct{}, 1), playbackKick: make(chan struct{}, 1), social: cfg.Social, albums: cfg.Albums, socialLimit: newSocialLimiter(),
 		invites: cfg.Invites, linkLimit: newLinkLimiter()}
 	s.playbackDefaults()
 	var authDB *sql.DB
@@ -834,6 +835,7 @@ func (s *Server) commitOriginal(w http.ResponseWriter, r *http.Request, a albumR
 	// for bytes it has already read) and the playback worker (a video's
 	// original was queued in the commit).
 	s.kickCaptures()
+	s.kickVisualHashes()
 	s.kickPlayback()
 	uploadReply(w, folderID, sha, staged.Size, res, canRead)
 	return true
