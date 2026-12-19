@@ -29,6 +29,7 @@ const (
 
 // kickVisualHashes wakes the visual-hash worker without waiting.
 func (s *Server) kickVisualHashes() {
+	s.kickThumbs()
 	select {
 	case s.visualKick <- struct{}{}:
 	default:

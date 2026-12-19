@@ -348,8 +348,8 @@ func (s *Store) setPreviewStatus(ctx context.Context, sha, status string) (int, 
 	}
 	if status == meta.PreviewStatusReady && n > 0 {
 		// A new preview (made again after a failure or a fix): its visual
-		// hash (M119) is made again from it.
-		if _, err := tx.ExecContext(ctx, "UPDATE blobs SET visual_state = 'pending', visual_hash = NULL WHERE sha256 = ?", sha); err != nil {
+		// hash (M119) and grid thumbnail (M123) are made again from it.
+		if _, err := tx.ExecContext(ctx, "UPDATE blobs SET visual_state = 'pending', visual_hash = NULL, thumb_state = 'pending' WHERE sha256 = ?", sha); err != nil {
 			return 0, err
 		}
 	}

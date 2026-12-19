@@ -156,6 +156,7 @@ type Server struct {
 	previewKick      chan struct{} // wakes the preview worker (capacity 1)
 	captureKick      chan struct{} // wakes the capture-time worker (capacity 1)
 	visualKick       chan struct{} // wakes the visual-hash worker (capacity 1, M119)
+	thumbKick        chan struct{} // wakes the thumbnail worker (capacity 1, M123)
 	classifyKick     chan struct{} // wakes the classification worker (capacity 1, M122)
 	classifierURL    string
 	classifierClient *http.Client
@@ -175,7 +176,7 @@ func New(cfg Config) *Server {
 	s := &Server{vol: cfg.Volume, meta: cfg.Meta, blobs: cfg.Blobs, version: cfg.Version,
 		minFree: max(cfg.MinFreeBytes, 0), freeBytes: cfg.FreeBytes, integrityWarning: cfg.IntegrityWarning, faults: cfg.Faults, auth: cfg.Auth,
 		members: cfg.Members, tls: cfg.TLS, startup: cfg.StartupCheck, previewKick: make(chan struct{}, 1),
-		captureKick: make(chan struct{}, 1), visualKick: make(chan struct{}, 1), classifyKick: make(chan struct{}, 1), playbackKick: make(chan struct{}, 1), social: cfg.Social, albums: cfg.Albums, socialLimit: newSocialLimiter(),
+		captureKick: make(chan struct{}, 1), visualKick: make(chan struct{}, 1), thumbKick: make(chan struct{}, 1), classifyKick: make(chan struct{}, 1), playbackKick: make(chan struct{}, 1), social: cfg.Social, albums: cfg.Albums, socialLimit: newSocialLimiter(),
 		invites: cfg.Invites, linkLimit: newLinkLimiter()}
 	s.playbackDefaults()
 	var authDB *sql.DB
@@ -980,7 +981,22 @@ func (s *Server) download(preview bool) albumHandler {
 		// a lighter preview made from the standard one (see blobstore
 		// SmallPreview); the standard preview answers when it is already
 		// small or the small one cannot be made now.
-		switch r.URL.Query().Get("size") {
+		// 2026-12-19 (M123): ?size=thumb (grid_thumbs) is lighter still and
+		// made ahead of time by the thumbnail worker (see blobstore Thumb);
+		// when there is none the small preview answers as for ?size=small.
+		q := r.URL.Query().Get("size")
+		if q == "thumb" {
+			switch p, err := s.blobs.Thumb(asset.SHA256); {
+			case err == nil:
+				path, size, q = p, "thumb", ""
+			case errors.Is(err, blobstore.ErrNoThumb):
+				q = ""
+			default:
+				log.Printf("thumbnail %s: %v", asset.SHA256[:12], err)
+				q = "small"
+			}
+		}
+		switch q {
 		case "small":
 			switch p, err := s.blobs.SmallPreview(asset.SHA256); {
 			case err == nil:

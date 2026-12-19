@@ -1181,6 +1181,13 @@ type MetadataStore interface {
 	// one EventAssetUpdated to every folder holding an asset of each
 	// original that got a hash. It returns the number of events appended.
 	SetVisualHashes(ctx context.Context, results []VisualHashResult) (int, error)
+	// PendingThumbs returns up to limit originals, by SHA-256, whose grid
+	// thumbnail (M123) has not been made yet and whose preview is ready.
+	PendingThumbs(ctx context.Context, limit int) ([]string, error)
+	// SetThumbsDone settles the originals the thumbnail worker handled
+	// (made, or none to make) in one transaction. No event: the grid asks
+	// for a thumbnail by the same preview URL.
+	SetThumbsDone(ctx context.Context, shas []string) error
 	// PendingCaptures returns up to limit originals whose capture time,
 	// duration or location has not been read yet, by SHA-256.
 	PendingCaptures(ctx context.Context, limit int) ([]string, error)
