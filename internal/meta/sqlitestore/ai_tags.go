@@ -267,6 +267,8 @@ func (s *Store) AnalysisPending(ctx context.Context, userID string) (int, error)
 	var n int
 	// #nosec G202 -- constant SQL
 	err := s.db.QueryRowContext(ctx, visibleAssetsCTE+`
-		SELECT count(*) FROM vis JOIN blobs b ON b.sha256 = vis.sha WHERE b.ai_state = 'pending'`, userID).Scan(&n)
+		SELECT count(*) FROM vis JOIN blobs b ON b.sha256 = vis.sha
+		JOIN assets pa ON pa.asset_id = vis.asset_id AND pa.preview_ready = 1
+		WHERE b.ai_state = 'pending'`, userID).Scan(&n)
 	return n, classify(err)
 }

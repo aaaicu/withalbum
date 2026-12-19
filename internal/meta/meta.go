@@ -1267,7 +1267,8 @@ type AITags interface {
 	// DelayAnalysis leaves sha pending but not offered again before until.
 	DelayAnalysis(ctx context.Context, sha string, until time.Time) error
 	// AnalysisPending counts the assets VisibleTags would consider for the
-	// account whose bytes the classifier has not looked at yet.
+	// account whose preview is ready and whose bytes the classifier has not
+	// looked at yet (photos without a preview are never sent).
 	AnalysisPending(ctx context.Context, userID string) (int, error)
 }
 

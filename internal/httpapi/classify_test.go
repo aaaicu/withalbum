@@ -129,3 +129,24 @@ func TestClassifyRejectsBadReplies(t *testing.T) {
 		t.Fatalf("stored %d tags %v", n, err)
 	}
 }
+
+// TestClassifyPendingIgnoresPhotosWithoutPreview: a photo whose preview is
+// not ready (or never will be) is not counted as waiting for the
+// classifier, so apps do not show "analyzing" forever.
+func TestClassifyPendingIgnoresPhotosWithoutPreview(t *testing.T) {
+	fc := &fakeClassifier{status: 200, body: `{"model":"m","tags":[]}`}
+	srv := httptest.NewServer(fc)
+	defer srv.Close()
+	e := newACLEnvWith(t, func(c *httpapi.Config) { c.ClassifierURL = srv.URL })
+	if _, err := e.Meta.DB().Exec("UPDATE assets SET preview_ready = 0, preview_state = 'unsupported'"); err != nil {
+		t.Fatal(err)
+	}
+	wantJSON(t, "on", e.as(t, "owner", "PATCH", "/api/v1/me/settings", []byte(`{"ai_classify": true}`), jsonHdr), 200)
+	tags := wantJSON(t, "tags", e.as(t, "owner", "GET", "/api/v1/me/tags", nil, nil), 200)
+	if a := tags["analysis"].(map[string]any); a["pending"] != 0.0 {
+		t.Fatalf("analysis %v", a)
+	}
+	if n := processClassify(t, e); n != 0 || fc.count() != 0 {
+		t.Fatalf("settled %d, sent %d", n, fc.count())
+	}
+}
