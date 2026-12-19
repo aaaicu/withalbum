@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed (grid thumbnails made ahead of time)
+- The gallery grid can ask for `?size=thumb` (server feature `grid_thumbs`): a thumbnail with a shorter side of 512 px (longer side at most 1024, quality 76), several times lighter than the 1024 px small preview. A background worker makes one for every original after its preview (migration 0040 marks every existing original pending) and again when a new preview is made, so scrolling through an album of tens of thousands of photos no longer waits for the server to make previews two at a time. Kept in `.system/thumbs` (derived data, not backed up, removed with the original).
+
+### Fixed
+- Python bytecode caches committed under `classifier/` were removed and are ignored.
+
 ## [0.1.0-alpha.36] — 2026-12-19 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.36.md](docs/releases/v0.1.0-alpha.36.md)
