@@ -266,6 +266,9 @@ type appOptions struct {
 	// mounted at HostDisks (WITHALBUM_HOST_DISKS) become backup disks.
 	Container bool
 	HostDisks string
+	// ClassifierURL (M122): WITHALBUM_CLASSIFIER_URL, the optional photo
+	// classifier container; "" = off.
+	ClassifierURL string
 }
 
 // app is a started server: a verified volume, its instance lock, the
@@ -368,7 +371,7 @@ func openApp(ctx context.Context, root string, opt appOptions) (*app, error) {
 	a.auth = auth
 	a.api = httpapi.New(httpapi.Config{Volume: vol, Meta: a.meta, Blobs: a.blobs, Version: version,
 		MinFreeBytes: opt.MinFreeBytes, IntegrityWarning: !a.report.Healthy(), Faults: opt.Faults, Auth: auth, Restart: opt.Restart,
-		Container: opt.Container, HostDisks: opt.HostDisks,
+		Container: opt.Container, HostDisks: opt.HostDisks, ClassifierURL: opt.ClassifierURL,
 		StartupCheck: &httpapi.StartupCheck{Blobs: a.report.Blobs, Missing: a.report.Missing, SizeMismatch: a.report.SizeMismatch,
 			Orphans: a.report.Orphans, Unexpected: a.report.Unexpected}})
 	rec, err := a.api.RecoverUploads(ctx)
@@ -525,6 +528,7 @@ func main() {
 	opts.Auth.NoSignUpRequests = signUpRequestsOff()
 	opts.Container = containerSetting(os.Getenv)
 	opts.HostDisks = hostDisksSetting(opts.Container, os.Getenv)
+	opts.ClassifierURL = strings.TrimSpace(os.Getenv("WITHALBUM_CLASSIFIER_URL"))
 	if opts.Auth.Mail, err = mailSender(ctx, os.Getenv); err != nil {
 		log.Fatal(err)
 	}
@@ -594,6 +598,7 @@ func main() {
 		go a.api.RunPreviews(ctx)
 		go a.api.RunCaptures(ctx)
 		go a.api.RunVisualHashes(ctx)
+		go a.api.RunClassify(ctx)
 		// Scheduled and dashboard backups (M89). A backup cancelled at
 		// shutdown leaves no snapshot; the next one cleans its partial files.
 		go a.api.RunBackups(ctx)

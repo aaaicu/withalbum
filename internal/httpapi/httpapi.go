@@ -78,10 +78,14 @@ type Config struct {
 	// home network ("" = none).
 	Container bool
 	HostDisks string
-	Volume    *storage.Volume
-	Meta      meta.MetadataStore
-	Blobs     *blobstore.Store
-	Version   string
+	// ClassifierURL (M122): the optional photo classifier container
+	// (WITHALBUM_CLASSIFIER_URL, e.g. http://classifier:8790); "" = no
+	// automatic classification by tags.
+	ClassifierURL string
+	Volume        *storage.Volume
+	Meta          meta.MetadataStore
+	Blobs         *blobstore.Store
+	Version       string
 	// MinFreeBytes is the free space an upload must leave on the volume.
 	// Uploads that would go below it are refused with 507 before anything
 	// is written. Zero only requires that the upload itself fits.
@@ -152,6 +156,9 @@ type Server struct {
 	previewKick      chan struct{} // wakes the preview worker (capacity 1)
 	captureKick      chan struct{} // wakes the capture-time worker (capacity 1)
 	visualKick       chan struct{} // wakes the visual-hash worker (capacity 1, M119)
+	classifyKick     chan struct{} // wakes the classification worker (capacity 1, M122)
+	classifierURL    string
+	classifierClient *http.Client
 	playbackKick     chan struct{} // wakes the playback worker (capacity 1)
 	playback         meta.PlaybackStore
 	playbackNow      func() time.Time
@@ -168,7 +175,7 @@ func New(cfg Config) *Server {
 	s := &Server{vol: cfg.Volume, meta: cfg.Meta, blobs: cfg.Blobs, version: cfg.Version,
 		minFree: max(cfg.MinFreeBytes, 0), freeBytes: cfg.FreeBytes, integrityWarning: cfg.IntegrityWarning, faults: cfg.Faults, auth: cfg.Auth,
 		members: cfg.Members, tls: cfg.TLS, startup: cfg.StartupCheck, previewKick: make(chan struct{}, 1),
-		captureKick: make(chan struct{}, 1), visualKick: make(chan struct{}, 1), playbackKick: make(chan struct{}, 1), social: cfg.Social, albums: cfg.Albums, socialLimit: newSocialLimiter(),
+		captureKick: make(chan struct{}, 1), visualKick: make(chan struct{}, 1), classifyKick: make(chan struct{}, 1), playbackKick: make(chan struct{}, 1), social: cfg.Social, albums: cfg.Albums, socialLimit: newSocialLimiter(),
 		invites: cfg.Invites, linkLimit: newLinkLimiter()}
 	s.playbackDefaults()
 	var authDB *sql.DB
@@ -178,6 +185,8 @@ func New(cfg Config) *Server {
 	s.backups = newBackupJobs(cfg.Volume, authDB, cfg.Version)
 	s.uploadPrefs = newUploadSettings(cfg.Volume)
 	s.container, s.hostDisks = cfg.Container, cfg.HostDisks
+	s.classifierURL = strings.TrimRight(cfg.ClassifierURL, "/")
+	s.classifierClient = &http.Client{Timeout: classifyTimeout}
 	s.backups.restart = cfg.Restart
 	if s.members == nil {
 		s.members, _ = cfg.Meta.(meta.Memberships)
@@ -424,6 +433,7 @@ func (s *Server) updateFolder(w http.ResponseWriter, r *http.Request, a albumReq
 			membershipError(w, "update folder", err)
 			return
 		}
+		s.kickClassify()
 	}
 	jsonReply(w, 200, folderView(a.P, fa))
 }
@@ -852,6 +862,7 @@ func (s *Server) commitOriginal(w http.ResponseWriter, r *http.Request, a albumR
 	// original was queued in the commit).
 	s.kickCaptures()
 	s.kickVisualHashes()
+	s.kickClassify()
 	s.kickPlayback()
 	uploadReply(w, folderID, sha, staged.Size, res, canRead)
 	return true

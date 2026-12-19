@@ -1253,6 +1253,22 @@ type AITags interface {
 	// SetAITags replaces the analyzer tags of the original sha (the analyzer
 	// worker, M122; tests).
 	SetAITags(ctx context.Context, sha, model string, tags []AITag) error
+	// PendingAnalysis returns up to limit originals (M122) the classifier
+	// has not looked at yet, whose preview is ready, that are not waiting
+	// for a retry, and whose tags some account may be shown: an asset of
+	// them (not removed) was uploaded by an account with AIClassify, or sits
+	// in a folder with AnalyzeOthers that an account with AIClassify can
+	// read.
+	PendingAnalysis(ctx context.Context, limit int) ([]string, error)
+	// SetAnalysis records the classifier's result for sha: its tags
+	// (replacing earlier ones) and ai_state done, or failed (an image it
+	// could not read).
+	SetAnalysis(ctx context.Context, sha, model string, tags []AITag, failed bool) error
+	// DelayAnalysis leaves sha pending but not offered again before until.
+	DelayAnalysis(ctx context.Context, sha string, until time.Time) error
+	// AnalysisPending counts the assets VisibleTags would consider for the
+	// account whose bytes the classifier has not looked at yet.
+	AnalysisPending(ctx context.Context, userID string) (int, error)
 }
 
 // AssetTags is the tags of one asset an account may see.

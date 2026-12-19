@@ -455,6 +455,7 @@ func (s *Server) completeBundle(w http.ResponseWriter, r *http.Request, a albumR
 	s.recordCaptureHeader(r, a.Folder.Folder.ID, still.SHA256)
 	s.kickCaptures()
 	s.kickVisualHashes()
+	s.kickClassify()
 	for _, c := range b.Components {
 		if err := s.blobs.RemovePart(c.ID); err != nil {
 			log.Printf("upload session %s: cannot remove the partial file (removed at the next start): %v", c.ID, err)

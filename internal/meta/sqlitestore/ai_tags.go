@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/aaaicu/withalbum/internal/meta"
 )
@@ -64,7 +65,7 @@ func (s *Store) SetAnalyzeOthers(ctx context.Context, c meta.AlbumChange, on boo
 // (readerCond; hidden ones only for managers, as in favoritesQuery) that it
 // uploaded or that sit in a folder with analyze_others.
 // #nosec G202 -- readerCond and managerCond are constant SQL over column names and ?1; values are arguments
-var visibleTagsQuery = `WITH mine AS (
+var visibleAssetsCTE = `WITH mine AS (
 		SELECT f.folder_id, f.analyze_others, ` + managerCond("f.folder_id", "?1") + ` AS all_assets FROM folders f
 		WHERE f.archived_at IS NULL AND f.deleted_at IS NULL AND ` + readerCond("f.folder_id", "?1") + `
 	), vis AS (
@@ -73,7 +74,10 @@ var visibleTagsQuery = `WITH mine AS (
 		JOIN assets a ON a.asset_id = fa.asset_id
 		WHERE fa.removed_at IS NULL AND (fa.hidden_at IS NULL OR mine.all_assets)
 			AND (a.uploaded_by_user_id = ?1 OR mine.analyze_others = 1)
-	)
+	)`
+
+// #nosec G202 -- constant SQL
+var visibleTagsQuery = visibleAssetsCTE + `
 	SELECT vis.folder_id, vis.asset_id, t.tag FROM vis JOIN ai_tags t ON t.sha256 = vis.sha
 		WHERE NOT EXISTS (SELECT 1 FROM ai_tag_edits e WHERE e.user_id = ?1 AND e.sha256 = vis.sha AND e.tag = t.tag AND e.added = 0)
 	UNION
@@ -182,4 +186,87 @@ func (s *Store) SetAITags(ctx context.Context, sha, model string, tags []meta.AI
 		}
 	}
 	return classify(tx.Commit())
+}
+
+// consentCond is true when the tags of asset a in folder f may be shown to
+// someone now: its uploader uses classification, or the folder allows the
+// analysis of others' photos and one of its readers uses it.
+const consentCond = `(EXISTS(SELECT 1 FROM users u WHERE u.user_id = a.uploaded_by_user_id AND u.ai_classify = 1 AND ` + activeUser + `)
+	OR (f.analyze_others = 1 AND (EXISTS(SELECT 1 FROM users u WHERE u.user_id = f.owner_user_id AND u.ai_classify = 1 AND ` + activeUser + `)
+		OR EXISTS(SELECT 1 FROM folder_members m JOIN users u ON u.user_id = m.user_id
+			WHERE m.folder_id = f.folder_id AND m.role IN ('CONTRIBUTOR','VIEWER') AND u.ai_classify = 1 AND ` + activeUser + `))))`
+
+// PendingAnalysis implements meta.AITags.
+func (s *Store) PendingAnalysis(ctx context.Context, limit int) ([]string, error) {
+	if limit <= 0 {
+		return nil, meta.ErrInvalidLimit
+	}
+	// #nosec G202 -- consentCond is constant SQL
+	rows, err := s.db.QueryContext(ctx, `SELECT b.sha256 FROM blobs b
+		WHERE b.ai_state = 'pending' AND b.reclaimed_at IS NULL AND (b.ai_next_at IS NULL OR b.ai_next_at <= ?)
+		AND EXISTS (SELECT 1 FROM assets a JOIN folder_assets fa ON fa.asset_id = a.asset_id JOIN folders f ON f.folder_id = fa.folder_id
+			WHERE a.original_sha256 = b.sha256 AND a.preview_ready = 1 AND fa.removed_at IS NULL
+			AND f.archived_at IS NULL AND f.deleted_at IS NULL AND `+consentCond+`)
+		ORDER BY b.sha256 LIMIT ?`, now(), limit)
+	if err != nil {
+		return nil, classify(err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var sha string
+		if err := rows.Scan(&sha); err != nil {
+			return nil, err
+		}
+		out = append(out, sha)
+	}
+	return out, classify(rows.Err())
+}
+
+// SetAnalysis implements meta.AITags.
+func (s *Store) SetAnalysis(ctx context.Context, sha, model string, tags []meta.AITag, failed bool) error {
+	for _, t := range tags {
+		if t.Tag == "" || len(t.Tag) > 64 || t.Confidence < 0 || t.Confidence > 1 {
+			return fmt.Errorf("sqlitestore: tag %q (%v)", t.Tag, t.Confidence)
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return classify(err)
+	}
+	defer tx.Rollback()
+	state := "done"
+	if failed {
+		state = "failed"
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE blobs SET ai_state = ?, ai_next_at = NULL WHERE sha256 = ?", state, sha); err != nil {
+		return classify(err)
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM ai_tags WHERE sha256 = ?", sha); err != nil {
+		return classify(err)
+	}
+	ts := now()
+	for _, t := range tags {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO ai_tags (sha256, tag, confidence, model, created_at) VALUES (?, ?, ?, ?, ?)",
+			sha, t.Tag, t.Confidence, model, ts); err != nil {
+			return classify(err)
+		}
+	}
+	return classify(tx.Commit())
+}
+
+// DelayAnalysis implements meta.AITags.
+func (s *Store) DelayAnalysis(ctx context.Context, sha string, until time.Time) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE blobs SET ai_next_at = ? WHERE sha256 = ? AND ai_state = 'pending'",
+		until.UTC().Format("2006-01-02T15:04:05.000000000Z"), sha)
+	return classify(err)
+}
+
+// AnalysisPending implements meta.AITags.
+func (s *Store) AnalysisPending(ctx context.Context, userID string) (int, error) {
+	var n int
+	// #nosec G202 -- constant SQL
+	err := s.db.QueryRowContext(ctx, visibleAssetsCTE+`
+		SELECT count(*) FROM vis JOIN blobs b ON b.sha256 = vis.sha WHERE b.ai_state = 'pending'`, userID).Scan(&n)
+	return n, classify(err)
 }
