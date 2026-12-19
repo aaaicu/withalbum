@@ -324,6 +324,9 @@ type mySettingsJSON struct {
 	// HideMyLocation: other readers get "location": null for the photos
 	// this account uploaded, in every album; the account still sees them.
 	HideMyLocation bool `json:"hide_my_location"`
+	// AIClassify ("ai_tags", M120): the account uses automatic
+	// classification (GET /me/tags returns its tags).
+	AIClassify bool `json:"ai_classify"`
 }
 
 func (s *Server) mySettings(w http.ResponseWriter, r *http.Request, userID string) (mySettingsJSON, bool) {
@@ -332,7 +335,12 @@ func (s *Server) mySettings(w http.ResponseWriter, r *http.Request, userID strin
 		metaReadFailed(w, err)
 		return mySettingsJSON{}, false
 	}
-	return mySettingsJSON{HideMyLocation: hide}, true
+	ai, err := s.aiTags.AIClassify(r.Context(), userID)
+	if err != nil {
+		metaReadFailed(w, err)
+		return mySettingsJSON{}, false
+	}
+	return mySettingsJSON{HideMyLocation: hide, AIClassify: ai}, true
 }
 
 // updateMySettings: PATCH /me/settings {"hide_my_location": bool}, the
@@ -342,20 +350,29 @@ func (s *Server) updateMySettings(w http.ResponseWriter, r *http.Request) {
 	id, _ := IdentityFrom(r.Context())
 	var req struct {
 		HideMyLocation *bool `json:"hide_my_location"`
+		AIClassify     *bool `json:"ai_classify"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.HideMyLocation == nil {
+	if req.HideMyLocation == nil && req.AIClassify == nil {
 		errorReply(w, 400, "invalid_settings")
 		return
 	}
 	if !s.storageReady(w) {
 		return
 	}
-	if err := s.members.SetHideMyLocation(r.Context(), id.UserID, *req.HideMyLocation); err != nil {
-		writeFailed(w, "update settings", err, "metadata_write_failed")
-		return
+	if req.HideMyLocation != nil {
+		if err := s.members.SetHideMyLocation(r.Context(), id.UserID, *req.HideMyLocation); err != nil {
+			writeFailed(w, "update settings", err, "metadata_write_failed")
+			return
+		}
+	}
+	if req.AIClassify != nil {
+		if err := s.aiTags.SetAIClassify(r.Context(), id.UserID, *req.AIClassify); err != nil {
+			writeFailed(w, "update settings", err, "metadata_write_failed")
+			return
+		}
 	}
 	settings, ok := s.mySettings(w, r, id.UserID)
 	if !ok {

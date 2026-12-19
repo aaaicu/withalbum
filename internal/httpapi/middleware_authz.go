@@ -197,6 +197,9 @@ var routePolicies = []RoutePolicy{
 	{"PUT /api/v1/folders/{folderID}/assets/{assetID}/favorite", AccessAlbum, authz.ListAlbumAssets},
 	{"DELETE /api/v1/folders/{folderID}/assets/{assetID}/favorite", AccessAlbum, authz.ListAlbumAssets},
 	{"GET /api/v1/me/favorites", AccessSession, ""},
+	{"GET /api/v1/me/tags", AccessSession, ""},
+	{"POST /api/v1/me/tags/delete", AccessSession, ""},
+	{"PUT /api/v1/folders/{folderID}/assets/{assetID}/tags", AccessAlbum, authz.ListAlbumAssets},
 	{"GET /api/v1/folders/{folderID}/mentionable", AccessAlbum, authz.ListAlbumAssets},
 	// Only the caller's own activity, in folders it can read now.
 	{"GET /api/v1/me/activity", AccessSession, ""},
