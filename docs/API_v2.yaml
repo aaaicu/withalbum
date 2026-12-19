@@ -740,6 +740,11 @@ paths:
                       /me/activity, the social event kinds and
                       like_count/liked_by_me/comment_count on assets.
                       "asset_camera": assets carry camera, width and height.
+                      "visual_hash": assets carry visual_hash.
+                      "ai_tags": automatic classification — GET
+                      /me/tags, PUT .../assets/{asset_id}/tags, POST
+                      /me/tags/delete, settings ai_classify and folders
+                      analyze_others.
                       "video_playback": assets carry playback and GET
                       .../assets/{asset_id}/playback serves the copy.
                       "invitation_history": invitation lists take
@@ -801,12 +806,21 @@ paths:
         them (unless the album's owner hides locations). A change is
         audited (user.set_hide_my_location) and sends one asset_updated per
         affected asset. It does not change originals (their GPS tags stay
-        in the files). Cookie sessions need X-CSRF-Token.
+        in the files). {"ai_classify": true|false} ("ai_tags", M120) turns
+        automatic classification on or off for the account (GET
+        /api/v1/me/tags); turning it off keeps the tags unless POST
+        /api/v1/me/tags/delete is called. Either field or both. Cookie
+        sessions need X-CSRF-Token.
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/MySettings'}
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                hide_my_location: {type: boolean}
+                ai_classify: {type: boolean}
       responses:
         '200':
           description: The settings now
@@ -2379,6 +2393,7 @@ paths:
               properties:
                 name: {type: string, maxLength: 320}
                 hide_location: {type: boolean}
+                analyze_others: {type: boolean, description: 'OWNER ("ai_tags", M120): accounts using automatic classification may see the tags of the photos other members put in this album. Audited (folder.set_analyze_others).'}
       responses:
         '200':
           description: The folder as the owner sees it now
@@ -4809,6 +4824,98 @@ paths:
                   has_more: {type: boolean}
         '400': {description: 'invalid_cursor, invalid_limit'}
         '401': {description: unauthorized}
+  /api/v1/me/tags:
+    get:
+      tags: [Me]
+      summary: The automatic classification tags the caller may see ("ai_tags", M120)
+      description: >-
+        For an account with ai_classify on: every asset it can read now (not
+        in the trash; hidden ones only for the owner and CONTRIBUTOR
+        members) that it uploaded itself or that sits in an album with
+        analyze_others, with the analyzer's tags minus the ones the account
+        removed plus the ones it added. Assets without tags are left out.
+        Tags are short labels (1-64 bytes; analyzer tags are lower-case
+        English words such as "food", "sea", "dog"). enabled false and no
+        items while ai_classify is off. ETag / If-None-Match → 304.
+      parameters:
+        - {name: If-None-Match, in: header, schema: {type: string}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, items]
+                properties:
+                  enabled: {type: boolean}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [folder_id, asset_id, tags]
+                      properties:
+                        folder_id: {type: string}
+                        asset_id: {type: string}
+                        tags: {type: array, items: {type: string}}
+        '304': {description: Not modified}
+        '401': {description: unauthorized}
+        '503': {description: 'storage_unavailable, storage_io_error, busy'}
+  /api/v1/me/tags/delete:
+    post:
+      tags: [Me]
+      summary: Delete one's automatic classification data ("ai_tags", M120)
+      description: >-
+        Deletes the account's own tag corrections and, when no other active
+        account has ai_classify on, every analyzer tag on the server (they
+        are made again if classification is turned on later). Apps ask
+        whether to call it when the account turns classification off.
+        Cookie sessions need X-CSRF-Token.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [edits_deleted, tags_deleted]
+                properties:
+                  edits_deleted: {type: integer, minimum: 0}
+                  tags_deleted: {type: integer, minimum: 0}
+        '401': {description: unauthorized}
+        '403': {description: csrf_failed}
+        '503': {description: 'storage_unavailable, storage_io_error, busy'}
+  /api/v1/folders/{folder_id}/assets/{asset_id}/tags:
+    parameters:
+      - $ref: '#/components/parameters/FolderID'
+      - $ref: '#/components/parameters/AssetID'
+    put:
+      tags: [Me]
+      summary: Correct the tags of a photo for oneself (OWNER, CONTRIBUTOR, VIEWER; "ai_tags", M120)
+      description: >-
+        {"add": [...], "remove": [...]} — at most 20 tags in all, each 1-64
+        bytes without control characters or surrounding spaces, no tag
+        twice. Corrections belong to the account and the bytes of the photo
+        (every album holding them) and are never overwritten by a new
+        analysis. Others never see them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                add: {type: array, items: {type: string}}
+                remove: {type: array, items: {type: string}}
+      responses:
+        '204': {description: Recorded}
+        '400': {description: 'invalid_json, invalid_tags'}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (UPLOADER) or csrf_failed'}
+        '404': {description: 'folder_not_found, asset_not_found'}
+        '415': {description: json_required}
+        '429': {description: 'rate_limited (Retry-After: seconds)'}
+        '503': {description: 'storage_unavailable, storage_io_error, busy'}
   /api/v1/folders/{folder_id}/reports:
     parameters:
       - $ref: '#/components/parameters/FolderID'
@@ -5261,6 +5368,13 @@ components:
             location of the album's assets from members (PATCH
             /api/v1/folders/{folder_id}). Servers before "asset_location"
             omit it.
+        analyze_others:
+          type: boolean
+          description: >-
+            Present exactly when can_read is true ("ai_tags", M120): the
+            owner allows accounts using automatic classification to see the
+            tags of photos other members put in this album (their own photos
+            always). Servers before "ai_tags" omit it.
         can_manage_assets:
           type: boolean
           description: >-
@@ -5292,6 +5406,9 @@ components:
         hide_my_location:
           type: boolean
           description: 'Others get location null for the photos this account uploaded. Servers before "asset_location" omit "settings".'
+        ai_classify:
+          type: boolean
+          description: 'The account uses automatic classification (GET /api/v1/me/tags). Servers before "ai_tags" omit it.'
     Location:
       type: object
       required: [lat, lon, accuracy_m]
@@ -5393,6 +5510,20 @@ components:
           maximum: 131072
           example: 3024
           description: 'Pixel height, as width.'
+        visual_hash:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{16}$'
+          example: 'c4e0f0f8b8b0a0e0'
+          description: >-
+            64-bit difference hash (dHash) of the asset's standard preview, as
+            16 hex digits (2026-12-19, server_features visual_hash). Pictures
+            that look alike (the same photo resized or re-compressed, frames
+            of a burst) are a few bits apart (Hamming distance); different
+            pictures about 32. Apps use it to suggest duplicates and similar
+            photos; the server removes nothing by it. null until it is made
+            after the preview (an asset_updated event follows) or when the
+            preview is unreadable. Made again when a new preview is made.
+            Servers before "visual_hash" omit the key.
         uploaded_by_name:
           type: [string, 'null']
           description: >-

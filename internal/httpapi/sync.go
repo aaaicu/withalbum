@@ -152,6 +152,11 @@ type assetJSON struct {
 	// recorded orientation), both null when unknown or not read yet.
 	Width  *int `json:"width"`
 	Height *int `json:"height"`
+	// VisualHash: 16 hex digits, the difference hash of the preview (M119,
+	// feature visual_hash) — photos that look alike are a few bits apart —
+	// or null when not made yet (an asset_updated event follows) or the
+	// preview is unreadable.
+	VisualHash *string `json:"visual_hash"`
 	// UploadedByName: the uploader's display name, null when there is no
 	// uploader or the account is disabled or cannot log in.
 	UploadedByName *string `json:"uploaded_by_name"`
@@ -264,6 +269,10 @@ func assetView(as meta.Asset, viewer locationViewer, sum meta.SocialSummary) ass
 	if as.Width > 0 && as.Height > 0 {
 		w, h := as.Width, as.Height
 		v.Width, v.Height = &w, &h
+	}
+	if as.VisualHash != "" {
+		vh := as.VisualHash
+		v.VisualHash = &vh
 	}
 	if l := as.Location; showLocation && l != nil {
 		v.Location = &locationJSON{Lat: l.Lat, Lon: l.Lon}

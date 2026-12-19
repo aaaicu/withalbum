@@ -126,6 +126,9 @@ func (s *Server) ProcessPreviews(ctx context.Context) (int, error) {
 		if _, err := s.meta.SetPreviewStatus(ctx, j.SHA256, status); err != nil {
 			return done, err
 		}
+		if status == meta.PreviewStatusReady {
+			s.kickVisualHashes()
+		}
 		done++
 	}
 	return done, nil
