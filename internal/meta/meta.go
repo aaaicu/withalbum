@@ -104,6 +104,9 @@ type Asset struct {
 	// unknown or not read yet.
 	Width  int `json:"-"`
 	Height int `json:"-"`
+	// VisualHash is the 16-hex-digit difference hash of the original's
+	// preview (M119), "" when not made yet or the preview is unreadable.
+	VisualHash string `json:"-"`
 	// LocationHiddenBy is the user_id of the uploader when that account
 	// chose to hide the location of its photos from others
 	// (users.hide_my_location); "" otherwise. Readers other than that
@@ -1165,6 +1168,15 @@ type MetadataStore interface {
 	// EventAssetUpdated to each folder that holds one of them, in one
 	// transaction. It returns the number of assets changed.
 	SetPreviewStatus(ctx context.Context, sha, status string) (int, error)
+	// PendingVisualHashes returns up to limit originals, by SHA-256, whose
+	// visual hash (M119) has not been made yet and whose preview is ready.
+	PendingVisualHashes(ctx context.Context, limit int) ([]string, error)
+	// SetVisualHashes records the visual hashes the worker made (Hash ""
+	// when the preview could not be read: the original is settled with no
+	// hash) for originals still pending, in one transaction, and appends
+	// one EventAssetUpdated to every folder holding an asset of each
+	// original that got a hash. It returns the number of events appended.
+	SetVisualHashes(ctx context.Context, results []VisualHashResult) (int, error)
 	// PendingCaptures returns up to limit originals whose capture time,
 	// duration or location has not been read yet, by SHA-256.
 	PendingCaptures(ctx context.Context, limit int) ([]string, error)
@@ -1199,4 +1211,11 @@ type MetadataStore interface {
 	GetAssetBySHA(ctx context.Context, sha string) (Asset, error)
 	// Close releases resources. The store must not be used afterwards.
 	Close() error
+}
+
+// VisualHashResult is the visual hash the worker made for one original
+// (M119): Hash is 16 hex digits, or "" when the preview could not be read.
+type VisualHashResult struct {
+	SHA256 string
+	Hash   string
 }

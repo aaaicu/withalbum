@@ -346,6 +346,13 @@ func (s *Store) setPreviewStatus(ctx context.Context, sha, status string) (int, 
 	if err != nil {
 		return 0, err
 	}
+	if status == meta.PreviewStatusReady && n > 0 {
+		// A new preview (made again after a failure or a fix): its visual
+		// hash (M119) is made again from it.
+		if _, err := tx.ExecContext(ctx, "UPDATE blobs SET visual_state = 'pending', visual_hash = NULL WHERE sha256 = ?", sha); err != nil {
+			return 0, err
+		}
+	}
 	ts := now()
 	for _, l := range links {
 		seq, err := nextSeq(ctx, tx, l.folder)

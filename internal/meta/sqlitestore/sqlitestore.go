@@ -433,8 +433,8 @@ const blobPlayback = `(SELECT json_object('s', p.status, 'b', p.bytes, 'w', p.wi
 
 // blobMedia selects the camera and pixel size of blobs b as a JSON object
 // (make, model, lens, focal, w, h), NULL when none is known (setMedia).
-const blobMedia = `CASE WHEN b.camera_make IS NULL AND b.camera_model IS NULL AND b.camera_lens IS NULL AND b.camera_focal_35mm IS NULL AND b.pixel_width IS NULL
-	THEN NULL ELSE json_object('make', b.camera_make, 'model', b.camera_model, 'lens', b.camera_lens, 'focal', b.camera_focal_35mm, 'w', b.pixel_width, 'h', b.pixel_height) END`
+const blobMedia = `CASE WHEN b.camera_make IS NULL AND b.camera_model IS NULL AND b.camera_lens IS NULL AND b.camera_focal_35mm IS NULL AND b.pixel_width IS NULL AND b.visual_hash IS NULL
+	THEN NULL ELSE json_object('make', b.camera_make, 'model', b.camera_model, 'lens', b.camera_lens, 'focal', b.camera_focal_35mm, 'w', b.pixel_width, 'h', b.pixel_height, 'vh', b.visual_hash) END`
 
 // locationHiddenBy selects the uploader of assets a when that account hides
 // the location of its photos (users.hide_my_location), NULL otherwise.
@@ -507,8 +507,8 @@ func setMedia(a *meta.Asset, media sql.NullString) error {
 		return nil
 	}
 	var m struct {
-		Make, Model, Lens *string
-		Focal, W, H       *int
+		Make, Model, Lens, VH *string
+		Focal, W, H           *int
 	}
 	if err := json.Unmarshal([]byte(media.String), &m); err != nil {
 		return fmt.Errorf("asset %s: media info: %w", a.ID, err)
@@ -529,6 +529,7 @@ func setMedia(a *meta.Asset, media sql.NullString) error {
 	if m.W != nil && m.H != nil {
 		a.Width, a.Height = *m.W, *m.H
 	}
+	a.VisualHash = str(m.VH)
 	return nil
 }
 

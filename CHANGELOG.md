@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (a visual fingerprint for tidying up)
+- Assets carry `visual_hash` (server feature `visual_hash`): a 64-bit difference hash of the standard preview as 16 hex digits. The same photo resized or re-compressed, or frames of a burst, are a few bits apart. Apps use it to suggest duplicates and similar photos to compare; the server removes nothing by it. A background worker makes it after the preview (migration 0037 marks every existing original pending; an `asset_updated` event follows each new hash) and again when a new preview is made.
+
 ## [0.1.0-alpha.34] — 2026-12-18 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.34.md](docs/releases/v0.1.0-alpha.34.md)
