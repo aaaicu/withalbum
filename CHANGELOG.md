@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.35] — 2026-12-19 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.35.md](docs/releases/v0.1.0-alpha.35.md)
+
 ### Added (automatic classification, groundwork)
 - Each account may turn automatic classification on (`PATCH /me/settings {"ai_classify"}`); the album owner decides whether tags of photos other members put in the album may be shown (`PATCH /folders/{id} {"analyze_others"}`, folder field `analyze_others`). `GET /me/tags` (ETag) returns the tags an account may see: photos it can read now that it uploaded or that sit in an album allowing it, the analyzer's tags with the account's own corrections (`PUT .../assets/{id}/tags {"add","remove"}`, never overwritten by a new analysis). `POST /me/tags/delete` removes one's corrections, and every analyzer tag when nobody uses classification any more. Migration 0038 (`ai_tags`, `ai_tag_edits`, `users.ai_classify`, `folders.analyze_others`). Server feature `ai_tags`. No analyzer ships yet: apps classify by photo metadata until one does.
 
