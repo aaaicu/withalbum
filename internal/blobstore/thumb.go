@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // Grid thumbnails (M123, 2026-12-19): the small preview (1024 px) is made
@@ -106,7 +107,7 @@ func (s *Store) Thumb(sha string) (string, error) {
 	prune := s.thumb.written%thumbPruneEvery == 0
 	s.thumb.mu.Unlock()
 	if prune {
-		s.pruneDerived(ThumbRelDir, ThumbCacheBytes, "thumbnails")
+		s.pruneDerived(ThumbRelDir, ThumbCacheBytes, time.Time{}, "thumbnails")
 	}
 	return path, nil
 }

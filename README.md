@@ -66,6 +66,7 @@ unzip withalbum-server_${V}_darwin_arm64.zip -d withalbum && cd withalbum
 사진 원본과 DB를 **다른 디스크**에 복사해 두세요. 저장소와 같은 디스크의 백업은 디스크 고장에 대비하지 못합니다.
 
 - 관리 화면 → **백업·복구**: 백업 폴더 지정(이 Mac에서), 지금 백업, 매일·매주 자동 백업, 백업 검증, 복원.
+- 앨범에서 완전히 지운 사진은 그 사진이 든 마지막 백업이 정리될 때 백업에서도 지워집니다(매일 백업·14개 보관이면 약 14일 뒤). 계속 남기려면 "남길 백업 수"를 "모두 남김"으로 두세요.
 - 콘솔: `withalbum-server backup -to <백업 폴더>`, `verify -hash`, `restore -from <스냅샷>`.
 - 업데이트 전에는 꼭 백업하세요. 절차와 복원 훈련: [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md).
 

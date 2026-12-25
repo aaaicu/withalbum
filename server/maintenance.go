@@ -18,8 +18,9 @@ const maintenanceInterval = 6 * time.Hour
 // upload receipts older than meta.ReceiptTTL and expired upload sessions
 // with their partial files, and purges what was deleted or removed more
 // than meta.TrashRetention ago (the album trash, deleted albums and the
-// originals no other album holds). It writes nothing when the storage
-// volume does not verify.
+// originals no other album holds). Previews of sizes no app asked for
+// lately go too (blobstore.ExpirePreviews). It writes nothing when the
+// storage volume does not verify.
 func (a *app) prune(ctx context.Context, now time.Time) error {
 	if err := a.vol.Check(); err != nil {
 		return fmt.Errorf("storage unavailable, nothing pruned: %w", err)
@@ -56,6 +57,7 @@ func (a *app) prune(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return fmt.Errorf("purge: %w", err)
 	}
+	a.blobs.ExpirePreviews(now)
 	return nil
 }
 

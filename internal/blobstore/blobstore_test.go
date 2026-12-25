@@ -245,6 +245,38 @@ func TestBoxScaleAverages(t *testing.T) {
 	}
 }
 
+// TestExpirePreviews (M133): large previews nobody opened for a month and
+// small previews a week old go; everything else stays, however old.
+func TestExpirePreviews(t *testing.T) {
+	s, _ := newTestStore(t)
+	now := time.Now()
+	day := 24 * time.Hour
+	sha := func(i int) string { return strings.Repeat(string("0123456789abcdef"[i]), 64) }
+	for i, c := range []struct {
+		path string
+		age  time.Duration
+		gone bool
+	}{
+		{s.LargePreviewPath(sha(0)), 31 * day, true}, {s.LargePreviewPath(sha(1)), 29 * day, false},
+		{s.SmallPreviewPath(sha(0)), 8 * day, true}, {s.SmallPreviewPath(sha(1)), 6 * day, false},
+		{s.ThumbPath(sha(0)), 900 * day, false}, {s.PreviewPath(sha(0)), 900 * day, false}, {s.PoolPath(sha(0)), 900 * day, false},
+	} {
+		if err := os.MkdirAll(filepath.Dir(c.path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(c.path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(c.path, now.Add(-c.age), now.Add(-c.age)); err != nil {
+			t.Fatal(err)
+		}
+		s.ExpirePreviews(now)
+		if _, err := os.Stat(c.path); (err != nil) != c.gone {
+			t.Errorf("%d %s, %v old: gone=%v", i, c.path, c.age, err != nil)
+		}
+	}
+}
+
 // TestPruneLargePreviews: the large preview cache keeps the most recently
 // served files within its limit.
 func TestPruneLargePreviews(t *testing.T) {

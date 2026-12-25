@@ -190,8 +190,16 @@ docker compose up -d                 # 다시 시작
 # 새 버전으로 (먼저 백업! 사진 폴더·TLS 키·연결 정보는 그대로)
 git fetch --tags && git checkout v<새 버전>   # 릴리스 태그로 (main/develop의 git pull은 쓰지 않음)
 docker compose build --pull && docker compose up -d
+# 새 버전이 잘 도는지 본 뒤: 옛 버전의 이미지와 빌드 찌꺼기 지우기
+docker image prune -f && docker builder prune -f
 ```
 
+- **업데이트한 뒤에는 옛 이미지를 지우세요.** `docker compose build`는 새 이미지를 만들 뿐 옛것을 지우지 않아, 업데이트할
+  때마다 수백 MB가 쌓입니다(AI 자동분류를 쓰면 더 큽니다). `docker system df`로 얼마나 쌓였는지 봅니다. 위 두 명령은
+  이름 없는 옛 이미지와 빌드 캐시만 지웁니다. 사진·설정·실행 중인 컨테이너는 그대로이고, 이 컴퓨터의 다른 Docker
+  프로그램이 남긴 이름 없는 이미지와 빌드 캐시도 함께 지워집니다(다음 빌드가 조금 오래 걸릴 뿐입니다). `prune -a`나
+  `--volumes`는 붙이지 마세요.
+- 로그는 컨테이너마다 최대 30MB(10MB × 3개)만 남습니다. 오래된 줄부터 지워집니다.
 - 백업(M113): 관리 화면 **서버 › 백업**에서 합니다. 휴대폰·PC 어느 관리 화면이든 서버 관리자면 됩니다.
   1. 백업용 외장 디스크를 이 컴퓨터에 연결합니다(사진 보관 디스크와 다른 디스크).
   2. `.env`에 그 디스크를 적고(`WITHALBUM_BACKUP_DISK=/Volumes/<디스크 이름>`) `docker compose up -d`를 실행합니다.

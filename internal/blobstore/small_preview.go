@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // Small previews (2026-12-09): the gallery grid asks for a lighter preview
@@ -147,5 +148,5 @@ func (s *Store) makeSmall(std, path string) (err error) {
 // PruneSmallPreviews deletes the oldest made small previews until the cache
 // holds at most limit bytes, and leftover temp files.
 func (s *Store) PruneSmallPreviews(limit int64) {
-	s.pruneDerived(SmallPreviewRelDir, limit, "small previews")
+	s.pruneDerived(SmallPreviewRelDir, limit, time.Time{}, "small previews")
 }

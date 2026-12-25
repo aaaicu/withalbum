@@ -192,17 +192,36 @@ func (s *Store) makeConvertedLarge(ctx context.Context, sha, mime, path string) 
 // PruneLargePreviews deletes the least recently served large previews
 // until the cache holds at most limit bytes, and leftover temp files.
 func (s *Store) PruneLargePreviews(limit int64) {
-	s.pruneDerived(LargePreviewRelDir, limit, "large previews")
+	s.pruneDerived(LargePreviewRelDir, limit, time.Time{}, "large previews")
+}
+
+const (
+	// largePreviewIdle: a large preview nobody opened for this long goes.
+	// Since M133 apps ask for one only when the screen shows more than the
+	// standard preview holds, so most of the cache is never asked for again.
+	largePreviewIdle = 30 * 24 * time.Hour
+	// smallPreviewAge: apps since M123 ask for thumbnails; what an older
+	// app still needs is made again in a moment.
+	smallPreviewAge = 7 * 24 * time.Hour
+)
+
+// ExpirePreviews removes the large previews not served lately and the
+// small previews made a while ago (M133): derived caches that had only a
+// size limit, so they kept up to 4 and 2 GiB of pictures no app asks for.
+func (s *Store) ExpirePreviews(now time.Time) {
+	s.pruneDerived(LargePreviewRelDir, LargePreviewCacheBytes, now.Add(-largePreviewIdle), "large previews")
+	s.pruneDerived(SmallPreviewRelDir, SmallPreviewCacheBytes, now.Add(-smallPreviewAge), "small previews")
 }
 
 // pruneDerived deletes the files of a derived preview cache under rel with
 // the oldest modification time first (large previews touch theirs when
-// served) until it holds at most limit bytes, and leftover temp files.
+// served) until it holds at most limit bytes, those older than before (when
+// it is not zero), and leftover temp files.
 //
 // 2026-12-10: walked and removed through an os.Root of the cache directory,
 // so a symlink swapped in during the walk cannot send a removal outside it
 // (gosec G122).
-func (s *Store) pruneDerived(rel string, limit int64, label string) {
+func (s *Store) pruneDerived(rel string, limit int64, before time.Time, label string) {
 	root, err := os.OpenRoot(filepath.Join(s.root, filepath.FromSlash(rel)))
 	if err != nil {
 		return
@@ -236,19 +255,20 @@ func (s *Store) pruneDerived(rel string, limit int64, label string) {
 	for _, f := range stale {
 		_ = root.Remove(f.path)
 	}
-	if total <= limit {
-		return
-	}
 	sort.Slice(files, func(i, j int) bool { return files[i].at.Before(files[j].at) })
 	removed := 0
+	var freed int64
 	for _, f := range files {
-		if total <= limit {
+		if total <= limit && !f.at.Before(before) {
 			break
 		}
 		if root.Remove(f.path) == nil {
 			total -= f.size
+			freed += f.size
 			removed++
 		}
 	}
-	log.Printf("%s: removed %d least recently used (cache limit %d bytes)", label, removed, limit)
+	if removed > 0 {
+		log.Printf("%s: removed %d least recently used, %d bytes (cache limit %d bytes)", label, removed, freed, limit)
+	}
 }

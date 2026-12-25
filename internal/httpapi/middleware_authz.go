@@ -324,7 +324,7 @@ func (rt *router) handle(pattern string, h http.HandlerFunc) {
 	case AccessPublic:
 		rt.mux.Handle(pattern, h)
 	case AccessSession:
-		rt.mux.Handle(pattern, rt.s.RequireSession(h))
+		rt.mux.Handle(pattern, rt.s.RequireSession(compressible(pattern, h)))
 	case AccessServer:
 		rt.mux.Handle(pattern, rt.s.RequireSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			pr, _ := PrincipalFrom(r.Context())
@@ -343,7 +343,7 @@ func (rt *router) handle(pattern string, h http.HandlerFunc) {
 // handleAlbum registers an album route.
 func (rt *router) handleAlbum(pattern string, h albumHandler) {
 	p := rt.policy(pattern, true)
-	rt.mux.Handle(pattern, rt.s.RequireSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	rt.mux.Handle(pattern, rt.s.RequireSession(compressible(pattern, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, _ := IdentityFrom(r.Context())
 		a := albumRequest{ID: id, P: principal(id)}
 		fa, err := rt.s.meta.GetFolderAccess(r.Context(), r.PathValue("folderID"), a.P.UserID)
@@ -369,7 +369,7 @@ func (rt *router) handleAlbum(pattern string, h albumHandler) {
 			return
 		}
 		h(w, r, a)
-	})))
+	}))))
 }
 
 // handleDeletedAlbum registers an album route of a deleted folder (its
@@ -402,6 +402,11 @@ func (rt *router) finish() *http.ServeMux {
 	for _, p := range routePolicies {
 		if !rt.done[p.Pattern] {
 			panic("httpapi: declared route has no handler: " + p.Pattern)
+		}
+	}
+	for pattern := range compressedRoutes {
+		if a := rt.policies[pattern].Access; a != AccessSession && a != AccessAlbum {
+			panic("httpapi: compressed route is not a session or album route: " + pattern)
 		}
 	}
 	return rt.mux

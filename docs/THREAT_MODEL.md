@@ -17,7 +17,7 @@ marks what is not mitigated or not tested.
 | Asset | Where | Why it matters |
 |---|---|---|
 | Originals (photos, videos) and their metadata (EXIF GPS, capture time, camera) | `.system/pool` on the storage volume, `blobs`/`assets` tables | the family's private data; loss is permanent |
-| Previews | `.system/previews` | derived, re-encoded without metadata |
+| Previews | `.system/previews`, `.system/thumbs` | derived, re-encoded without metadata; a backup holds only the thumbnails |
 | Accounts, password hashes (Argon2id), sessions (token SHA-256 only), audit log | `.system/withalbum.db` | account takeover, repudiation |
 | TLS private key (SPKI pin) | `.system/tls/server.pem` (0600) | impersonating the server to every paired app |
 | Album membership and roles | `folders`, `folder_members`, `folder_invitations`, `invite_links` (token SHA-256 only, M57) | who may see what; an invite link token admits any account that holds it (see `SECURITY.md`, "Album invite links") |

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed (backups: smaller, faster, and without photos you deleted; M133)
+- **A photo deleted for good now leaves the backup too**, together with the last snapshot that holds it: with a daily backup that keeps 14, about 14 days after it left the trash. After that it cannot be brought back. Before, its original stayed in the backup's `pool/` for ever. Keep every snapshot ("모두 남김", `-keep 0`) to keep every photo. The first backup after the update also removes the originals of photos deleted long ago. Nothing is removed while a snapshot in the folder cannot be read, and never by a backup that failed.
+- Snapshots of **another library** in the same backup folder (a server set up anew on the disk of the old one) are no longer counted or removed by `-keep`: they may be the only copy left. Remove them by hand when you do not need them.
+- **Snapshots hold the grid thumbnails instead of the full-screen previews** (some 2 GB instead of 17-20 GB for 35,000 photos), and an unchanged thumbnail is not read again: a daily backup used to read every preview on both disks. After a restore the album lists are there at once; the server makes the full-screen previews again in the background (a few hours for 35,000 photos), and at once for a photo someone opens. The old previews leave the backup folder with the last old snapshot.
+- The snapshot format is 2: **v0.1.0-alpha.39 and earlier cannot restore a snapshot made by this version** (they say "unsupported format 2"). Older snapshots are restored as before.
+- The dashboard proposes to keep 14 snapshots; before, a folder typed on the server's own computer kept all of them. What you have set stays.
+
+### Changed
+- Lists of photos, changes, comments and tags are sent compressed (gzip) to clients that ask for it, as the app does: the list of a 35,000-photo album is 2.5 MB instead of 19.5 MB. Replies with tokens, codes or invite links are never compressed.
+- Large previews (3072 px) nobody opened for a month and the 1024 px previews of older apps after a week are removed; before, they only went when their caches were full (4 and 2 GiB).
+- Docker: each container keeps at most 30 MB of logs, and `docs/DOCKER.md` says how to remove the images and build leftovers that updates leave behind.
+
 ## [0.1.0-alpha.39] — 2026-12-25 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.39.md](docs/releases/v0.1.0-alpha.39.md)
