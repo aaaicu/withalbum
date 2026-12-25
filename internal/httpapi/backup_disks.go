@@ -67,14 +67,43 @@ func nearlyEqual(a, b uint64) bool {
 // disk names under the mount are shown and only a listed disk can be
 // chosen; typing a path stays local only.
 func (s *Server) diskChoice(r *http.Request) bool {
-	return localAdmin(r) || s.hostDisks != "" && RouteFrom(r.Context()) == RouteDirect
+	return localAdmin(r) || s.mountedDisks() && RouteFrom(r.Context()) == RouteDirect
 }
 
-// listHostDisks (M113) lists the host's disks mounted in the container at
-// s.hostDisks: its directories, never a symlink (macOS keeps the system
-// disk there as a link to /, which in the container is the container
-// itself) or a read-only disk. The photo library's disk is marked by size
-// (device numbers are not reliable through the container's file sharing).
+// MountedDisk (M129) is the one disk of the host mounted in the container
+// for backups: Name is what the dashboard shows, Path where it is mounted.
+type MountedDisk struct{ Name, Path string }
+
+// mountedDisks: a server in a container with a place for the host's disks.
+func (s *Server) mountedDisks() bool { return s.hostDisks != "" || s.backupDisk.Path != "" }
+
+// mountedDiskName names the host disk that holds path, "" when none does.
+func (s *Server) mountedDiskName(path string) string {
+	within := func(base string) (string, bool) {
+		if base == "" {
+			return "", false
+		}
+		if b, err := filepath.EvalSymlinks(base); err == nil {
+			base = b // the target is stored resolved
+		}
+		rel, err := filepath.Rel(base, path)
+		return filepath.ToSlash(rel), err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+	}
+	if _, ok := within(s.backupDisk.Path); ok {
+		return s.backupDisk.Name
+	}
+	if rel, ok := within(s.hostDisks); ok && rel != "." {
+		return strings.SplitN(rel, "/", 2)[0]
+	}
+	return ""
+}
+
+// listHostDisks (M113) lists the host's disks mounted in the container: the
+// one backup disk (M129, s.backupDisk) and the directories of s.hostDisks,
+// never a symlink (macOS keeps the system disk there as a link to /, which
+// in the container is the container itself) or a read-only disk. The photo
+// library's disk is marked by size (device numbers are not reliable
+// through the container's file sharing).
 func (s *Server) listHostDisks() []backupDisk {
 	disks, _ := s.listHostDisksWhy()
 	return disks
@@ -88,12 +117,40 @@ func (s *Server) listHostDisksWhy() ([]backupDisk, []string) {
 	if s.vol != nil {
 		libFS, _ = storage.StatFS(s.vol.Root())
 	}
+	var out []backupDisk
+	add := func(name, path string) {
+		d := backupDisk{Name: name, Path: path, Folder: filepath.Join(path, BackupFolderName)}
+		if fs, err := storage.StatFS(path); err == nil && fs.Known {
+			if fs.ReadOnly {
+				notes = append(notes, name+": 쓸 수 없는 디스크예요(읽기 전용 — 예: NTFS 형식). 디스크 유틸리티에서 APFS나 exFAT로 포맷한 디스크를 쓰세요.")
+				return
+			}
+			d.FreeBytes, d.TotalBytes = optBytes(true, fs.FreeBytes), optBytes(true, fs.TotalBytes)
+			if libFS.Known && fs.TotalBytes == libFS.TotalBytes && nearlyEqual(fs.FreeBytes, libFS.FreeBytes) {
+				d.SameDisk = true
+			}
+		}
+		if fi, err := os.Stat(d.Folder); err == nil && fi.IsDir() {
+			d.HasFolder = true
+			d.Registered = targetState(d.Folder) == "ok"
+		}
+		out = append(out, d)
+	}
+	if p := s.backupDisk.Path; p != "" {
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			add(s.backupDisk.Name, p)
+		} else {
+			notes = append(notes, s.backupDisk.Name+": 연결돼 있지 않아요. 디스크를 꽂고 서버를 다시 시작하세요.")
+		}
+	}
+	if s.hostDisks == "" {
+		return out, notes
+	}
 	entries, err := os.ReadDir(s.hostDisks)
 	if err != nil {
 		log.Printf("backup disks: read %s: %v", s.hostDisks, err)
-		return nil, []string{"서버 컨테이너에서 외장 디스크 목록을 읽지 못했어요(" + err.Error() + ")."}
+		return out, append(notes, "서버 컨테이너에서 외장 디스크 목록을 읽지 못했어요("+err.Error()+").")
 	}
-	var out []backupDisk
 	for _, e := range entries {
 		name := e.Name()
 		if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "com.apple.") || systemVolume[name] {
@@ -107,24 +164,9 @@ func (s *Server) listHostDisksWhy() ([]backupDisk, []string) {
 			}
 			continue // a symlink (the system disk), a file
 		}
-		d := backupDisk{Name: name, Path: path, Folder: filepath.Join(path, BackupFolderName)}
-		if fs, err := storage.StatFS(path); err == nil && fs.Known {
-			if fs.ReadOnly {
-				notes = append(notes, name+": 쓸 수 없는 디스크예요(읽기 전용 — 예: NTFS 형식). 디스크 유틸리티에서 APFS나 exFAT로 포맷한 디스크를 쓰세요.")
-				continue
-			}
-			d.FreeBytes, d.TotalBytes = optBytes(true, fs.FreeBytes), optBytes(true, fs.TotalBytes)
-			if libFS.Known && fs.TotalBytes == libFS.TotalBytes && nearlyEqual(fs.FreeBytes, libFS.FreeBytes) {
-				d.SameDisk = true
-			}
-		}
-		if fi, err := os.Stat(d.Folder); err == nil && fi.IsDir() {
-			d.HasFolder = true
-			d.Registered = targetState(d.Folder) == "ok"
-		}
-		out = append(out, d)
+		add(name, path)
 	}
-	log.Printf("backup disks: %d usable under %s (%d entries)", len(out), s.hostDisks, len(entries))
+	log.Printf("backup disks: %d usable (%d entries under %s)", len(out), len(entries), s.hostDisks)
 	return out, notes
 }
 
@@ -132,7 +174,7 @@ func (s *Server) listHostDisksWhy() ([]backupDisk, []string) {
 // disk, each once (by device number). In a container: the host's disks
 // (listHostDisks).
 func (s *Server) listBackupDisks() []backupDisk {
-	if s.hostDisks != "" {
+	if s.mountedDisks() {
 		return s.listHostDisks()
 	}
 	var libDev uint64
@@ -195,7 +237,7 @@ func (s *Server) adminBackupDisks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := map[string]any{"disks": s.listBackupDisks(), "folder_name": BackupFolderName}
-	if s.hostDisks != "" {
+	if s.mountedDisks() {
 		disks, notes := s.listHostDisksWhy()
 		body["disks"], body["notes"] = disks, notes
 		if disks == nil {
@@ -215,7 +257,7 @@ func (s *Server) backupFolderOn(disk string) (string, string) {
 		}
 		var p string
 		var err error
-		if d.System || s.hostDisks != "" {
+		if d.System || s.mountedDisks() {
 			// A host disk is a folder of the container's mount, not a
 			// mount point here; it was just listed, so the disk is there.
 			p, err = storage.MkdirOne(d.Path, BackupFolderName)

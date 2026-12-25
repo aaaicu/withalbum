@@ -263,9 +263,11 @@ type appOptions struct {
 	// for from the dashboard runs at the next start). nil: unavailable.
 	Restart func() error
 	// Container and HostDisks (M113): in a container, the host's disks
-	// mounted at HostDisks (WITHALBUM_HOST_DISKS) become backup disks.
-	Container bool
-	HostDisks string
+	// mounted at HostDisks (WITHALBUM_HOST_DISKS) and the one disk at
+	// BackupDisk (WITHALBUM_BACKUP_DISK, M129) become backup disks.
+	Container  bool
+	HostDisks  string
+	BackupDisk httpapi.MountedDisk
 	// ClassifierURL (M122): WITHALBUM_CLASSIFIER_URL, the optional photo
 	// classifier container; "" = off.
 	ClassifierURL string
@@ -371,7 +373,7 @@ func openApp(ctx context.Context, root string, opt appOptions) (*app, error) {
 	a.auth = auth
 	a.api = httpapi.New(httpapi.Config{Volume: vol, Meta: a.meta, Blobs: a.blobs, Version: version,
 		MinFreeBytes: opt.MinFreeBytes, IntegrityWarning: !a.report.Healthy(), Faults: opt.Faults, Auth: auth, Restart: opt.Restart,
-		Container: opt.Container, HostDisks: opt.HostDisks, ClassifierURL: opt.ClassifierURL,
+		Container: opt.Container, HostDisks: opt.HostDisks, BackupDisk: opt.BackupDisk, ClassifierURL: opt.ClassifierURL,
 		StartupCheck: &httpapi.StartupCheck{Blobs: a.report.Blobs, Missing: a.report.Missing, SizeMismatch: a.report.SizeMismatch,
 			Orphans: a.report.Orphans, Unexpected: a.report.Unexpected}})
 	rec, err := a.api.RecoverUploads(ctx)
@@ -528,6 +530,7 @@ func main() {
 	opts.Auth.NoSignUpRequests = signUpRequestsOff()
 	opts.Container = containerSetting(os.Getenv)
 	opts.HostDisks = hostDisksSetting(opts.Container, os.Getenv)
+	opts.BackupDisk = backupDiskSetting(opts.Container, os.Getenv)
 	opts.ClassifierURL = strings.TrimSpace(os.Getenv("WITHALBUM_CLASSIFIER_URL"))
 	if opts.Auth.Mail, err = mailSender(ctx, os.Getenv); err != nil {
 		log.Fatal(err)

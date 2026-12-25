@@ -75,9 +75,11 @@ type Config struct {
 	// Container: the server runs in a container (WITHALBUM_CONTAINER=1).
 	// HostDisks (M113): where the host's disks are mounted in it; the
 	// dashboard offers them as backup disks to an administrator on the
-	// home network ("" = none).
-	Container bool
-	HostDisks string
+	// home network ("" = none). BackupDisk (M129): one disk mounted on its
+	// own, instead of or next to HostDisks.
+	Container  bool
+	HostDisks  string
+	BackupDisk MountedDisk
 	// ClassifierURL (M122): the optional photo classifier container
 	// (WITHALBUM_CLASSIFIER_URL, e.g. http://classifier:8790); "" = no
 	// automatic classification by tags.
@@ -169,6 +171,7 @@ type Server struct {
 	uploadPrefs      *uploadSettings // upload parallelism advice for the apps
 	container        bool            // running in a container (M113)
 	hostDisks        string          // host disks mounted in the container (M113)
+	backupDisk       MountedDisk     // the one backup disk mounted in the container (M129)
 }
 
 // New returns a Server for cfg.
@@ -185,7 +188,10 @@ func New(cfg Config) *Server {
 	}
 	s.backups = newBackupJobs(cfg.Volume, authDB, cfg.Version)
 	s.uploadPrefs = newUploadSettings(cfg.Volume)
-	s.container, s.hostDisks = cfg.Container, cfg.HostDisks
+	s.container, s.hostDisks, s.backupDisk = cfg.Container, cfg.HostDisks, cfg.BackupDisk
+	if d := s.backupDisk; d.Path != "" && s.hostDisks != "" {
+		s.backups.rehome(filepath.Join(s.hostDisks, d.Name), d.Path)
+	}
 	s.classifierURL = strings.TrimRight(cfg.ClassifierURL, "/")
 	s.classifierClient = &http.Client{Timeout: classifyTimeout}
 	s.backups.restart = cfg.Restart

@@ -16,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/aaaicu/withalbum/internal/httpapi"
 )
 
 // Running in a container (docs/DOCKER.md).
@@ -264,4 +266,31 @@ func hostDisksSetting(container bool, getenv func(string) string) string {
 		return ""
 	}
 	return filepath.Clean(dir)
+}
+
+// backupDiskMount is where compose.yaml mounts the one backup disk.
+const backupDiskMount = "/backup-disk"
+
+// backupDiskSetting (M129) is the one host disk compose.yaml mounts for
+// backups: WITHALBUM_BACKUP_DISK is its folder on the host, for example
+// /Volumes/BackupSSD, and names it on the dashboard; the server only ever
+// sees WITHALBUM_BACKUP_DISK_MOUNT (/backup-disk). Before M129 every host
+// disk was mounted, so a server that was broken into could wipe them all.
+func backupDiskSetting(container bool, getenv func(string) string) httpapi.MountedDisk {
+	host := strings.TrimSpace(getenv("WITHALBUM_BACKUP_DISK"))
+	if !container || host == "" {
+		return httpapi.MountedDisk{}
+	}
+	mount := getenv("WITHALBUM_BACKUP_DISK_MOUNT")
+	if mount == "" {
+		mount = backupDiskMount
+	}
+	if fi, err := os.Stat(mount); err != nil || !fi.IsDir() || !filepath.IsAbs(mount) {
+		return httpapi.MountedDisk{}
+	}
+	name := filepath.Base(filepath.ToSlash(host))
+	if name == "." || name == "/" {
+		name = "백업 디스크"
+	}
+	return httpapi.MountedDisk{Name: name, Path: filepath.Clean(mount)}
 }

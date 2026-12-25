@@ -20,8 +20,9 @@ the analysis of other members' photos while one of its readers uses it.
 
 ## Packages in the image
 
-Python 3.12 (PSF License), onnxruntime (MIT), NumPy (BSD-3-Clause),
-Pillow (MIT-CMU), tokenizers (Apache-2.0, build stage only).
+Python 3.13 (PSF License), onnxruntime (MIT), NumPy (BSD-3-Clause),
+Pillow (MIT-CMU), tokenizers (Apache-2.0, build stage only). Only Pillow's
+JPEG decoder is used.
 
 ## Tests
 
