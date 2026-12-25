@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.40] — 2026-12-26 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.40.md](docs/releases/v0.1.0-alpha.40.md)
+
 ### Changed (backups: smaller, faster, and without photos you deleted; M133)
 - **A photo deleted for good now leaves the backup too**, together with the last snapshot that holds it: with a daily backup that keeps 14, about 14 days after it left the trash. After that it cannot be brought back. Before, its original stayed in the backup's `pool/` for ever. Keep every snapshot ("모두 남김", `-keep 0`) to keep every photo. The first backup after the update also removes the originals of photos deleted long ago. Nothing is removed while a snapshot in the folder cannot be read, and never by a backup that failed.
 - Snapshots of **another library** in the same backup folder (a server set up anew on the disk of the old one) are no longer counted or removed by `-keep`: they may be the only copy left. Remove them by hand when you do not need them.
