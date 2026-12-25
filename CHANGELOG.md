@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.39] — 2026-12-25 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.39.md](docs/releases/v0.1.0-alpha.39.md)
+
 ### Security (pre-release audit, M129)
 - **Docker: only the backup disk is mounted.** `compose.yaml` mounted every external disk of the computer (`/Volumes`) into the server container. Now it mounts the one disk named in `.env` (`WITHALBUM_BACKUP_DISK=/Volumes/<name>`), and none by default. **Before updating, add that line**, otherwise the photo server runs but its backups stop (the dashboard says so). A backup folder chosen earlier on that disk keeps working. `WITHALBUM_DISKS=/Volumes` still mounts all of them for people who swap disks.
 - Built with Go 1.27.5: `go.mod` names the toolchain and the Docker image must match it. The Mac DMG is no longer built when `govulncheck` finds a known vulnerability (alpha.38's DMG had Go 1.27.2).
