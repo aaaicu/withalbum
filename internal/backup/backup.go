@@ -12,8 +12,12 @@
 // copied and must match its name; a damaged source original fails the
 // backup instead of replacing a good copy.
 //
-// Originals and previews are shared by all snapshots of a target and named
-// by their hash, so later backups only copy new files (incremental).
+// Originals and grid thumbnails are shared by all snapshots of a target and
+// named by the original's hash, so later backups only copy new files
+// (incremental). Standard previews are not backed up (M133): the server
+// makes them again after a restore. Once a new snapshot is complete, what no
+// snapshot lists any more is removed (tidy.go): a photo deleted for good
+// from the library leaves the backup with the last snapshot that holds it.
 //
 // Backups contain password hashes, session token hashes and every original:
 // treat the target like the library itself. Files are created 0600/0400 and
@@ -25,14 +29,13 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -66,10 +69,10 @@ type Options struct {
 	ServerVersion string
 	// Progress, if set, receives a line every few seconds.
 	Progress io.Writer
-	// Keep, when positive, removes the oldest finished snapshots after the
-	// new one is complete, so that Keep snapshots remain (the new one
-	// included). A failed backup never removes anything. Originals in the
-	// target pool are shared by all snapshots and are not removed.
+	// Keep, when positive, removes the oldest finished snapshots of this
+	// library after the new one is complete, so that Keep of them remain
+	// (the new one included). Snapshots of another library in the same
+	// target are never removed. A failed backup never removes anything.
 	Keep int
 	// hook is called at the Point* names; an error aborts there (tests).
 	hook func(point string) error
@@ -77,16 +80,20 @@ type Options struct {
 
 // Report is the result of Backup.
 type Report struct {
-	ID            string   `json:"id"`
-	Path          string   `json:"path"` // snapshot directory
-	Blobs         int      `json:"blobs"`
-	BlobBytes     int64    `json:"blob_bytes"`
-	Copied        int      `json:"copied"`
-	CopiedBytes   int64    `json:"copied_bytes"`
-	Reused        int      `json:"reused"`
-	Replaced      int      `json:"replaced_damaged_copies"`
-	Previews      int      `json:"previews"`
-	PreviewsLost  []string `json:"previews_missing_in_source,omitempty"`
+	ID          string `json:"id"`
+	Path        string `json:"path"` // snapshot directory
+	Blobs       int    `json:"blobs"`
+	BlobBytes   int64  `json:"blob_bytes"`
+	Copied      int    `json:"copied"`
+	CopiedBytes int64  `json:"copied_bytes"`
+	Reused      int    `json:"reused"`
+	Replaced    int    `json:"replaced_damaged_copies"`
+	// Thumbs are the grid thumbnails in the snapshot; ThumbsCopied of them
+	// were new or changed. ThumbsMissing originals have none (a picture
+	// that is small itself, or not made yet): the server makes them again.
+	Thumbs        int      `json:"thumbs"`
+	ThumbsCopied  int      `json:"thumbs_copied"`
+	ThumbsMissing int      `json:"thumbs_missing"`
 	SourceDamaged []string `json:"source_damaged,omitempty"`
 	// SourceWarnings lists source originals that are missing or have the
 	// wrong size although the target already holds a good copy: the
@@ -100,6 +107,17 @@ type Report struct {
 	// PruneError is set when the new snapshot is complete but removing
 	// old snapshots failed; the snapshots that were not removed are intact.
 	PruneError string `json:"prune_error,omitempty"`
+	// Removed originals (RemovedBytes) were in no remaining snapshot and
+	// are gone from the target; RemovedPictures are the thumbnails and old
+	// previews removed with them. TidySkipped says why nothing was looked
+	// for (a snapshot that cannot be read may still need its files).
+	Removed         int    `json:"removed_originals"`
+	RemovedBytes    int64  `json:"removed_original_bytes"`
+	RemovedPictures int    `json:"removed_pictures"`
+	TidySkipped     string `json:"tidy_skipped,omitempty"`
+	// OtherSnapshots of another library share the target; they are never
+	// removed.
+	OtherSnapshots int `json:"snapshots_of_other_libraries,omitempty"`
 }
 
 // target is an opened backup target.
@@ -116,7 +134,15 @@ func (t target) previewPath(sha string) string {
 	return filepath.Join(t.root, "previews", sha[:2], sha+".jpg")
 }
 
+func (t target) thumbPath(sha string) string {
+	return filepath.Join(t.root, "thumbs", sha[:2], sha+".jpg")
+}
+
 func (t target) dir(name string) string { return filepath.Join(t.root, name) }
+
+// snapshotTime is the time that names a snapshot and orders it among the
+// others (a variable for tests, which make several within one second).
+var snapshotTime = time.Now
 
 func newSnapshotID(now time.Time) (string, error) {
 	b := make([]byte, 3)
@@ -170,7 +196,8 @@ func Backup(ctx context.Context, src *storage.Volume, srcDB *sql.DB, targetDir s
 	if err := prepareTarget(t); err != nil {
 		return r, err
 	}
-	if r.ID, err = newSnapshotID(start); err != nil {
+	created := snapshotTime()
+	if r.ID, err = newSnapshotID(created); err != nil {
 		return r, err
 	}
 	partial := filepath.Join(t.dir(SnapshotsDir), partialPrefix+r.ID)
@@ -199,9 +226,9 @@ func Backup(ctx context.Context, src *storage.Volume, srcDB *sql.DB, targetDir s
 	if err != nil {
 		return r, err
 	}
-	m := &Manifest{Format: formatVersion, Kind: manifestKind, ID: r.ID, CreatedAt: start.UTC().Format(time.RFC3339),
-		ServerVersion: opt.ServerVersion, SourceVolumeID: src.ID(), SchemaVersion: info.schema,
-		Blobs: info.blobs, Previews: []PreviewEntry{}}
+	m := &Manifest{Format: formatVersion, Kind: manifestKind, ID: r.ID, CreatedAt: created.UTC().Format(time.RFC3339),
+		ServerVersion: opt.ServerVersion, SourceVolumeID: src.ID(), LibraryID: info.library, SchemaVersion: info.schema,
+		Blobs: info.blobs}
 	if m.Blobs == nil {
 		m.Blobs = []BlobEntry{}
 	}
@@ -251,25 +278,21 @@ func Backup(ctx context.Context, src *storage.Volume, srcDB *sql.DB, targetDir s
 		return r, errorsOf(fmt.Errorf("%w: %d original(s) cannot be backed up; nothing was finalized (run withalbum-server verify -hash)", ErrSourceDamaged, len(r.SourceDamaged)), r.SourceDamaged)
 	}
 
-	// 4. Previews (derived data: a missing source preview is only reported).
-	for _, sha := range info.previewReady {
-		p, err := copyPreview(src, t, sha)
-		if errors.Is(err, fs.ErrNotExist) {
-			r.PreviewsLost = append(r.PreviewsLost, sha)
-			continue
-		}
-		if err != nil {
-			return r, fmt.Errorf("preview %s: %w", sha, err)
-		}
-		m.Previews = append(m.Previews, p)
+	// 4. Grid thumbnails.
+	if m.Thumbs, err = copyThumbs(ctx, src, t, info.previewReady, opt, r); err != nil {
+		return r, err
 	}
-	r.Previews = len(m.Previews)
 
 	// 5. Manifest, then the snapshot becomes visible under its final name.
 	if err := tv.Check(); err != nil {
 		return r, err
 	}
-	if err := writeJSONAtomic(filepath.Join(partial, ManifestName), m); err != nil {
+	// Not indented: it lists every original twice, some 10 MB for 35,000.
+	data, err := json.Marshal(m)
+	if err != nil {
+		return r, err
+	}
+	if err := writeFileAtomic(filepath.Join(partial, ManifestName), append(data, '\n')); err != nil {
 		return r, err
 	}
 	if err := hook(PointBeforeFinalize); err != nil {
@@ -283,58 +306,9 @@ func Backup(ctx context.Context, src *storage.Volume, srcDB *sql.DB, targetDir s
 		return r, err
 	}
 	r.Path = final
-	if opt.Keep > 0 {
-		if err := prune(t, r.ID, opt.Keep, r); err != nil {
-			r.PruneError = err.Error()
-		}
-	}
+	tidy(ctx, t, m, opt.Keep, r)
 	r.Seconds = time.Since(start).Seconds()
 	return r, tv.Check()
-}
-
-// snapshotIDRE matches the name of a finished snapshot (newSnapshotID).
-var snapshotIDRE = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$`)
-
-// prune removes the oldest finished snapshots other than current so that
-// keep remain. Each one is first renamed to a .partial- name (atomic), so
-// an interruption leaves a directory the next backup removes, never a
-// half-deleted snapshot under a valid name. Only directories named like a
-// snapshot and holding a manifest count; anything else is left alone.
-func prune(t target, current string, keep int, r *Report) error {
-	dir := t.dir(SnapshotsDir)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-	var others []string
-	for _, e := range entries {
-		if !e.IsDir() || e.Name() == current || !snapshotIDRE.MatchString(e.Name()) {
-			continue
-		}
-		if fi, err := os.Lstat(filepath.Join(dir, e.Name(), ManifestName)); err == nil && fi.Mode().IsRegular() {
-			others = append(others, e.Name())
-		}
-	}
-	sort.Strings(others) // the id starts with the UTC time: oldest first
-	extra := len(others) - (keep - 1)
-	for i := 0; i < extra; i++ {
-		id := others[i]
-		if err := t.vol.Check(); err != nil {
-			return err
-		}
-		doomed := filepath.Join(dir, partialPrefix+"pruned-"+id)
-		if err := os.Rename(filepath.Join(dir, id), doomed); err != nil {
-			return err
-		}
-		if err := syncDir(dir); err != nil {
-			return err
-		}
-		r.Pruned = append(r.Pruned, id)
-		if err := os.RemoveAll(doomed); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // prepareTarget creates the target's directories and removes what an
@@ -344,7 +318,7 @@ func prepareTarget(t target) error {
 	if err := t.vol.Check(); err != nil {
 		return err
 	}
-	for _, d := range []string{"pool", "previews", SnapshotsDir, "tmp"} {
+	for _, d := range []string{"pool", "thumbs", SnapshotsDir, "tmp"} {
 		if err := storage.MkdirIn(t.dir(d)); err != nil {
 			return err
 		}
@@ -448,36 +422,4 @@ func moveDamaged(t target, path, sha string) error {
 		return err
 	}
 	return syncDir(filepath.Dir(path))
-}
-
-// copyPreview copies the preview of sha into the target unless an identical
-// one is there, and returns its manifest entry. Previews are derived data,
-// so an outdated copy is simply replaced.
-func copyPreview(src *storage.Volume, t target, sha string) (PreviewEntry, error) {
-	srcPath := filepath.Join(src.Root(), filepath.FromSlash(blobstore.PreviewRelPath(sha)))
-	size, sum, err := hashRegular(srcPath)
-	if err != nil {
-		return PreviewEntry{}, err
-	}
-	p := PreviewEntry{SHA256: sha, Bytes: size, FileSHA256: sum}
-	dst := t.previewPath(sha)
-	if dsize, dsum, err := hashRegular(dst); err == nil && dsize == size && dsum == sum {
-		return p, nil
-	}
-	if err := t.vol.Check(); err != nil {
-		return p, err
-	}
-	tmp, csize, csum, err := copyVerified(srcPath, t.dir("tmp"))
-	if err != nil {
-		return p, err
-	}
-	if csize != size || csum != sum {
-		os.Remove(tmp)
-		return p, fmt.Errorf("preview changed while copying")
-	}
-	if err := place(tmp, dst, false); err != nil {
-		os.Remove(tmp)
-		return p, err
-	}
-	return p, nil
 }

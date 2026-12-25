@@ -224,6 +224,13 @@ func (s *Server) trashPreview(w http.ResponseWriter, r *http.Request, a albumReq
 		errorReply(w, 404, "preview_not_ready")
 		return
 	}
+	if err := s.blobs.EnsurePreview(r.Context(), t.SHA256); err != nil {
+		if r.Context().Err() == nil {
+			log.Printf("preview %s: missing and not made again: %v", t.SHA256[:12], err)
+			errorReply(w, 404, "preview_not_ready")
+		}
+		return
+	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	http.ServeFile(w, r, s.blobs.PreviewPath(t.SHA256))
 }

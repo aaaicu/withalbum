@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image"
 	_ "image/jpeg" // the standard preview is a JPEG
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -19,8 +20,9 @@ import (
 // small preview. The thumbnail worker (httpapi) makes one for every original
 // ahead of time, from the standard preview already turned upright; the
 // grid's first request makes a missing one. They are kept in .system/thumbs,
-// derived data that is not backed up, removed with the original and remade
-// when the standard preview is newer (remade).
+// removed with the original and remade when the standard preview is newer
+// (remade). Since M133 they are the one kind of derived picture a backup
+// holds, so the grid is there right after a restore.
 
 const (
 	ThumbShortSide = 512
@@ -54,7 +56,8 @@ func (s *Store) ThumbPath(sha string) string {
 }
 
 // HasThumb reports whether a thumbnail of sha is kept and not older than
-// the standard preview.
+// the standard preview (if there is one: after a restore the thumbnail
+// serves until the standard preview is made again).
 func (s *Store) HasThumb(sha string) bool {
 	if _, err := prefixOf(sha); err != nil {
 		return false
@@ -68,13 +71,17 @@ func derivedFresh(path, std string) bool {
 		return false
 	}
 	si, err := os.Stat(std)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
 	return err == nil && !fi.ModTime().Before(si.ModTime())
 }
 
 // Thumb returns the path of the thumbnail of the original with hash sha,
 // making it from the standard preview first when it is missing or older
 // than the standard preview. ErrNoThumb: serve the standard preview
-// instead. The caller has checked the preview is ready.
+// instead. The caller has checked the preview is ready and, unless HasThumb,
+// that its file is there (EnsurePreview).
 func (s *Store) Thumb(sha string) (string, error) {
 	if _, err := prefixOf(sha); err != nil {
 		return "", err

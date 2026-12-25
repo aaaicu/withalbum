@@ -1890,7 +1890,7 @@ paths:
                   schedule: {type: string, enum: ['off', daily, weekly]}
                   hour: {type: integer, minimum: 0, maximum: 23, description: Local hour of a scheduled backup}
                   weekday: {type: integer, minimum: 0, maximum: 6, description: 0 Sunday … 6 Saturday (weekly)}
-                  keep: {type: integer, minimum: 0, description: 'Keep the newest N snapshots (0: all); shared originals stay'}
+                  keep: {type: integer, minimum: 0, description: 'Keep the newest N snapshots of this library (0: all; 14 until it is set). A photo deleted for good leaves the backup with the last snapshot that holds it (M133)'}
                   running:
                     type: [object, 'null']
                     properties:
@@ -1947,7 +1947,7 @@ paths:
                 schedule: {type: string, enum: ['off', daily, weekly]}
                 hour: {type: integer, minimum: 0, maximum: 23}
                 weekday: {type: integer, minimum: 0, maximum: 6}
-                keep: {type: integer, minimum: 0, maximum: 365}
+                keep: {type: integer, minimum: 0, maximum: 365, description: 'absent: as it is'}
       responses:
         '200':
           description: Saved
@@ -5347,6 +5347,9 @@ components:
         warnings: {type: integer, description: 'Backup: originals missing or damaged in the library. Check: previews that did not verify'}
         same_device: {type: boolean, description: The backup folder is on the storage disk (no protection against a failed disk)}
         pruned: {type: integer}
+        removed_originals: {type: integer, description: 'Backup (M133): originals of photos deleted for good that no remaining snapshot holds, removed from the backup folder'}
+        removed_bytes: {type: integer}
+        tidy_skipped: {type: boolean, description: 'Backup (M133): such originals were not looked for because a snapshot cannot be read (absent: false)'}
     Folder:
       type: object
       required: [id, name, created_at, role, can_read, can_upload]

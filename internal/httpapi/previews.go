@@ -58,6 +58,7 @@ func (s *Server) RunPreviews(ctx context.Context) {
 		} else if n > 0 {
 			log.Printf("previews: made %d video previews again (HDR colours)", n)
 		}
+		s.RebuildPreviews(ctx)
 	}()
 	t := time.NewTicker(previewRescan)
 	defer t.Stop()
@@ -78,6 +79,56 @@ func (s *Server) RunPreviews(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// rebuildLogEvery is how often RebuildPreviews says how far it is.
+const rebuildLogEvery = 1000
+
+// RebuildPreviews makes the standard previews a restore left out (M133:
+// they are not in backups), latest taken photo first, and the thumbnails
+// from them again, one at a time next to the other work. The marker the
+// restore wrote stays until the end, so a restart goes on where it
+// stopped. A preview someone asks for in the meantime is made at once
+// (blobstore.EnsurePreview). It returns how many it made.
+func (s *Server) RebuildPreviews(ctx context.Context) int {
+	if !s.blobs.PreviewRebuildDue() {
+		return 0
+	}
+	shas, err := s.meta.ReadyPreviews(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("previews: rebuild after a restore: %v (tried again at the next start)", err)
+		}
+		return 0
+	}
+	log.Printf("previews: making the previews of %d originals again after a restore, in the background", len(shas))
+	made, failed := 0, 0
+	for i, sha := range shas {
+		if i > 0 && i%rebuildLogEvery == 0 {
+			log.Printf("previews: rebuild after a restore: %d of %d", i, len(shas))
+		}
+		if s.blobs.HasPreview(sha) {
+			continue
+		}
+		err := s.blobs.EnsurePreview(ctx, sha)
+		if ctx.Err() != nil || s.vol.Check() != nil {
+			return made // the marker stays: the next start goes on
+		}
+		if err != nil {
+			failed++
+			log.Printf("previews: %s could not be made again: %v", sha[:12], err)
+			continue
+		}
+		made++
+		if _, err := s.blobs.Thumb(sha); err != nil && !errors.Is(err, blobstore.ErrNoThumb) {
+			log.Printf("thumbnails: %s: %v", sha[:12], err)
+		}
+	}
+	if err := s.blobs.PreviewRebuildDone(); err != nil {
+		log.Printf("previews: rebuild after a restore: %v", err)
+	}
+	log.Printf("previews: rebuild after a restore complete: %d made, %d could not be made", made, failed)
+	return made
 }
 
 // ProcessPreviews converts one batch of pending previews and returns how

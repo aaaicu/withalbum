@@ -100,14 +100,18 @@ func hashRegular(path string) (int64, string, error) {
 	return n, hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// writeJSONAtomic writes v as indented JSON to path (mode 0600) through a
-// temp file, fsync and rename, then fsyncs the directory.
+// writeJSONAtomic writes v as indented JSON to path (writeFileAtomic).
 func writeJSONAtomic(path string, v any) error {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	data = append(data, '\n')
+	return writeFileAtomic(path, append(data, '\n'))
+}
+
+// writeFileAtomic writes data to path (mode 0600) through a temp file,
+// fsync and rename, then fsyncs the directory.
+func writeFileAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	f, err := os.CreateTemp(dir, ".tmp-"+filepath.Base(path)+"-*")
 	if err != nil {
