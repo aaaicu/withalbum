@@ -59,7 +59,7 @@ marks what is not mitigated or not tested.
 | I | IDOR across albums | Folder from path + membership per request; asset must be linked to that folder | `TestAuthzMatrix`, `TestAuthzMatrixCrossFolderIDs`, `TestACLMatrix` |
 | I | Stored HTML/SVG runs in the server origin | Originals: `Content-Disposition: attachment`, CSP `sandbox`, nosniff | `TestStoredHTMLIsNotServedAsDocument` |
 | I | DNS rebinding to the loopback listener | 421 unless Host is loopback | `TestLoopbackHostOnly` |
-| D | Slow clients, big headers | ReadHeaderTimeout 10 s (also TLS handshake), 64 KiB headers, JSON 8 KiB within 30 s; uploads only after authentication | `security_test.go`; **GAP**: no per-client connection cap on the LAN (accepted, home LAN) |
+| D | Slow clients, big headers | ReadHeaderTimeout 10 s (also TLS handshake), 64 KiB headers, JSON 8 KiB within 30 s, any body that brings no byte for 2 min ends its request, refused or not (M129); uploads only after authentication | `security_test.go`, `TestSilentPhoneIsDropped`, `TestJSONBodyThatNeverEnds`; **GAP**: no per-client connection cap on the LAN (accepted, home LAN) |
 | D | Disk filling | Free-space reserve, upload session reservation, 16 open sessions per account | `TestMinFreeBytes`, `uploads_test.go` |
 | E | A role does more than allowed | One policy table, panic on undeclared routes, exhaustive role × route × transport matrix | `TestAuthzMatrix`, `TestAuthzMatrixCoversEveryRoute` |
 | E | Server process compromise = host compromise | Runs as the logged-in user (LaunchAgent / systemd --user); refuses root since M41 | `TestRefuseRoot` |

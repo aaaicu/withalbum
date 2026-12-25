@@ -263,8 +263,9 @@ func loopbackHostOnly(next http.Handler) http.Handler {
 // bounds the TLS handshake. There is no ReadTimeout or WriteTimeout: an
 // upload or download of a large original over Wi-Fi may legitimately take
 // many minutes, and only authenticated requests read or write large bodies.
+// A body that brings nothing any more ends its request (LimitBodies).
 func newHTTPServer(h http.Handler, tlsConfig *tls.Config) *http.Server {
-	return &http.Server{Handler: h, TLSConfig: tlsConfig, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second,
+	return &http.Server{Handler: httpapi.LimitBodies(h), TLSConfig: tlsConfig, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second,
 		MaxHeaderBytes: 64 << 10, ErrorLog: log.Default()}
 }
 

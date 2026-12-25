@@ -18,3 +18,19 @@ func SetPlaybackLimit(s *Server, limit func(durMS int64) time.Duration) { s.play
 
 // SetPlaybackGap replaces the pause between two conversions.
 func SetPlaybackGap(s *Server, d time.Duration) { s.playbackGap = d }
+
+// SetJSONBodyTimeout sets the time to receive a JSON body for a test; the
+// result puts the old one back.
+func SetJSONBodyTimeout(d time.Duration) func() {
+	old := jsonBodyTimeout
+	jsonBodyTimeout = d
+	return func() { jsonBodyTimeout = old }
+}
+
+// SetUploadStall sets the limits of a silent upload for a test; the result
+// puts the old ones back.
+func SetUploadStall(stall, takeOver time.Duration) func() {
+	a, b := uploadStall, takeOverAfter
+	uploadStall, takeOverAfter = stall, takeOver
+	return func() { uploadStall, takeOverAfter = a, b }
+}
