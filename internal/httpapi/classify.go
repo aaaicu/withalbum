@@ -96,7 +96,14 @@ func (s *Server) ProcessClassify(ctx context.Context) (int, error) {
 		if err := s.vol.Check(); err != nil {
 			return done, err
 		}
-		data, err := os.ReadFile(s.blobs.PreviewPath(sha))
+		var data []byte
+		err := s.blobs.EnsurePreview(ctx, sha)
+		if err == nil {
+			data, err = os.ReadFile(s.blobs.PreviewPath(sha))
+		}
+		if ctx.Err() != nil {
+			return done, ctx.Err()
+		}
 		if err != nil {
 			if s.vol.Check() != nil {
 				return done, err

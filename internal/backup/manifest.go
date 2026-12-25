@@ -20,7 +20,8 @@ import (
 //	.withalbum-backup-target.json   marker
 //	withalbum.lock                  held while a backup writes
 //	pool/<sha[:2]>/<sha>            originals, shared by all snapshots
-//	previews/<sha[:2]>/<sha>.jpg    previews, shared by all snapshots
+//	thumbs/<sha[:2]>/<sha>.jpg      grid thumbnails, shared by all snapshots
+//	previews/<sha[:2]>/<sha>.jpg    standard previews of format 1 snapshots
 //	snapshots/<id>/withalbum.db     consistent copy of the database
 //	snapshots/<id>/manifest.json    what the snapshot contains, with checksums
 //	snapshots/.partial-<id>/        a snapshot being written (never restored)
@@ -28,14 +29,21 @@ import (
 //	damaged/                        backup copies found damaged (kept, not deleted)
 //
 // A snapshot directory appears under its final name only after its database,
-// every original and its manifest are written and fsynced.
+// every original and its manifest are written and fsynced. A file of pool/,
+// thumbs/ or previews/ that no snapshot lists any more is removed after the
+// next complete backup (tidy.go).
 const (
 	ManifestName  = "manifest.json"
 	DBName        = "withalbum.db"
 	SnapshotsDir  = "snapshots"
 	partialPrefix = ".partial-"
 	manifestKind  = "withalbum-backup"
-	formatVersion = 1
+	// formatVersion: 2 since M133 (2026-12-26). A snapshot lists grid
+	// thumbnails instead of standard previews, which the server makes again
+	// after a restore; an older server would leave them missing, so it must
+	// refuse the snapshot. Format 1 is still restored, previews and all.
+	formatVersion    = 2
+	oldFormatVersion = 1
 )
 
 // FileEntry describes the database file of a snapshot.
@@ -51,27 +59,35 @@ type BlobEntry struct {
 	Bytes  int64  `json:"bytes"`
 }
 
-// PreviewEntry is the preview of the original SHA256; FileSHA256 is the
-// hash of the preview file itself.
+// PreviewEntry is a picture made from the original SHA256 (a standard
+// preview in format 1, a grid thumbnail in format 2); FileSHA256 is the
+// hash of the picture file itself. ModTime is when the source file was
+// written (Unix nanoseconds, 0: unknown): the next backup takes the entry
+// over, without reading the file, when its size and time are the same.
 type PreviewEntry struct {
 	SHA256     string `json:"sha256"`
 	Bytes      int64  `json:"bytes"`
 	FileSHA256 string `json:"file_sha256"`
+	ModTime    int64  `json:"mtime_ns,omitempty"`
 }
 
 // Manifest is snapshots/<id>/manifest.json.
 type Manifest struct {
-	Format         int            `json:"format"`
-	Kind           string         `json:"kind"`
-	ID             string         `json:"id"`
-	CreatedAt      string         `json:"created_at"`
-	ServerVersion  string         `json:"server_version"`
-	SourceVolumeID string         `json:"source_volume_id"`
-	SchemaVersion  int            `json:"schema_version"`
-	Database       FileEntry      `json:"database"`
-	BlobBytes      int64          `json:"blob_bytes"`
-	Blobs          []BlobEntry    `json:"blobs"`
-	Previews       []PreviewEntry `json:"previews"`
+	Format         int    `json:"format"`
+	Kind           string `json:"kind"`
+	ID             string `json:"id"`
+	CreatedAt      string `json:"created_at"`
+	ServerVersion  string `json:"server_version"`
+	SourceVolumeID string `json:"source_volume_id"`
+	// LibraryID is the library the snapshot is of, the same after a restore
+	// to another disk (snapshotInfo.library; "" in format 1).
+	LibraryID     string         `json:"library_id,omitempty"`
+	SchemaVersion int            `json:"schema_version"`
+	Database      FileEntry      `json:"database"`
+	BlobBytes     int64          `json:"blob_bytes"`
+	Blobs         []BlobEntry    `json:"blobs"`
+	Previews      []PreviewEntry `json:"previews,omitempty"` // format 1
+	Thumbs        []PreviewEntry `json:"thumbs,omitempty"`   // format 2
 }
 
 // readManifest loads and validates a manifest.
@@ -90,7 +106,7 @@ func readManifest(path string) (*Manifest, error) {
 	if m.Kind != manifestKind {
 		return bad("not a WithAlbum backup manifest")
 	}
-	if m.Format != formatVersion {
+	if m.Format != formatVersion && m.Format != oldFormatVersion {
 		return bad("unsupported format %d", m.Format)
 	}
 	if m.Database.Name != DBName || !isSHA(m.Database.SHA256) || m.Database.Bytes <= 0 {
@@ -106,9 +122,11 @@ func readManifest(path string) (*Manifest, error) {
 	if total != m.BlobBytes {
 		return bad("blob_bytes %d does not match the entries (%d)", m.BlobBytes, total)
 	}
-	for i, p := range m.Previews {
-		if !isSHA(p.SHA256) || !isSHA(p.FileSHA256) || p.Bytes <= 0 {
-			return bad("invalid preview entry %d", i)
+	for _, list := range [][]PreviewEntry{m.Previews, m.Thumbs} {
+		for i, p := range list {
+			if !isSHA(p.SHA256) || !isSHA(p.FileSHA256) || p.Bytes <= 0 {
+				return bad("invalid preview entry %d", i)
+			}
 		}
 	}
 	return &m, nil
@@ -117,8 +135,24 @@ func readManifest(path string) (*Manifest, error) {
 // snapshotInfo is what a database snapshot says about its own contents.
 type snapshotInfo struct {
 	schema       int
+	library      string // the bootstrap account's random id ("" before schema 4)
 	blobs        []BlobEntry
 	previewReady []string // sha256 of originals with a preview
+}
+
+// librarySchema is the schema version that has account_bootstrap.
+const librarySchema = 4
+
+// libraryID reads which library a database is: the random id of its
+// bootstrap account, made once with the database and carried along by every
+// backup and restore, whatever disk it is on. "" when there is none.
+func libraryID(ctx context.Context, sqlDB *sql.DB) (string, error) {
+	var id string
+	err := sqlDB.QueryRowContext(ctx, "SELECT user_id FROM account_bootstrap WHERE singleton = 1").Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }
 
 // openSnapshot opens a database file that nothing else uses, read-only and
@@ -159,6 +193,11 @@ func inspectSnapshot(ctx context.Context, path string) (*snapshotInfo, error) {
 	}
 	if info.schema < 1 {
 		return nil, fmt.Errorf("%w: database snapshot has no WithAlbum schema", ErrBackupDamaged)
+	}
+	if info.schema >= librarySchema {
+		if info.library, err = libraryID(ctx, sqlDB); err != nil {
+			return nil, err
+		}
 	}
 	// A reclaimed original (M99, schema 29) has a row but no file.
 	notReclaimed := ""

@@ -59,9 +59,10 @@ type Store struct {
 	// other's fresh file for a damaged one. One process owns the volume
 	// (instance lock), so an in-process lock is enough.
 	promoteMu [256]sync.Mutex
-	large     largeState // large preview makers (large_preview.go)
-	small     smallState // small preview makers (small_preview.go)
-	thumb     smallState // grid thumbnail makers (thumb.go)
+	large     largeState  // large preview makers (large_preview.go)
+	small     smallState  // small preview makers (small_preview.go)
+	thumb     smallState  // grid thumbnail makers (thumb.go)
+	ensure    ensureState // standard previews made again (ensure_preview.go)
 }
 
 // New creates .system/incoming, .system/pool, .system/previews,

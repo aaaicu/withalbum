@@ -57,6 +57,14 @@ info:
     Candidate order for apps: LAN url, then public_url, then the relay.
 
 
+    Compression (M133). The lists of photos, changes, comments, tags and
+    activity (GET /folders, /folders/{id}/assets, /sync, /subfolders,
+    /trash, .../comments, /me/tags, /me/favorites, /me/activity) are sent
+    with Content-Encoding gzip to a client that sends Accept-Encoding gzip:
+    the pages of a large album shrink to about a seventh. Replies that can
+    hold a token, a code or an invite link are never compressed.
+
+
     Access. Only the dashboard page (GET /), GET /api/v1/health,
     /api/v1/auth/login, /api/v1/auth/refresh, /api/v1/auth/sign-in,
     /api/v1/auth/sign-in/nonce, the invite link preview
@@ -1890,7 +1898,7 @@ paths:
                   schedule: {type: string, enum: ['off', daily, weekly]}
                   hour: {type: integer, minimum: 0, maximum: 23, description: Local hour of a scheduled backup}
                   weekday: {type: integer, minimum: 0, maximum: 6, description: 0 Sunday … 6 Saturday (weekly)}
-                  keep: {type: integer, minimum: 0, description: 'Keep the newest N snapshots (0: all); shared originals stay'}
+                  keep: {type: integer, minimum: 0, description: 'Keep the newest N snapshots of this library (0: all; 14 until it is set). A photo deleted for good leaves the backup with the last snapshot that holds it (M133)'}
                   running:
                     type: [object, 'null']
                     properties:
@@ -1947,7 +1955,7 @@ paths:
                 schedule: {type: string, enum: ['off', daily, weekly]}
                 hour: {type: integer, minimum: 0, maximum: 23}
                 weekday: {type: integer, minimum: 0, maximum: 6}
-                keep: {type: integer, minimum: 0, maximum: 365}
+                keep: {type: integer, minimum: 0, maximum: 365, description: 'absent: as it is'}
       responses:
         '200':
           description: Saved
@@ -4427,25 +4435,29 @@ paths:
             preview, longer side up to 3072 px (quality 82 since 2026-12-10, was 88), made from the
             original on first request (built-in JPEG/PNG/GIF or a still-image
             converter) and cached in .system/previews-large-3 (not backed up,
-            least recently served removed beyond 4 GiB). A video, an original
+            removed when nobody asked for a month, least recently served first
+            beyond 4 GiB). A video, an original
             no larger than the standard preview, or one that cannot be made
             now gets the standard preview. The X-Preview-Size response header
             says which (large | small | thumb | standard).
             2026-12-09 (small_previews): "small" asks for the gallery grid's
             lighter preview, longer side up to 1024 px (quality 80), made
             from the standard preview on first request and cached in
-            .system/previews-small (not backed up, oldest removed beyond 2 GiB,
-            remade when the standard preview is newer). A standard preview
+            .system/previews-small (not backed up, removed after a week, oldest
+            first beyond 2 GiB, remade when the standard preview is newer). A standard preview
             no larger than that, or one that cannot be made now, answers
             instead.
             2026-12-19 (grid_thumbs, M123): "thumb" asks for the grid thumbnail,
             shorter side 512 px and longer side at most 1024 px (quality 76),
             made ahead of time from the standard preview by a background
-            worker (or on first request) and kept in .system/thumbs (not
-            backed up, removed with the original, oldest removed beyond
-            8 GiB, remade when the standard preview is newer). A standard
-            preview already about that size answers instead; when one cannot
-            be made now the small preview answers.
+            worker (or on first request) and kept in .system/thumbs (in
+            backups since M133, removed with the original, oldest removed
+            beyond 8 GiB, remade when the standard preview is newer). A
+            standard preview already about that size answers instead; when
+            one cannot be made now the small preview answers.
+            M133: backups do not hold the standard previews. After a restore
+            the server makes them again in the background; until then the
+            first request for one waits while it is made.
           schema: {type: string, enum: [large, small, thumb]}
       responses:
         '200': {description: 'JPEG preview, longer side at most 2048 px (averaged, quality 86; previews made before 2026-12-07 stay 1600 px), the large one with size=large or the small one with size=small, the thumbnail with size=thumb'}
@@ -5347,6 +5359,9 @@ components:
         warnings: {type: integer, description: 'Backup: originals missing or damaged in the library. Check: previews that did not verify'}
         same_device: {type: boolean, description: The backup folder is on the storage disk (no protection against a failed disk)}
         pruned: {type: integer}
+        removed_originals: {type: integer, description: 'Backup (M133): originals of photos deleted for good that no remaining snapshot holds, removed from the backup folder'}
+        removed_bytes: {type: integer}
+        tidy_skipped: {type: boolean, description: 'Backup (M133): such originals were not looked for because a snapshot cannot be read (absent: false)'}
     Folder:
       type: object
       required: [id, name, created_at, role, can_read, can_upload]

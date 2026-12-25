@@ -8,7 +8,7 @@
 #   bash scripts/install-backup-macos.sh --uninstall
 #
 #   BACKUP_DIR       registered once with: withalbum-server backup -init -to BACKUP_DIR
-#   --keep N         snapshots to keep (default 14; originals are shared and stay)
+#   --keep N         snapshots to keep (default 14; a photo deleted for good leaves with the last one that holds it)
 #   --at HH:MM       daily start time (default 03:00). A Mac that is asleep then
 #                    runs the job when it wakes (launchd coalesces missed runs).
 #   --verify-weekly  also run "verify -hash" every Sunday at 04:00

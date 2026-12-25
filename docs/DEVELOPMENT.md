@@ -92,7 +92,7 @@ GitHub Releases는 git의 'release/' 폴더가 아니라 GitHub Releases 화면�
 - macOS 바이너리는 **서명·공증되지 않은 ZIP**입니다. 메뉴 막대 앱 DMG는 `scripts/build-macos-app.sh`로 직접 빌드할 수 있지만 서명·공증 전이라 다른 Mac에서는 Gatekeeper가 막습니다(서명·공증은 관리자 작업, 미수행). 로그인 전 상시 실행(시스템 서비스)은 없습니다. 앱과 `scripts/install-macos.sh`의 LaunchAgent는 사용자가 로그인한 세션에서만 동작합니다.
 - **외장 디스크를 다시 연결하면 서버를 재시작해야 쓰기가 재개됩니다**(장치 번호가 같아도). 실행 중 저장소가 한 번 사라지면 서버는 재시작 전까지 모든 쓰기를 `503 storage_unavailable`로 거부하고 health `storage: unavailable`을 유지합니다 — 분리된 마운트에서 열었던 DB 핸들과 인스턴스 잠금을 다시 믿지 않기 위해서입니다(M37 혼돈 시험에서 발견해 수정). 실행 중인 프로세스는 launchd KeepAlive가 재시작하지 않으므로 메뉴 막대 앱의 "다시 시작" 또는 `launchctl kickstart -k gui/$(id -u)/org.withalbum.server`.
 - **디스크 UUID:** 볼륨 마커에 디스크 UUID(macOS 볼륨 UUID, Linux는 `/dev/disk/by-uuid`가 있을 때)를 기록하고 기동 때 대조해, 다른 디스크로 복사된 마커는 `SECURITY` 오류로 거부합니다. 이전 버전 마커는 첫 기동 때 그 디스크의 UUID를 채택합니다(로그). 라이브러리를 의도적으로 새 디스크에 복제했다면 서버를 멈추고 `-adopt-disk`. UUID를 읽을 수 없는 파일 시스템(일부 네트워크·FUSE, Linux btrfs 하위 볼륨 등)은 마커와 장치 번호로만 구분합니다. 실제 외장 디스크(exFAT/HFS+)의 UUID 동작은 실기기 미검증입니다.
-- **백업:** `backup -to DIR -keep N`(보존 개수), launchd 예약 실행 스크립트 `scripts/install-backup-macos.sh`, 자동 복원 훈련 `scripts/restore-drill.sh`가 있습니다. 원격/클라우드 백업, 백업 대상 원본 정리(GC), 메뉴 막대 앱의 백업 설정 화면은 없습니다. 실제 launchd 예약 실행은 실기기 미검증입니다.
+- **백업:** `backup -to DIR -keep N`(보존 개수), launchd 예약 실행 스크립트 `scripts/install-backup-macos.sh`, 자동 복원 훈련 `scripts/restore-drill.sh`가 있습니다. 어느 스냅샷에도 없는 원본은 백업 뒤에 대상에서 지웁니다(M133, 다른 라이브러리의 스냅샷은 건드리지 않음). 원격/클라우드 백업과 메뉴 막대 앱의 백업 설정 화면은 없습니다. 실제 launchd 예약 실행은 실기기 미검증입니다.
 - **규모:** 합성 라이브러리(실제 사진 아님) 10만·50만 자산에서 기동·동기화 스냅샷·이벤트·업로드·verify 시간과 메모리를 측정했습니다: [`docs/PERFORMANCE.md`](PERFORMANCE.md). 동기화 페이지·업로드 시간은 크기와 무관했지만, **서버 기동(모든 원본 크기 확인)은 50만 원본에서 약 45초**(10만은 1.1초, 파일 시스템 vnode 캐시 한계)이고 그동안 `/health`가 응답하지 않습니다. 실제 사진 크기의 파일·HDD·Raspberry Pi에서는 측정하지 않았습니다.
 - LAN은 자체 서명 TLS + 공개키 지문 핀만 지원합니다(브라우저 경고). 앱의 핀닝은 실기기에서 검증하지 않았습니다. 인터넷 접속·원격 중계는 없습니다.
 - HEIC·영상 미리보기는 `sips`/`ffmpeg`가 있을 때만 만들어집니다(없으면 원본만 보관, `unsupported`). Linux 외부 도구는 미검증입니다.
@@ -331,7 +331,7 @@ WithAlbumRoot/
 **부분 해결(M6)** 커밋 순서(staging fsync → pool rename → 디렉터리 fsync → DB tx, tx 안에서 COMMIT 직전 볼륨·pool 파일 재확인), 기동 재조정(incoming 정리, 고아 → orphans/ 격리, 누락·크기 불일치 보고), 여유 공간 사전검사 507, ENOSPC/EIO/SQLITE_BUSY 구분, darwin F_FULLFSYNC(SQLite PRAGMA fullfsync), 단일 인스턴스 flock. 장애 주입·SIGKILL 테스트로 검증, 전원 차단·실기기 미검증.
 **부분 해결(M14)** `verify -hash` 전수 해시 scrub(같은 크기 손상 감지), orphans/ 자동 삭제 안 함 정책 문서화, `backup`/`restore`(스냅샷·매니페스트·검증 후 원자적 교체·저널 크래시 복구). 실기기 미검증.
 **부분 해결(M37)** 마커 disk_uuid(macOS getattrlist ATTR_VOL_UUID, Linux /dev/disk/by-uuid) 대조로 복사된 마커 거부, 한 번 사라진 볼륨은 재시작 전까지 거부(latch), hdiutil 디스크 이미지 혼돈 시험 100회(docs/CHAOS_RESULTS.md), backup -keep, 복원 훈련 스크립트.
-남은 것: statfs 마운트 지점 대조, 점진 scrub·마지막 검사 시각 기록, 백업 대상 GC, 실제 전원 차단.
+남은 것: statfs 마운트 지점 대조, 점진 scrub·마지막 검사 시각 기록, 실제 전원 차단.
 CAS pool 원본에 대해 해시가 같더라도 멀티파일 Live Photo, 메타데이터/자산 ID/폴더 연결은 별도 객체.
 여러 계정·동시 업로드·디스크 전원 차단·DB 커밋 전후 실패·중복 응답 손실에서 원본 손실 없이 재시도.
 최종 원본은 불변(immutable) 처리, 파일 경로 외부 노출 금지, Finder로 옮기는 폴더와 시스템 pool 분리.
@@ -446,7 +446,7 @@ GitHub에 곧바로 public push, Release 발행, 실제 원본 정리/삭제 등
 | `internal/legacyimport/` | **실행됨(`migrate-legacy`):** state.json → SQLite 무손실 이관. dry-run 기본, `-apply` 시 백업 → 임시 DB에 단일 트랜잭션 → 전 행 대조 검증 → 원자적 rename → state.json 보존 rename. 단계별 크래시·결함 입력 테스트 |
 | `internal/blobstore/` | **실행됨:** 업로드 임시 저장(해시·크기·MIME, HEIC/MOV 등 ISO BMFF 판별), pool 승격(원자적 rename, 0400, 접두 디렉터리별 직렬화), 재개 업로드 부분 파일(`.system/uploads`), JPEG 프리뷰, 선택적 외부 변환기(sips·ffmpeg), 동영상 재생용 경량본(avconvert·ffmpeg, `.system/playback`) |
 | `internal/integrity/` | **실행됨(`verify`):** 읽기 전용 무결성 검사 — DB integrity_check·foreign_key_check, 원본 존재·크기·(`-hash`) SHA-256, 손상 원본의 자산·폴더 보고, 프리뷰 누락·미참조 pool 파일·orphans 집계 |
-| `internal/backup/` | **실행됨(`backup`/`restore`):** `VACUUM INTO` 스냅샷 + 원본 증분 복사(복사 중 해시 검증) + 매니페스트, 백업 대상 마커·잠금. 복원은 전수 검증 → 스테이징 → 세션 폐기·감사 → 저널 → 원자적 rename(기존 데이터 보존). 단계별 크래시·손상 백업·업로드 중 백업 테스트 |
+| `internal/backup/` | **실행됨(`backup`/`restore`):** `VACUUM INTO` 스냅샷 + 원본 증분 복사(복사 중 해시 검증) + 목록용 썸네일 + 매니페스트(형식 2), 백업 대상 마커·잠금, 어느 스냅샷에도 없는 파일 정리(`tidy.go`). 복원은 전수 검증 → 스테이징 → 세션 폐기·감사 → 저널 → 원자적 rename(기존 데이터 보존). 단계별 크래시·손상 백업·업로드 중 백업 테스트 |
 | `server/maint.go` | **실행됨(콘솔):** `verify`·`backup`·`restore` 명령과 잠금 정책(verify·backup은 서버 실행 중 가능, restore는 중지 필요) |
 | `server/main_test.go` 및 각 패키지 `*_test.go` | **테스트:** 현 PoC 동작 확인, 볼륨 소실 시 503 fail-closed, 프로덕션 안전성 테스트 아님 |
 | `internal/db/` | **실행됨:** `Open`(모든 연결에 foreign_keys/WAL/synchronous=FULL/busy_timeout, 트랜잭션은 BEGIN IMMEDIATE), `Migrate`(`migrations/*.sql` 내장, `PRAGMA user_version`, 상위 버전 거부, integrity_check), 스키마 트리거·FK 테스트 |

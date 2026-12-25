@@ -80,7 +80,15 @@ func (s *Server) ProcessThumbs(ctx context.Context) (int, error) {
 			stop = err
 			break
 		}
-		if _, err := s.blobs.Thumb(sha); err != nil && !errors.Is(err, blobstore.ErrNoThumb) {
+		err := s.blobs.EnsurePreview(ctx, sha)
+		if err == nil {
+			_, err = s.blobs.Thumb(sha)
+		}
+		if ctx.Err() != nil {
+			stop = ctx.Err()
+			break
+		}
+		if err != nil && !errors.Is(err, blobstore.ErrNoThumb) {
 			if s.vol.Check() != nil {
 				stop = err
 				break

@@ -979,7 +979,7 @@ func (s *Server) download(preview bool) albumHandler {
 			errorReply(w, 404, "preview_not_ready")
 			return
 		}
-		path, size := s.blobs.PreviewPath(asset.SHA256), "standard"
+		path, size := "", "standard"
 		// 2026-12-07: the viewer asks for ?size=large (large_previews): a
 		// sharper preview made from the original on first request. When
 		// there is none (video, small original, no converter) or it cannot
@@ -992,8 +992,31 @@ func (s *Server) download(preview bool) albumHandler {
 		// 2026-12-19 (M123): ?size=thumb (grid_thumbs) is lighter still and
 		// made ahead of time by the thumbnail worker (see blobstore Thumb);
 		// when there is none the small preview answers as for ?size=small.
+		// M133: after a restore the standard preview may be missing until it
+		// is made again. Whatever is made from it (a thumbnail that is not
+		// there, the small preview) and the standard preview itself have it
+		// made now; a thumbnail that is there and the large preview (made
+		// from the original) do not wait for it.
+		standard := func() bool {
+			if path != "" {
+				return true
+			}
+			err := s.blobs.EnsurePreview(r.Context(), asset.SHA256)
+			if err == nil {
+				path = s.blobs.PreviewPath(asset.SHA256)
+				return true
+			}
+			if r.Context().Err() == nil {
+				log.Printf("preview %s: missing and not made again: %v", asset.SHA256[:12], err)
+				errorReply(w, 404, "preview_not_ready")
+			}
+			return false
+		}
 		q := r.URL.Query().Get("size")
 		if q == "thumb" {
+			if !s.blobs.HasThumb(asset.SHA256) && !standard() {
+				return
+			}
 			switch p, err := s.blobs.Thumb(asset.SHA256); {
 			case err == nil:
 				path, size, q = p, "thumb", ""
@@ -1006,6 +1029,9 @@ func (s *Server) download(preview bool) albumHandler {
 		}
 		switch q {
 		case "small":
+			if !standard() {
+				return
+			}
 			switch p, err := s.blobs.SmallPreview(asset.SHA256); {
 			case err == nil:
 				path, size = p, "small"
@@ -1023,6 +1049,9 @@ func (s *Server) download(preview bool) albumHandler {
 			default:
 				log.Printf("large preview %s: %v", asset.SHA256[:12], err)
 			}
+		}
+		if !standard() {
+			return
 		}
 		w.Header().Set("Content-Type", "image/jpeg")
 		w.Header().Set("X-Preview-Size", size)

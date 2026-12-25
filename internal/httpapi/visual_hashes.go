@@ -83,7 +83,15 @@ func (s *Server) ProcessVisualHashes(ctx context.Context) (int, error) {
 			stop = err
 			break
 		}
-		h, err := s.blobs.VisualHash(sha)
+		var h uint64
+		err := s.blobs.EnsurePreview(ctx, sha)
+		if err == nil {
+			h, err = s.blobs.VisualHash(sha)
+		}
+		if ctx.Err() != nil {
+			stop = ctx.Err()
+			break
+		}
 		if err != nil {
 			if s.vol.Check() != nil {
 				stop = err
