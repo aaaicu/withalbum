@@ -295,7 +295,7 @@ func runRestore(args []string, stdout, stderr io.Writer) int {
 	case report.Resumed:
 		fmt.Fprintf(stdout, "restore: finished the interrupted restore of snapshot %s. Run restore again only if you want another snapshot.\n", report.BackupID)
 	default:
-		fmt.Fprintf(stdout, "restore: OK snapshot %s (%s) restored into %s\n  originals: %d (%d bytes), thumbnails and previews: %d, sessions revoked: %d (every device must sign in again)\n  the server makes the full-screen previews again in the background after it starts\n",
+		fmt.Fprintf(stdout, "restore: OK snapshot %s (%s) restored into %s\n  originals: %d (%d bytes), thumbnails and previews: %d, sessions revoked: %d (every device must sign in again)\n  full-screen previews the backup does not hold are made again in the background after the server starts\n",
 			report.BackupID, report.CreatedAt, root, report.Blobs, report.BlobBytes, report.Thumbs+report.Previews, report.SessionsRevoked)
 	}
 	if report.PreservedPath != "" {
