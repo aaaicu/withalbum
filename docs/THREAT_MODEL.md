@@ -59,7 +59,7 @@ marks what is not mitigated or not tested.
 | I | IDOR across albums | Folder from path + membership per request; asset must be linked to that folder | `TestAuthzMatrix`, `TestAuthzMatrixCrossFolderIDs`, `TestACLMatrix` |
 | I | Stored HTML/SVG runs in the server origin | Originals: `Content-Disposition: attachment`, CSP `sandbox`, nosniff | `TestStoredHTMLIsNotServedAsDocument` |
 | I | DNS rebinding to the loopback listener | 421 unless Host is loopback | `TestLoopbackHostOnly` |
-| D | Slow clients, big headers | ReadHeaderTimeout 10 s (also TLS handshake), 64 KiB headers, JSON 8 KiB within 30 s; uploads only after authentication | `security_test.go`; **GAP**: no per-client connection cap on the LAN (accepted, home LAN) |
+| D | Slow clients, big headers | ReadHeaderTimeout 10 s (also TLS handshake), 64 KiB headers, JSON 8 KiB within 30 s, any body that brings no byte for 2 min ends its request, refused or not (M129); uploads only after authentication | `security_test.go`, `TestSilentPhoneIsDropped`, `TestJSONBodyThatNeverEnds`; **GAP**: no per-client connection cap on the LAN (accepted, home LAN) |
 | D | Disk filling | Free-space reserve, upload session reservation, 16 open sessions per account | `TestMinFreeBytes`, `uploads_test.go` |
 | E | A role does more than allowed | One policy table, panic on undeclared routes, exhaustive role × route × transport matrix | `TestAuthzMatrix`, `TestAuthzMatrixCoversEveryRoute` |
 | E | Server process compromise = host compromise | Runs as the logged-in user (LaunchAgent / systemd --user); refuses root since M41 | `TestRefuseRoot` |
@@ -124,7 +124,8 @@ marks what is not mitigated or not tested.
 |---|---|---|---|
 | D/E | Malformed EXIF/HEIF/QuickTime | Pure Go, ReaderAt budget (1 MiB, 4096 reads), box/IFD/segment count limits | `FuzzExtract`, `FuzzDuration`, `FuzzExtractLocation`, `FuzzISO6709`, `FuzzExtractMediaInfo`, `FuzzStillIdentifier`, `FuzzVideoIdentifier` |
 | D | Decompression bomb in the built-in decoder | `DecodeConfig` first, 40 MP cap (JPEG 120 MP: 1.5–4 bytes a pixel decoded, preview scaled row by row without a full-size copy — 108 MP measured at 187 MiB peak), one decode at a time, panic recovered | `blobstore` tests |
-| D | Decompression bomb through `sips` | Refused above 120 MP before conversion (M41), 256 MiB input, 90 s, one at a time | `TestSipsRefusesHugeCanvas`; **GAP (open, low)**: no total memory limit for the tools |
+| D | Decompression bomb through `sips` | Refused above 120 MP before conversion (M41), 256 MiB input, 90 s, one at a time | `TestSipsRefusesHugeCanvas` |
+| D | A crafted file makes `ffmpeg`, `heif-dec` or `sips` take all memory | The tool is killed above a limit (half of the computer's memory, 60% of the container's, at most 3 GiB; looked at ten times a second), one at a time (M129) | `TestToolMemoryLimit` |
 | E | Argument or protocol injection into `ffmpeg`/`sips` | Absolute tool path, argument array, no shell, minimal env, `-protocol_whitelist file`, `-format_whitelist`, source is a hex pool path | `TestRunToolMinimalEnvironment`, `TestConverterContract` |
 | T | Tool modifies the original | Original 0400, size/mode/mtime compared before and after | `TestConverterContract` (tamper mode) |
 | I | Location leaks | API hides `location` per album/uploader setting on every asset JSON path (snapshot, sync events, social); previews carry no metadata. **Originals are byte for byte, GPS included** (documented) | `TestHideLocation`, `TestHideMyLocation`, `TestLocationWithSocial`, `TestPreviewsCarryNoLocation` |

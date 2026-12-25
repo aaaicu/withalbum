@@ -39,10 +39,9 @@ import (
 // ffmpeg is limited to local files (-protocol_whitelist file) and to the
 // usual container formats (-format_whitelist), so a crafted "video" cannot
 // make it read other files or the network, and to one thread and 256 MiB
-// per allocation. There is no portable way to cap a child's total memory
-// from Go without cgo or a shell; conversions run one at a time
-// (convertSlots) and still images larger than maxConvertInput are not
-// converted.
+// per allocation. A tool that takes too much memory is killed (toolmem.go);
+// conversions run one at a time (convertSlots) and still images larger than
+// maxConvertInput are not converted.
 
 // Converter runs one external preview tool.
 type Converter struct {
@@ -523,7 +522,7 @@ func runToolLimit(ctx context.Context, path string, args []string, dir string, l
 	cmd.Stderr = output
 	cmd.WaitDelay = 5 * time.Second
 	isolateProcess(cmd)
-	err := cmd.Run()
+	err := runGuarded(cmd, toolMemoryLimit(), nil)
 	text := output.buf.String()
 	if ctx.Err() == context.DeadlineExceeded {
 		return text, fmt.Errorf("timed out after %s", convertTimeout)

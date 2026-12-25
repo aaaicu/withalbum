@@ -42,7 +42,8 @@ def shares_of(sim: np.ndarray) -> np.ndarray:
 
 
 def prepare(data: bytes) -> np.ndarray:
-    im = Image.open(io.BytesIO(data))
+    # The server only ever sends JPEGs it made: no other decoder is reachable.
+    im = Image.open(io.BytesIO(data), formats=["JPEG"])
     im.draft("RGB", (448, 448))  # JPEG: decode at a reduced size
     im = im.convert("RGB").resize((224, 224), Image.BICUBIC)
     a = np.asarray(im, dtype=np.float32) / 255.0

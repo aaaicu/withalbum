@@ -1549,6 +1549,7 @@
       }
       if (st.out === 'funnel') todo.push(['warn', '집 밖 연결이 인터넷에 공개돼 있어요', '로그인 화면이 누구에게나 보여요. 2단계 인증을 켜거나 사설 VPN으로 바꾸길 권해요.', '접속 방식 보기', 'server']);
       if (b && b.same_disk === true) todo.push(['warn', '백업이 사진과 같은 디스크에 있어요', '디스크가 고장 나면 둘 다 잃어요. 다른 디스크를 백업 디스크로 고르세요.', '백업 디스크 고르기', 'backup']);
+      if (b && b.configured && b.target_state && b.target_state !== 'ok') todo.push(['warn', '백업 디스크가 연결돼 있지 않아요', b.container ? '백업이 멈춰 있어요. 디스크를 꽂고 .env의 WITHALBUM_BACKUP_DISK를 확인한 뒤 docker compose up -d 를 실행하세요.' : '백업이 멈춰 있어요. 디스크를 다시 연결하세요.', '백업 보기', 'backup']);
       if (b && b.last_check && !b.last_check.ok) todo.push(['warn', '백업 검사에서 문제가 나왔어요', '이 백업으로는 복원이 안 될 수 있어요. 새로 백업한 뒤 다시 검사하세요.', '백업 보기', 'backup']);
       if (b) {
         const lastOK = b.last && b.last.ok ? new Date(b.last.finished_at) : null;
@@ -3036,7 +3037,7 @@
         $('bkState').textContent = b.disk_choice
           ? '아직 백업 폴더를 정하지 않았어요. 아래에서 백업할 디스크를 고르면 지금 백업을 누를 수 있어요.'
           : b.container
-          ? 'Docker로 실행 중인 서버예요. 백업 디스크를 고르려면 서버 컨테이너에 외장 디스크가 연결돼 있어야 해요. 최신 compose.yaml로 업데이트하면 자동으로 연결돼요(docs/DOCKER.md의 "백업").'
+          ? 'Docker로 실행 중인 서버예요. 서버 컴퓨터의 .env에 WITHALBUM_BACKUP_DISK=/Volumes/디스크이름 을 적고 docker compose up -d 를 실행하면 여기서 고를 수 있어요(docs/DOCKER.md의 "백업").'
           : '백업 디스크는 서버 컴퓨터(이 Mac)에서 정해요. 그 컴퓨터의 브라우저 주소창에 127.0.0.1:8787 을 넣어 관리 화면을 열고 서버 › 백업에서 디스크를 고르면 이 버튼이 켜져요.';
       } else if (b.last) {
         $('bkState').textContent = b.last.ok ? '마지막 백업은 정상이에요.' : '마지막 백업이 실패했어요 · ' + bkErr(b.last.error);
@@ -3051,7 +3052,7 @@
       }
       fact('마지막 백업', b.last ? (b.last.ok ? bkWhen(b.last.finished_at) : '실패 · ' + bkErr(b.last.error)) : '없음');
       fact('자동 백업', b.schedule === 'off' ? '꺼짐' : bkPlan(b) + (b.next_run ? ' · 다음 ' + bkWhen(b.next_run) : ''));
-      if (!b.local && b.target_disk) fact('백업 디스크', b.target_disk);
+      if (!b.local && b.configured && b.host_disks) fact('백업 디스크', (b.target_disk || '모름') + (b.target_state && b.target_state !== 'ok' ? ' (지금 연결돼 있지 않아요)' : ''));
       if (b.local && b.target) fact('백업 폴더', b.target + (b.target_state === 'missing' ? ' (지금 없음 — 디스크 연결을 확인하세요)' : b.target_state === 'not_registered' ? ' (등록 안 됨)' : ''));
       if (b.same_disk === true) fact('주의', '백업 폴더가 사진 보관 디스크와 같은 디스크에 있어요. 디스크가 고장 나면 둘 다 잃어요 — 다른 디스크를 고르세요.');
       if (typeof b.target_free_bytes === 'number') fact('백업 디스크 여유', fmtBytes(b.target_free_bytes) + (b.target_total_bytes ? ' / ' + fmtBytes(b.target_total_bytes) : ''));
@@ -3119,7 +3120,7 @@
         // 2026-12-08: say why nothing can be chosen.
         const why = (r.notes || []).map(n => el('li', {className: 'row', text: n}));
         $('bkDisks').replaceChildren(el('li', {className: 'row', text: b.container
-          ? '고를 수 있는 외장 디스크가 안 보여요. 서버 컴퓨터에 백업용 외장 디스크(사진 디스크와 다른 것)를 연결하세요. 연결했는데도 안 보이면 서버 컴퓨터에서 docker compose restart withalbum 을 실행한 뒤 이 화면을 새로 고치세요.'
+          ? '연결된 백업 디스크가 없어요. 서버 컴퓨터에 백업용 외장 디스크(사진 디스크와 다른 것)를 꽂고, 서버 폴더의 .env에 WITHALBUM_BACKUP_DISK=/Volumes/디스크이름 을 적은 뒤 docker compose up -d 를 실행하세요. 그다음 이 화면을 새로 고치면 디스크가 나와요.'
           : '고를 수 있는 디스크가 안 보여요. 백업용 외장 디스크를 연결해 주세요.'}), ...why);
         return;
       }

@@ -1009,7 +1009,7 @@ paths:
                 properties:
                   code: {type: string}
                   browser: {type: string, description: 'e.g. "Chrome · Windows"; may be empty'}
-                  ip: {type: string}
+                  ip: {type: string, description: 'The browser''s address; empty when the server cannot know it (Docker: every connection from home arrives from the forwarding container)'}
                   created_at: {type: string, format: date-time}
                   expires_at: {type: string, format: date-time}
         '401': {description: unauthorized}
@@ -1867,14 +1867,15 @@ paths:
       summary: Dashboard backup state, schedule, last results (SERVER_ADMIN only)
       description: >-
         The same backup as "withalbum-server backup -to DIR" (M89), started
-        from the dashboard or on a schedule while the server runs. target,
-        target_state and snapshots (paths) are present only for an
-        administrator on this computer (local true: the main listener from a
-        loopback address). Restoring stays a console command (the server must
+        from the dashboard or on a schedule while the server runs. target
+        and snapshots (paths) are present only for an administrator on this
+        computer (local true: the main listener from a loopback address).
+        Restoring stays a console command (the server must
         stop). M113: disk_choice (this caller may list and choose a backup
         disk: on this computer, or in Docker with host disks mounted from any
         device on the home network), container, host_disks, and for such a
-        remote caller target_disk (the chosen disk's name, no path).
+        remote caller target_disk (the chosen disk's name, no path) and
+        target_state (M129: whether that disk is there).
       responses:
         '200':
           description: Backup state
@@ -1901,7 +1902,7 @@ paths:
                   last_check: {$ref: '#/components/schemas/BackupRun'}
                   next_run: {type: [string, 'null'], format: date-time, description: Next scheduled backup}
                   target: {type: string, description: 'Backup folder (local only; empty: none)'}
-                  target_state: {type: string, enum: [unset, ok, missing, not_registered, unavailable], description: local only}
+                  target_state: {type: string, enum: [unset, ok, missing, not_registered, unavailable], description: 'On this computer, and in Docker with a disk mounted (M129)'}
                   same_disk: {type: boolean, description: 'M104: the backup folder is on the disk of the photo library (absent when unknown or no folder)'}
                   target_free_bytes: {type: integer, description: 'M104: free bytes of the backup disk (absent when unknown)'}
                   target_total_bytes: {type: integer, description: 'M104: size of the backup disk (absent when unknown)'}
@@ -3601,7 +3602,11 @@ paths:
         completely or not at all; if the connection breaks during a chunk
         without it, the bytes that arrived are kept (ask GET for the
         offset). Requests on one session are serialized: a second one
-        while another runs is 409 upload_busy (Retry-After: 1). If the
+        while another runs is 409 upload_busy (Retry-After: 1). A chunk
+        that has brought no byte for a second is interrupted instead, and
+        the new request goes on: a phone that changed networks leaves its
+        old connection half open. A body that brings no byte for two
+        minutes ends its request. If the
         server finds the stored bytes shorter than recorded (lost), it
         restarts the session: 409 offset_mismatch with offset 0.
       parameters:

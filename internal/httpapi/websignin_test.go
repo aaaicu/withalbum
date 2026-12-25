@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/aaaicu/withalbum/internal/auth/ratelimit"
+	"github.com/aaaicu/withalbum/internal/httpapi"
 )
 
 // M109: a browser asks, the app approves with the code, the browser gets a
@@ -91,4 +92,23 @@ func TestWebSignInGuessLimited(t *testing.T) {
 		wantStatus(t, "guess", e.call(t, "POST", "/api/v1/me/web-sign-ins/lookup", map[string]string{"code": "123456"}, bearer(app)), 404, "code_not_found")
 	}
 	wantStatus(t, "limited", e.call(t, "POST", "/api/v1/me/web-sign-ins/lookup", map[string]string{"code": "123456"}, bearer(app)), 429, "rate_limited")
+}
+
+// TestWebSignInAddressInContainer (M129): in Docker every connection from
+// home has the forwarding container's address; the person approving is not
+// shown it as if it were the browser's.
+func TestWebSignInAddressInContainer(t *testing.T) {
+	for _, c := range []struct {
+		container bool
+		want      string
+	}{{false, "192.168.0.20"}, {true, ""}} {
+		e := newACLEnvWith(t, func(cfg *httpapi.Config) { cfg.Container = c.container })
+		start := wantJSON(t, "start", e.adminFrom(t, "root", lanPC, "POST", "/api/v1/auth/web-sign-in",
+			`{"device_name":"Dashboard","platform":"web"}`), 201)
+		look := wantJSON(t, "lookup", e.adminFrom(t, "root", lanPC, "POST", "/api/v1/me/web-sign-ins/lookup",
+			`{"code":"`+start["code"].(string)+`"}`), 200)
+		if ip, ok := look["ip"].(string); !ok || ip != c.want {
+			t.Errorf("container %v: address %v, want %q", c.container, look["ip"], c.want)
+		}
+	}
 }

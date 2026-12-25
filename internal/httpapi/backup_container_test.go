@@ -88,3 +88,38 @@ func TestContainerNoDisks(t *testing.T) {
 		t.Fatalf("disks %v", m)
 	}
 }
+
+// TestContainerOneBackupDisk (M129): compose.yaml mounts only the backup
+// disk. The dashboard shows its name on the host, never the mount path.
+func TestContainerOneBackupDisk(t *testing.T) {
+	empty, mount := t.TempDir(), t.TempDir()
+	e := newACLEnvWith(t, func(c *httpapi.Config) {
+		c.Container, c.HostDisks = true, empty
+		c.BackupDisk = httpapi.MountedDisk{Name: "Backup SSD", Path: mount}
+	})
+	dm := wantJSON(t, "disks", e.adminFrom(t, "root", lanPC, "GET", "/api/v1/admin/backup/disks", ""), 200)
+	disks := dm["disks"].([]any)
+	if len(disks) != 1 || disks[0].(map[string]any)["name"] != "Backup SSD" {
+		t.Fatalf("disks %v", disks)
+	}
+	path := disks[0].(map[string]any)["path"].(string)
+	wantJSON(t, "choose", e.adminFrom(t, "root", lanPC, "PUT", "/api/v1/admin/backup/settings",
+		`{"disk":"`+path+`","schedule":"daily","hour":3,"weekday":0,"keep":14}`), 200)
+	wantJSON(t, "run", e.adminFrom(t, "root", lanPC, "POST", "/api/v1/admin/backup/run", "{}"), 202)
+	m := e.waitBackupIdle(t)
+	if last, _ := m["last"].(map[string]any); last == nil || last["ok"] != true {
+		t.Fatalf("backup %v", m["last"])
+	}
+	m = wantJSON(t, "state after", e.adminFrom(t, "root", lanPC, "GET", "/api/v1/admin/backup", ""), 200)
+	if m["target_disk"] != "Backup SSD" || m["target_state"] != "ok" || m["target"] != nil {
+		t.Fatalf("state %v", m)
+	}
+	// The disk is gone: the dashboard is told, without a path.
+	if err := os.RemoveAll(filepath.Join(mount, httpapi.BackupFolderName)); err != nil {
+		t.Fatal(err)
+	}
+	m = wantJSON(t, "gone", e.adminFrom(t, "root", lanPC, "GET", "/api/v1/admin/backup", ""), 200)
+	if m["target_state"] != "missing" || m["target_disk"] != "Backup SSD" {
+		t.Fatalf("gone %v", m)
+	}
+}

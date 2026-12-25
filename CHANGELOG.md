@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.39] — 2026-12-25 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.39.md](docs/releases/v0.1.0-alpha.39.md)
+
+### Security (pre-release audit, M129)
+- **Docker: only the backup disk is mounted.** `compose.yaml` mounted every external disk of the computer (`/Volumes`) into the server container. Now it mounts the one disk named in `.env` (`WITHALBUM_BACKUP_DISK=/Volumes/<name>`), and none by default. **Before updating, add that line**, otherwise the photo server runs but its backups stop (the dashboard says so). A backup folder chosen earlier on that disk keeps working. `WITHALBUM_DISKS=/Volumes` still mounts all of them for people who swap disks.
+- Built with Go 1.27.5: `go.mod` names the toolchain and the Docker image must match it. The Mac DMG is no longer built when `govulncheck` finds a known vulnerability (alpha.38's DMG had Go 1.27.2).
+- Preview and playback tools (`sips`, `heif-dec`, `ffmpeg`, `avconvert`) are killed when they take too much memory: half of the computer's, 60% of the container's, at most 3 GiB.
+- Photo classifier image: Pillow 13, Python 3.13 and ONNX Runtime 1.32; it decodes JPEG only. Rebuild it with `docker compose --profile ai build --pull classifier`.
+- `SECURITY.md` names a private way to report a vulnerability.
+
+### Fixed
+- **A phone that changes networks goes on with its upload at once.** Its old connection stays half open, and the request on it kept the upload session: every attempt over the new network was refused as busy until TCP gave the old one up, minutes later. A chunk that has brought no byte for a second now gives way to the next request for the same upload.
+- A request whose body stays away ends after two minutes, also when it was refused before the body was read; before, anybody could keep a connection for nothing that way.
+
+### Changed
+- `GET /admin/backup` also gives a remote administrator `target_state` (Docker with a disk mounted), and the dashboard warns when the backup disk is not connected.
+- Approving a dashboard sign-in in the app no longer shows the forwarding container's address as if it were the browser's (Docker): `ip` is empty.
+- Documentation of the connection rules: a pin mismatch at the home address on another Wi-Fi means "not our server here", so apps go on with the public URL or the relay, held to the same pin.
+
 ## [0.1.0-alpha.38] — 2026-12-20 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.38.md](docs/releases/v0.1.0-alpha.38.md)

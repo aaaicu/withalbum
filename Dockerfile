@@ -7,7 +7,8 @@
 # copies) and libheif's heif-dec (HEIC/HEIF/AVIF stills; there is no sips
 # on Linux).
 
-ARG GO_VERSION=1.27.4
+# Keep equal to the toolchain line of go.mod (a test checks it).
+ARG GO_VERSION=1.27.5
 ARG DEBIAN_RELEASE=trixie
 
 FROM golang:${GO_VERSION}-${DEBIAN_RELEASE} AS build

@@ -5,9 +5,12 @@ import (
 	"context"
 	"io"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/aaaicu/withalbum/internal/httpapi"
 )
 
 func TestLANURLsSetting(t *testing.T) {
@@ -210,5 +213,78 @@ func TestHostDisksSetting(t *testing.T) {
 		if got := hostDisksSetting(c.container, env(c.v)); got != "" {
 			t.Fatalf("%s: %q", name, got)
 		}
+	}
+}
+
+// TestBackupDiskSetting (M129): one host disk, named after its folder on
+// the host; nothing without a name, outside a container or unmounted.
+func TestBackupDiskSetting(t *testing.T) {
+	mount := t.TempDir()
+	env := func(host, dir string) func(string) string {
+		return func(k string) string {
+			switch k {
+			case "WITHALBUM_BACKUP_DISK":
+				return host
+			case "WITHALBUM_BACKUP_DISK_MOUNT":
+				return dir
+			}
+			return ""
+		}
+	}
+	if got := backupDiskSetting(true, env("/Volumes/Backup SSD/", mount)); got.Name != "Backup SSD" || got.Path != mount {
+		t.Fatalf("%+v", got)
+	}
+	for name, got := range map[string]httpapi.MountedDisk{
+		"not container": backupDiskSetting(false, env("/Volumes/T7", mount)),
+		"unset":         backupDiskSetting(true, env("", mount)),
+		"not mounted":   backupDiskSetting(true, env("/Volumes/T7", mount+"/nope")),
+	} {
+		if got != (httpapi.MountedDisk{}) {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+// TestComposeMountsNoDiskByDefault (M129): without a choice in .env the
+// server container reaches no external disk of the host.
+func TestComposeMountsNoDiskByDefault(t *testing.T) {
+	b, err := os.ReadFile("../compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"- ${WITHALBUM_BACKUP_DISK:-./docker/no-disk}:/backup-disk\n",
+		"- ${WITHALBUM_DISKS:-./docker/no-disk}:/host-disks\n",
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("compose.yaml lacks %q", want)
+		}
+	}
+	if strings.Contains(string(b), ":-/Volumes}") {
+		t.Error("compose.yaml mounts every disk by default")
+	}
+	if fi, err := os.Stat("../docker/no-disk"); err != nil || !fi.IsDir() {
+		t.Errorf("docker/no-disk: %v", err)
+	}
+}
+
+// TestDockerfileGoVersion (M129): the image is built with the Go release
+// go.mod asks for; an older one would carry its known vulnerabilities.
+func TestDockerfileGoVersion(t *testing.T) {
+	mod, err := os.ReadFile("../go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(string(mod), "\ntoolchain go")
+	if !ok {
+		t.Fatal("go.mod has no toolchain line")
+	}
+	want, _, _ := strings.Cut(rest, "\n")
+	docker, err := os.ReadFile("../Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(docker), "\nARG GO_VERSION="+want+"\n") {
+		t.Errorf("Dockerfile does not use Go %s (go.mod toolchain)", want)
 	}
 }
