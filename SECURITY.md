@@ -2,7 +2,9 @@
 
 WithAlbum Server is **experimental**. Accounts, device sessions, album access control, backups and a TLS-gated LAN mode exist and are tested, but the code has not had an external review or real-device testing. Do not store unique, irreplaceable or private photos only on this server, and **never expose it to the internet** (no port forwarding, no public reverse proxy). The only supported routes from outside the home are the end-to-end encrypted relay and the Tailscale Funnel TCP route below, both of which keep the pinned TLS session end to end and serve app routes only.
 
-- This repository does not yet offer a formal security disclosure channel. Configure GitHub private vulnerability reporting before relying on it.
+## Reporting a vulnerability
+
+Please report it **privately** through GitHub: [Security → Report a vulnerability](https://github.com/aaaicu/withalbum/security/advisories/new). Do not open a public issue, and do not include real photos, passwords, tokens or your server's address.
 
 ## Network exposure (M15)
 
@@ -82,9 +84,11 @@ disables both). Uploaded files are untrusted input to these tools, so:
 - `ffmpeg` may only open local files (`-protocol_whitelist file`) with the
   usual container demuxers (`-format_whitelist`), so a playlist or concat
   file disguised as a movie cannot make it read other files or the network;
-  it runs single-threaded with a 256 MiB allocation cap. Go cannot cap a
-  child's total memory without cgo or a shell; conversions run one at a
-  time and still images over 256 MiB are not converted.
+  it runs single-threaded with a 256 MiB allocation cap;
+- a tool that takes too much memory is killed (M129): the server looks at
+  it ten times a second and allows half of the computer's memory, 60% of
+  the container's limit in Docker, and never more than 3 GiB. Conversions
+  run one at a time and still images over 256 MiB are not converted.
 
 Keep the tools updated; decoder vulnerabilities in them are outside the
 server's control. Without the tools nothing is lost: the original is stored
@@ -129,9 +133,8 @@ rules of the preview tools apply, and:
 The copy is served by `GET .../assets/{asset_id}/playback` under the same
 route policy as the original (readers only, UPLOADER 403, other albums
 404), as an attachment with the sandbox CSP. It is deleted when no video
-asset in use holds the original any more. Go cannot cap a child's total
-memory without cgo or a shell; on macOS RLIMIT_AS is not enforced either.
-Keep the tools updated.
+asset in use holds the original any more. The same memory limit as for
+previews applies. Keep the tools updated.
 
 ## Live Photo bundles (M26): threat model
 
@@ -428,7 +431,7 @@ Anyone with console access to the server and write access to the storage can do 
 Internal adversarial review after the internet routes (funnel, relay) and the social, location and camera features: threat model [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) (STRIDE per entry point and actor), findings and the brief for an external reviewer in [`docs/SECURITY_REVIEW_2026-10.md`](docs/SECURITY_REVIEW_2026-10.md). Summary:
 
 - **Fixed:** remote login failures could lock an account out at home too (per-account limit now counted separately for remote and home logins); random refresh tokens from the internet took the database write lock (now refused read-only first); release binaries were built with the minimum Go version of `go.mod` (now the latest stable Go, gated by `govulncheck`); a stored filename could be `..`; `sips` decoded arbitrarily large canvases (now ≤ 120 MP); bidirectional-override and control characters in comments, album names and device labels; the server could run as root (now refused unless `WITHALBUM_ALLOW_ROOT=1`).
-- **Open:** funnel connection-slot exhaustion by slow clients (no per-client cap yet), Argon2id slot saturation (503 busy for logins during an attack), unbounded failed-login audit rows, no total memory limit for preview tools.
+- **Fixed since:** funnel connection slots per client address (at most 48 of 128), an Argon2id slot that remote logins can never take, failed-login audit rows pruned (180 days, 100,000 rows), a memory limit for the preview and playback tools (M129).
 - **Accepted:** originals keep their GPS tags even when locations are hidden in the API; a small timing difference for UPLOADER duplicates; the PROXY header is trusted from local processes (rate-limit key only); a verified backup is trusted content on restore.
 - **Automated:** CI job `security-checks` (`govulncheck` linux+darwin, `staticcheck`, `gosec` with triaged exclusions, short fuzz runs) on every PR and weekly; an exhaustive route × caller × transport authorization matrix (`internal/httpapi/authz_matrix_test.go`) that fails on any unclassified route.
 - **Still required:** an external human review (see the brief) before relying on a public route for irreplaceable photos.

@@ -4,9 +4,13 @@
 # checked by SHA-256. The running container is on the "internal" network
 # only (no route out) and never downloads anything.
 
+# Versions: check https://osv.dev before changing them (Pillow decodes the
+# images; 11.1.0 had many known holes, M129).
+ARG PYTHON_IMAGE=python:3.13.18-slim-trixie
+
 # Build stage: download the model and embed the label prompts.
-FROM python:3.12.8-slim-bookworm AS build
-RUN pip install --no-cache-dir onnxruntime==1.20.1 numpy==2.2.1 tokenizers==0.21.0 \
+FROM ${PYTHON_IMAGE} AS build
+RUN pip install --no-cache-dir onnxruntime==1.32.0 numpy==2.5.5 tokenizers==0.23.3 \
  && apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 ARG MODEL_REPO=Xenova/siglip-base-patch16-224
 ARG MODEL_REV=4649052661e53c7000355844105f8a1792088239
@@ -24,8 +28,8 @@ COPY labels.json embed_labels.py /build/
 RUN python /build/embed_labels.py /model /model /build/labels.json
 
 # Run stage: the vision model and the label embeddings only.
-FROM python:3.12.8-slim-bookworm
-RUN pip install --no-cache-dir onnxruntime==1.20.1 numpy==2.2.1 pillow==11.1.0 \
+FROM ${PYTHON_IMAGE}
+RUN pip install --no-cache-dir onnxruntime==1.32.0 numpy==2.5.5 pillow==13.0.0 \
  && useradd --system --uid 10001 classifier
 COPY --from=build /model/vision_model_quantized.onnx /model/labels.npy /model/tags.json /model/
 COPY classifier.py /app/

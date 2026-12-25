@@ -165,9 +165,11 @@ Connecting:
    **SNI = that host name** (required: Funnel routes on it), **trust = the
    paired SPKI pin**, exactly the LAN pinned client (no system CA, no
    host-name check — the server's own self-signed certificate arrives
-   through the forwarder). A pin mismatch is a security stop, never a
-   reason to try another path. HTTP/1.1 with the paired base URL; keep a
-   separate connection pool per path.
+   through the forwarder). A pin mismatch here is a security stop, never a
+   reason to try another path (a mismatch at the LAN address only means
+   that another device has it on this Wi-Fi: `RELAY_DESIGN.md`,
+   "Connecting"). HTTP/1.1 with the paired base URL; keep a separate
+   connection pool per path.
 3. Errors: connection refused/timeout/reset during the handshake = Funnel
    off or the Mac offline → next candidate, friendly message ("집 밖 연결이
    꺼져 있거나 집 Mac이 꺼져 있어요"). `403 not_available_via_relay` with

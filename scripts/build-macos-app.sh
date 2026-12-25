@@ -56,6 +56,18 @@ for tool in go swift lipo strip codesign hdiutil plutil ditto; do
   command -v "$tool" >/dev/null || { echo "Missing $tool (install Xcode and Go)" >&2; exit 1; }
 done
 
+# The standard library is compiled into the server, and nobody updates a DMG
+# by itself: alpha.38's was built with a Go that had known holes while the
+# Linux files were not (M129). go.mod's toolchain line picks the version;
+# this asks the vulnerability database about it and the dependencies.
+GOVERSION="$(cd "$REPO" && go env GOVERSION)"
+if [[ "${WITHALBUM_SKIP_VULNCHECK:-}" == 1 ]]; then
+  echo "==> $GOVERSION, known vulnerabilities NOT checked (WITHALBUM_SKIP_VULNCHECK=1): do not publish this build" >&2
+else
+  echo "==> $GOVERSION, known vulnerabilities (govulncheck, needs the internet)"
+  (cd "$REPO" && GOOS=darwin go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...)
+fi
+
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$OUT"
@@ -96,6 +108,7 @@ codesign --verify --strict "$APP"
 echo "==> checks"
 "$APP/Contents/MacOS/WithAlbumServer" --self-check
 for a in arm64 x86_64; do lipo "$APP/Contents/MacOS/WithAlbumServer" -verify_arch "$a"; lipo "$APP/Contents/Helpers/withalbum-server" -verify_arch "$a"; done
+go version "$WORK/withalbum-server-arm64" | grep -q " $GOVERSION\$" || { echo "The server was not built with $GOVERSION" >&2; exit 1; }
 if grep -a -q -F -e "$REPO" -e "$HOME" "$APP/Contents/MacOS/WithAlbumServer" "$APP/Contents/Helpers/withalbum-server"; then
   echo "The binaries contain a build machine path ($REPO or $HOME)" >&2
   exit 1

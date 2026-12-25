@@ -287,6 +287,35 @@ func (j *backupJobs) load() {
 	j.settings = st
 }
 
+// rehome points a backup folder chosen under the mount of every host disk
+// (WITHALBUM_DISKS) at the same disk's own mount (WITHALBUM_BACKUP_DISK,
+// M129), so narrowing compose.yaml's mounts does not stop the backups.
+// Only when the old place is gone and the new one is a registered backup
+// folder: another disk is never taken over.
+func (j *backupJobs) rehome(from, to string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.load()
+	old := j.settings.Target
+	if old == "" {
+		return
+	}
+	rel, err := filepath.Rel(from, old)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return
+	}
+	next := filepath.Join(to, rel)
+	if targetState(old) == "ok" || targetState(next) != "ok" {
+		return
+	}
+	j.settings.Target = next
+	if err := j.save(); err != nil {
+		log.Printf("backup settings: cannot save: %v", err)
+		return
+	}
+	log.Printf("backup settings: the backup folder is now %s (was %s)", next, old)
+}
+
 // save writes the settings atomically (mu held).
 func (j *backupJobs) save() error {
 	if j.file == "" {
@@ -728,17 +757,15 @@ func (s *Server) adminBackup(w http.ResponseWriter, r *http.Request) {
 		// container, with the host's disks mounted.
 		"disk_choice": s.diskChoice(r),
 		"container":   s.container,
-		"host_disks":  s.hostDisks != "",
+		"host_disks":  s.mountedDisks(),
 	}
-	if !local && s.hostDisks != "" && st.Target != "" {
-		// The chosen disk's name, not a path of this computer.
-		base := s.hostDisks
-		if b, err := filepath.EvalSymlinks(base); err == nil {
-			base = b // the target is stored resolved
+	if !local && s.mountedDisks() && st.Target != "" {
+		// The chosen disk's name, not a path of this computer, and whether
+		// the disk is there.
+		if name := s.mountedDiskName(st.Target); name != "" {
+			body["target_disk"] = name
 		}
-		if rel, err := filepath.Rel(base, st.Target); err == nil && !strings.HasPrefix(rel, "..") {
-			body["target_disk"] = strings.SplitN(filepath.ToSlash(rel), "/", 2)[0]
-		}
+		body["target_state"] = targetState(st.Target)
 	}
 	if s.backups.root != "" {
 		if rr := backup.ReadRestoreResult(s.backups.root); rr != nil {

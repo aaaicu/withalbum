@@ -42,8 +42,10 @@ services:
     image: withalbum-server:local
     build: .
     environment:
-      # M113: the host's disks below, offered as backup disks on the
-      # dashboard (any administrator on the home network chooses one).
+      # M113/M129: the backup disk mounted below, offered on the dashboard
+      # (any administrator on the home network chooses it). The server gets
+      # its name from here and only ever sees /backup-disk.
+      WITHALBUM_BACKUP_DISK: ${WITHALBUM_BACKUP_DISK:-}
       WITHALBUM_HOST_DISKS: /host-disks
       # The address phones use: this computer's home-network IP and port.
       WITHALBUM_LAN_URL: ${WITHALBUM_LAN_URL:?set WITHALBUM_LAN_URL in .env}
@@ -62,12 +64,16 @@ services:
       TZ: ${TZ:-Asia/Seoul}
     volumes:
       - ${WITHALBUM_DATA:?set WITHALBUM_DATA in .env}:/data
-      # M113: external disks for backups (macOS /Volumes; Linux: set
-      # WITHALBUM_DISKS=/mnt or /media in .env). The server writes only a
-      # "WithAlbum Backup" folder on the disk an administrator picks; to
-      # keep the server off every disk, point WITHALBUM_DISKS at an empty
-      # folder (docs/DOCKER.md, "백업").
-      - ${WITHALBUM_DISKS:-/Volumes}:/host-disks
+      # The backup disk (docs/DOCKER.md, "백업"): ONE external disk of this
+      # computer, WITHALBUM_BACKUP_DISK=/Volumes/<name> in .env. Besides
+      # the photo library it is the only place the server can write, so a
+      # server that is broken into cannot touch the other disks. Not set =
+      # an empty folder of this repository, no disk at all.
+      - ${WITHALBUM_BACKUP_DISK:-./docker/no-disk}:/backup-disk
+      # Every external disk of this computer (the default until alpha.38),
+      # for people who swap backup disks: WITHALBUM_DISKS=/Volumes, Linux
+      # /mnt or /media.
+      - ${WITHALBUM_DISKS:-./docker/no-disk}:/host-disks
       - oidc-keys:/keys:ro
       - mail:/mail
     tmpfs:

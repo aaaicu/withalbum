@@ -61,7 +61,7 @@ type webSignIn struct {
 	secretHash string // SHA-256 of the browser's request_id
 	code       string
 	key        string // client address key of the browser
-	ip         string
+	ip         string // shown to the person approving; "" when unknown
 	browser    string
 	device     string // device_name the browser sent
 	created    time.Time
@@ -291,7 +291,13 @@ func (s *Server) startWebSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := clientIP(r)
-	secret, q, err := s.auth.webSignIns.start(rateKey(ip), ip, browserLabel(r.UserAgent()), req.DeviceName)
+	shown := ip
+	if s.container {
+		// Docker: everybody at home arrives as the forwarding container.
+		// Its address would only mislead the person approving (M129).
+		shown = ""
+	}
+	secret, q, err := s.auth.webSignIns.start(rateKey(ip), shown, browserLabel(r.UserAgent()), req.DeviceName)
 	if err != nil {
 		internalError(w, "web sign-in", err)
 		return
