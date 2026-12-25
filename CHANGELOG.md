@@ -10,7 +10,7 @@
 - The dashboard proposes to keep 14 snapshots; before, a folder typed on the server's own computer kept all of them. What you have set stays.
 
 ### Changed
-- Lists of photos, changes, comments and tags are sent compressed (gzip) to clients that ask for it, as the app does: the list of a 35,000-photo album is 2.5 MB instead of 19.5 MB. Replies with tokens, codes or invite links are never compressed.
+- Lists of photos, changes, comments and tags are sent compressed (gzip) to clients that ask for it, as the app does: a photo list takes about a sixth of the bytes (35,000 photos: 3 to 5 MB instead of 20 to 27 MB). Replies with tokens, codes or invite links are never compressed.
 - Large previews (3072 px) nobody opened for a month and the 1024 px previews of older apps after a week are removed; before, they only went when their caches were full (4 and 2 GiB).
 - Docker: each container keeps at most 30 MB of logs, and `docs/DOCKER.md` says how to remove the images and build leftovers that updates leave behind.
 
