@@ -686,7 +686,9 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, a albumRequest) 
 		return
 	}
 
-	staged, err := s.blobs.Stage(r.Body, budget)
+	body := newUploadBody(w, r)
+	staged, err := s.blobs.Stage(body, budget)
+	body.finish()
 	if err == nil {
 		if err = s.fault(FaultAfterStage); err != nil {
 			staged.Remove()

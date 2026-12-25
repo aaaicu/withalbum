@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/aaaicu/withalbum/internal/authz"
@@ -37,7 +36,8 @@ import (
 // uploads leave the reserved space alone. Chunks are appended durably
 // (fsync) before the offset is recorded; a chunk with X-Chunk-SHA256 is
 // all-or-nothing, a chunk without it keeps whatever arrived before the
-// connection broke. Completion hashes the stored file, compares it with the
+// connection broke. A chunk whose client went silent gives way to the next
+// request for the session (uploadbody.go). Completion hashes the stored file, compares it with the
 // declared SHA-256 and commits through exactly the same path as a
 // single-request upload (commitOriginal): the permission and the volume are
 // re-checked inside the commit transaction, the receipt is recorded under
@@ -55,33 +55,6 @@ const (
 	headerUploadOffset = "Upload-Offset"
 	headerChunkSHA256  = "X-Chunk-SHA256"
 )
-
-// uploadLocks marks upload sessions a request is working on, so that two
-// requests never append to (or complete) one session at the same time. One
-// server process owns the volume, so an in-process set is enough.
-type uploadLocks struct {
-	mu   sync.Mutex
-	busy map[string]bool
-}
-
-func (l *uploadLocks) acquire(id string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.busy[id] {
-		return false
-	}
-	if l.busy == nil {
-		l.busy = map[string]bool{}
-	}
-	l.busy[id] = true
-	return true
-}
-
-func (l *uploadLocks) release(id string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.busy, id)
-}
 
 func (s *Server) uploadSessionRoutes(rt *router) {
 	rt.handleAlbum("POST /api/v1/folders/{folderID}/uploads", s.createUpload)
@@ -231,7 +204,8 @@ type uploadHandler func(w http.ResponseWriter, r *http.Request, a albumRequest, 
 
 // withUpload loads the caller's upload session named in the path (404
 // upload_not_found for any other) and, for writes, holds the session's lock
-// while h runs (409 upload_busy while another request has it).
+// while h runs (409 upload_busy while another request has it, unless that
+// one's client went silent: uploadLocks.takeOver).
 func (s *Server) withUpload(write bool, h uploadHandler) albumHandler {
 	return func(w http.ResponseWriter, r *http.Request, a albumRequest) {
 		ref := meta.UploadRef{ID: r.PathValue("uploadID"), UserID: a.P.UserID, DeviceID: a.ID.DeviceID, FolderID: a.Folder.Folder.ID}
@@ -239,24 +213,34 @@ func (s *Server) withUpload(write bool, h uploadHandler) albumHandler {
 			errorReply(w, 404, "upload_not_found")
 			return
 		}
+		load := func() (meta.UploadSession, bool) {
+			us, err := s.meta.GetUploadSession(r.Context(), ref)
+			if errors.Is(err, meta.ErrUploadNotFound) {
+				errorReply(w, 404, "upload_not_found")
+				return us, false
+			}
+			if err != nil {
+				metaReadFailed(w, err)
+				return us, false
+			}
+			return us, true
+		}
 		if write {
 			if !s.uploads.acquire(ref.ID) {
-				w.Header().Set("Retry-After", "1")
-				errorReply(w, 409, "upload_busy")
-				return
+				if _, ok := load(); !ok { // only the owner takes it over
+					return
+				}
+				if !s.uploads.takeOver(r.Context(), ref.ID) {
+					w.Header().Set("Retry-After", "1")
+					errorReply(w, 409, "upload_busy")
+					return
+				}
 			}
 			defer s.uploads.release(ref.ID)
 		}
-		us, err := s.meta.GetUploadSession(r.Context(), ref)
-		if errors.Is(err, meta.ErrUploadNotFound) {
-			errorReply(w, 404, "upload_not_found")
-			return
+		if us, ok := load(); ok {
+			h(w, r, a, ref, us)
 		}
-		if err != nil {
-			metaReadFailed(w, err)
-			return
-		}
-		h(w, r, a, ref, us)
 	}
 }
 
@@ -351,7 +335,11 @@ func (s *Server) appendUpload(w http.ResponseWriter, r *http.Request, a albumReq
 		errorReply(w, 507, "insufficient_storage")
 		return
 	}
-	res, err := s.blobs.AppendPart(us.ID, offset, r.Body, limit)
+	body := newUploadBody(w, r)
+	s.uploads.reading(us.ID, body)
+	res, err := s.blobs.AppendPart(us.ID, offset, body, limit)
+	s.uploads.reading(us.ID, nil)
+	interrupted := body.finish()
 	// The bytes are on disk: record them even if the client has gone away
 	// meanwhile (its request context is then cancelled).
 	recordCtx := context.WithoutCancel(r.Context())
@@ -377,6 +365,10 @@ func (s *Server) appendUpload(w http.ResponseWriter, r *http.Request, a albumReq
 			_ = s.blobs.TruncatePart(us.ID, offset)
 		} else if aerr := s.meta.AdvanceUploadSession(recordCtx, ref, offset, offset+res.Written); aerr != nil {
 			log.Printf("upload session %s: cannot record %d bytes of a broken chunk: %v", us.ID, res.Written, aerr)
+		}
+		if interrupted {
+			errorReply(w, 409, "upload_busy")
+			return
 		}
 		errorReply(w, 400, "upload_failed")
 		return

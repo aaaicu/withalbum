@@ -219,8 +219,9 @@ type bundleHandler func(w http.ResponseWriter, r *http.Request, a albumRequest, 
 // withBundle loads the caller's bundle named in the path (404
 // bundle_not_found for any other) and, for writes, holds the locks of the
 // bundle and of its component sessions while h runs (409 upload_busy while
-// another request has one of them, a chunk upload included). A write
-// reads the bundle again once it holds the locks.
+// another request has one of them, a chunk upload included unless its
+// client went silent). A write reads the bundle again once it holds the
+// locks.
 func (s *Server) withBundle(write bool, h bundleHandler) albumHandler {
 	return func(w http.ResponseWriter, r *http.Request, a albumRequest) {
 		ref := meta.BundleRef{ID: r.PathValue("bundleID"), UserID: a.P.UserID, DeviceID: a.ID.DeviceID, FolderID: a.Folder.Folder.ID}
@@ -250,7 +251,7 @@ func (s *Server) withBundle(write bool, h bundleHandler) albumHandler {
 		}
 		if write {
 			for _, c := range b.Components {
-				if !s.uploads.acquire(c.ID) {
+				if !s.uploads.takeOver(r.Context(), c.ID) {
 					busy()
 					return
 				}

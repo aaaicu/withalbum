@@ -3602,7 +3602,11 @@ paths:
         completely or not at all; if the connection breaks during a chunk
         without it, the bytes that arrived are kept (ask GET for the
         offset). Requests on one session are serialized: a second one
-        while another runs is 409 upload_busy (Retry-After: 1). If the
+        while another runs is 409 upload_busy (Retry-After: 1). A chunk
+        that has brought no byte for a second is interrupted instead, and
+        the new request goes on: a phone that changed networks leaves its
+        old connection half open. A body that brings no byte for two
+        minutes ends its request. If the
         server finds the stored bytes shorter than recorded (lost), it
         restarts the session: 409 offset_mismatch with offset 0.
       parameters:

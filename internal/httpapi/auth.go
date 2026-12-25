@@ -22,7 +22,7 @@ import (
 const maxAuthBody = 8 << 10
 
 // jsonBodyTimeout bounds the time to receive a JSON request body.
-const jsonBodyTimeout = 30 * time.Second
+var jsonBodyTimeout = 30 * time.Second
 
 func (s *Server) authRoutes(rt *router) {
 	rt.handle("POST /api/v1/auth/login", s.login)
@@ -76,11 +76,17 @@ func decodeJSONMax(w http.ResponseWriter, r *http.Request, v any, limit int64) b
 		return false
 	}
 	rc := http.NewResponseController(w)
-	if rc.SetReadDeadline(time.Now().Add(jsonBodyTimeout)) == nil {
-		defer rc.SetReadDeadline(time.Time{})
+	_ = rc.SetReadDeadline(time.Now().Add(jsonBodyTimeout))
+	body := &io.LimitedReader{R: r.Body, N: limit}
+	err = json.NewDecoder(body).Decode(v)
+	// Read to the end, then lift the limit: the work may take its time. A
+	// client that announced more than it sends is refused, and keeps the
+	// limit: the server would otherwise wait for the rest after the reply.
+	_, rest := io.Copy(io.Discard, body)
+	if rest == nil && body.N > 0 {
+		_ = rc.SetReadDeadline(time.Time{})
 	}
-	dec := json.NewDecoder(io.LimitReader(r.Body, limit))
-	if err := dec.Decode(v); err != nil {
+	if err != nil || rest != nil {
 		errorReply(w, 400, "invalid_json")
 		return false
 	}

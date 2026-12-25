@@ -9,6 +9,10 @@
 - Photo classifier image: Pillow 13, Python 3.13 and ONNX Runtime 1.32; it decodes JPEG only. Rebuild it with `docker compose --profile ai build --pull classifier`.
 - `SECURITY.md` names a private way to report a vulnerability.
 
+### Fixed
+- **A phone that changes networks goes on with its upload at once.** Its old connection stays half open, and the request on it kept the upload session: every attempt over the new network was refused as busy until TCP gave the old one up, minutes later. A chunk that has brought no byte for a second now gives way to the next request for the same upload.
+- A request whose body stays away ends after two minutes, also when it was refused before the body was read; before, anybody could keep a connection for nothing that way.
+
 ### Changed
 - `GET /admin/backup` also gives a remote administrator `target_state` (Docker with a disk mounted), and the dashboard warns when the backup disk is not connected.
 - Approving a dashboard sign-in in the app no longer shows the forwarding container's address as if it were the browser's (Docker): `ip` is empty.
