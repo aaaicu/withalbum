@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -106,5 +108,51 @@ func TestBackupRestoreRequest(t *testing.T) {
 	}
 	if _, err := (&backupJobs{loaded: true}).startRestore("/x", "u"); !errors.Is(err, errRestartUnavailable) {
 		t.Fatalf("no restart hook: %v", err)
+	}
+}
+
+// M133: until backups are set up the dashboard offers 14 snapshots; what an
+// administrator chose, "keep all" included, stays.
+func TestBackupKeepDefault(t *testing.T) {
+	for stored, want := range map[string]int{
+		"": defaultBackupKeep,
+		`{"schedule":"off","keep":0,"last_verify":{"kind":"verify","ok":true}}`:                               defaultBackupKeep,
+		`{"target":"/x","schedule":"daily","hour":3,"weekday":0,"keep":0,"saved_at":"2026-12-07T00:00:00Z"}`:  0,
+		`{"target":"/x","schedule":"daily","hour":3,"weekday":0,"keep":30,"saved_at":"2026-12-07T00:00:00Z"}`: 30,
+		`{"schedule":"off","hour":3,"weekday":0,"keep":0,"saved_at":"2026-12-07T00:00:00Z"}`:                  0,
+	} {
+		j := &backupJobs{now: time.Now, base: context.Background(), file: filepath.Join(t.TempDir(), backupSettingsFile)}
+		if stored != "" {
+			if err := os.WriteFile(j.file, []byte(stored), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if st, _, _ := j.state(); st.Keep != want {
+			t.Errorf("%s: keep %d, want %d", stored, st.Keep, want)
+		}
+	}
+}
+
+// M133: the result says what left the backup folder for good.
+func TestBackupReportsRemovedPhotos(t *testing.T) {
+	j := &backupJobs{now: time.Now, base: context.Background(), loaded: true, settings: backupSettings{Target: "/x", Keep: 14}}
+	j.run = func(ctx context.Context, target string, keep int, progress io.Writer) (*backup.Report, error) {
+		if keep != 14 {
+			t.Errorf("keep %d", keep)
+		}
+		return &backup.Report{ID: "20261226T000000Z-abcdef", Blobs: 5, Pruned: []string{"a"}, Removed: 2, RemovedBytes: 99, TidySkipped: "x"}, nil
+	}
+	if _, err := j.start("backup", "manual", ""); err != nil {
+		t.Fatal(err)
+	}
+	for range 200 {
+		if _, running, _ := j.state(); running == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	st, _, _ := j.state()
+	if st.Last == nil || !st.Last.OK || st.Last.Removed != 2 || st.Last.RemovedBytes != 99 || !st.Last.TidySkipped || st.Last.Pruned != 1 {
+		t.Fatalf("last %+v", st.Last)
 	}
 }

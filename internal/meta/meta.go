@@ -1166,6 +1166,10 @@ type MetadataStore interface {
 	// PendingPreviews returns up to limit originals with assets whose
 	// preview is pending, oldest first.
 	PendingPreviews(ctx context.Context, limit int) ([]PreviewJob, error)
+	// ReadyPreviews returns every original, by SHA-256, with an asset whose
+	// preview is ready, latest taken first: the previews to make again after
+	// a restore (M133).
+	ReadyPreviews(ctx context.Context) ([]string, error)
 	// SetPreviewStatus sets the preview status of every asset of the
 	// original sha whose preview is pending to status (PreviewStatusReady,
 	// PreviewStatusFailed or PreviewStatusUnsupported) and appends one

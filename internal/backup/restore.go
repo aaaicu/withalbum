@@ -13,6 +13,7 @@ import (
 
 	"github.com/aaaicu/withalbum/internal/audit"
 	"github.com/aaaicu/withalbum/internal/auth/session"
+	"github.com/aaaicu/withalbum/internal/blobstore"
 	"github.com/aaaicu/withalbum/internal/db"
 	"github.com/aaaicu/withalbum/internal/storage"
 )
@@ -23,10 +24,12 @@ import (
 //     and passes integrity_check, its blobs table equals the manifest, and
 //     every original is copied and hashed against its name.
 //  2. Build the complete new .system in <root>/.system-restore (staging):
-//     database, originals (read-only), previews. Then migrate the staged
-//     database to this binary's schema, revoke every session and device
-//     (sessions revoked after the backup was taken must not come back) and
-//     record the restore in the audit log.
+//     database, originals (read-only), grid thumbnails (format 1: standard
+//     previews) and the marker that has the server make the standard
+//     previews again. Then migrate the staged database to this binary's
+//     schema, revoke every session and device (sessions revoked after the
+//     backup was taken must not come back) and record the restore in the
+//     audit log.
 //  3. Write the journal <root>/.withalbum-restore.json. From here on every
 //     WithAlbum command except restore refuses the volume
 //     (storage.ErrRestorePending) until the swap is finished.
@@ -80,11 +83,15 @@ type RestoreOptions struct {
 
 // RestoreReport is the result of Restore.
 type RestoreReport struct {
-	BackupID        string   `json:"backup_id,omitempty"`
-	CreatedAt       string   `json:"backup_created_at,omitempty"`
-	Blobs           int      `json:"blobs"`
-	BlobBytes       int64    `json:"blob_bytes"`
+	BackupID  string `json:"backup_id,omitempty"`
+	CreatedAt string `json:"backup_created_at,omitempty"`
+	Blobs     int    `json:"blobs"`
+	BlobBytes int64  `json:"blob_bytes"`
+	// Previews are the standard previews of a format 1 snapshot, Thumbs the
+	// grid thumbnails of a format 2 one; PreviewsSkipped (either) are
+	// damaged in the backup and are made again by the server.
 	Previews        int      `json:"previews"`
+	Thumbs          int      `json:"thumbs"`
 	PreviewsSkipped []string `json:"previews_skipped,omitempty"`
 	CheckOnly       bool     `json:"check_only"`
 	Resumed         bool     `json:"resumed_interrupted_restore"`
@@ -226,13 +233,17 @@ func Restore(ctx context.Context, snapshotDir, root string, opt RestoreOptions) 
 		return r, err
 	}
 	r.BackupID, r.CreatedAt = s.m.ID, s.m.CreatedAt
-	if _, err := s.verifyDB(ctx); err != nil {
+	info, err := s.verifyDB(ctx)
+	if err != nil {
 		return r, err
 	}
 	var need int64 = s.m.Database.Bytes + s.m.BlobBytes
-	for _, p := range s.m.Previews {
+	for _, p := range s.pictures() {
 		need += p.Bytes
 	}
+	// The standard previews that are not in the snapshot are made again
+	// after the start: a disk that has no room for them is too small.
+	need += int64(max(0, len(info.previewReady)-len(s.m.Previews))) * previewEstimate
 	if free, err := vol.FreeBytes(); err == nil && uint64(need) >= free {
 		return r, fmt.Errorf("%w: the restore needs %d bytes, %d are free", storage.ErrNoSpace, need, free)
 	}
@@ -291,6 +302,37 @@ func Restore(ctx context.Context, snapshotDir, root string, opt RestoreOptions) 
 	return r, nil
 }
 
+// previewEstimate is the size of a standard preview of a detailed photo.
+const previewEstimate = 600 << 10
+
+// picture is a thumbnail or preview of a snapshot: where it is in the
+// backup target, and below .system in a library.
+type picture struct {
+	PreviewEntry
+	src, rel string
+	thumb    bool
+}
+
+// pictures lists the grid thumbnails and the previews of the snapshot.
+func (s *snapshot) pictures() []picture {
+	out := make([]picture, 0, len(s.m.Thumbs)+len(s.m.Previews))
+	for _, p := range s.m.Thumbs {
+		out = append(out, picture{p, s.t.thumbPath(p.SHA256), filepath.Join("thumbs", p.SHA256[:2], p.SHA256+".jpg"), true})
+	}
+	for _, p := range s.m.Previews {
+		out = append(out, picture{p, s.t.previewPath(p.SHA256), filepath.Join("previews", p.SHA256[:2], p.SHA256+".jpg"), false})
+	}
+	return out
+}
+
+func (r *RestoreReport) count(p picture) {
+	if p.thumb {
+		r.Thumbs++
+	} else {
+		r.Previews++
+	}
+}
+
 // checkOnly verifies a snapshot completely without writing anything.
 func checkOnly(ctx context.Context, snapshotDir string, opt RestoreOptions, r *RestoreReport) error {
 	s, err := openSnapshotDir(snapshotDir)
@@ -322,12 +364,15 @@ func checkOnly(ctx context.Context, snapshotDir string, opt RestoreOptions, r *R
 			fmt.Fprintf(opt.Progress, "restore -check: %d/%d originals verified\n", r.Blobs, len(s.m.Blobs))
 		}
 	}
-	for _, p := range s.m.Previews {
-		if size, sum, err := hashRegular(s.t.previewPath(p.SHA256)); err != nil || size != p.Bytes || sum != p.FileSHA256 {
+	for _, p := range s.pictures() {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if size, sum, err := hashRegular(p.src); err != nil || size != p.Bytes || sum != p.FileSHA256 {
 			r.PreviewsSkipped = append(r.PreviewsSkipped, p.SHA256)
 			continue
 		}
-		r.Previews++
+		r.count(p)
 	}
 	return errorsOf(ErrBackupDamaged, problems)
 }
@@ -357,7 +402,7 @@ func newStaging(vol *storage.Volume, staging string) error {
 		return err
 	}
 	f.Close()
-	for _, d := range []string{"incoming", "pool", "previews"} {
+	for _, d := range []string{"incoming", "pool", "previews", "thumbs"} {
 		if err := os.Mkdir(filepath.Join(staging, d), 0700); err != nil {
 			return err
 		}
@@ -365,8 +410,9 @@ func newStaging(vol *storage.Volume, staging string) error {
 	return syncDir(vol.Root())
 }
 
-// stage copies the database, every original and every intact preview into
-// the staging directory, hashing each file against the manifest.
+// stage copies the database, every original and every intact thumbnail (or
+// preview) into the staging directory, hashing each file against the
+// manifest, and leaves the marker for the previews to be made again.
 func stage(ctx context.Context, vol *storage.Volume, s *snapshot, staging string, progress io.Writer, r *RestoreReport) error {
 	tmpDir := filepath.Join(staging, "incoming")
 	copyInto := func(src, dst string, size int64, sum string, readOnly bool) error {
@@ -414,17 +460,22 @@ func stage(ctx context.Context, vol *storage.Volume, s *snapshot, staging string
 			fmt.Fprintf(progress, "restore: %d/%d originals copied and verified\n", r.Blobs, len(s.m.Blobs))
 		}
 	}
-	for _, p := range s.m.Previews {
-		dst := filepath.Join(staging, "previews", p.SHA256[:2], p.SHA256+".jpg")
-		if err := copyInto(s.t.previewPath(p.SHA256), dst, p.Bytes, p.FileSHA256, false); err != nil {
+	for _, p := range s.pictures() {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := copyInto(p.src, filepath.Join(staging, p.rel), p.Bytes, p.FileSHA256, false); err != nil {
 			if errors.Is(err, ErrBackupDamaged) || errors.Is(err, fs.ErrNotExist) {
-				// Derived data: a damaged preview is not restored.
+				// Derived data: a damaged one is not restored.
 				r.PreviewsSkipped = append(r.PreviewsSkipped, p.SHA256)
 				continue
 			}
 			return fmt.Errorf("preview %s: %w", p.SHA256, err)
 		}
-		r.Previews++
+		r.count(p)
+	}
+	if err := writeFileAtomic(filepath.Join(staging, blobstore.PreviewRebuildMarker), []byte("1\n")); err != nil {
+		return err
 	}
 	return syncDir(filepath.Join(staging, "pool"))
 }

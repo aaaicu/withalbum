@@ -181,7 +181,7 @@ func TestBackupAndCheck(t *testing.T) {
 	l := newLibrary(t, 3)
 	target := newTarget(t)
 	r := l.backup(t, target, Options{ServerVersion: "test"})
-	if r.Blobs != 3 || r.Copied != 3 || r.Reused != 0 || r.Previews != 3 || r.SameDevice != true {
+	if r.Blobs != 3 || r.Copied != 3 || r.Reused != 0 || r.Thumbs != 0 || r.ThumbsMissing != 3 || r.SameDevice != true {
 		t.Fatalf("report %+v", r)
 	}
 	fi, err := os.Stat(filepath.Join(r.Path, DBName))
@@ -195,7 +195,7 @@ func TestBackupAndCheck(t *testing.T) {
 		}
 	}
 	cr, err := Restore(t.Context(), r.Path, "", RestoreOptions{CheckOnly: true})
-	if err != nil || cr.Blobs != 3 || cr.Previews != 3 {
+	if err != nil || cr.Blobs != 3 || cr.Previews != 0 || cr.Thumbs != 0 {
 		t.Fatalf("check: %+v %v", cr, err)
 	}
 
@@ -379,7 +379,7 @@ func TestBackupCrashLeavesNoSnapshot(t *testing.T) {
 }
 
 // restoreAndCompare restores snapshot into a new volume and compares every
-// original and preview with the source.
+// original and thumbnail with the source.
 func restoreAndCompare(t *testing.T, l *library, snapshot string) (string, *RestoreReport) {
 	t.Helper()
 	root, _ := newVolume(t)
@@ -395,8 +395,14 @@ func compareLibrary(t *testing.T, l *library, root string) {
 	t.Helper()
 	src := treeOf(t, filepath.Join(l.root, ".system"))
 	dst := treeOf(t, filepath.Join(root, ".system"))
+	// M133: standard previews are not in a backup; the restore leaves the
+	// marker that has the server make them again.
+	if dst[blobstore.PreviewRebuildMarker] == "" {
+		t.Fatal("no marker for making the previews again")
+	}
+	delete(dst, blobstore.PreviewRebuildMarker)
 	for _, k := range keys(src) {
-		if strings.HasPrefix(k, "pool/") || strings.HasPrefix(k, "previews/") {
+		if strings.HasPrefix(k, "pool/") || strings.HasPrefix(k, "thumbs/") {
 			if dst[k] != src[k] {
 				t.Fatalf("restored %s differs", k)
 			}
@@ -417,7 +423,7 @@ func TestRestoreIntoNewVolume(t *testing.T) {
 	target := newTarget(t)
 	r := l.backup(t, target, Options{})
 	root, rr := restoreAndCompare(t, l, r.Path)
-	if rr.Blobs != 3 || rr.Previews != 3 || rr.PreservedPath != "" {
+	if rr.Blobs != 3 || rr.Previews != 0 || rr.PreservedPath != "" {
 		t.Fatalf("report %+v", rr)
 	}
 	for _, name := range []string{stagingName, storage.RestoreJournalName} {
@@ -435,7 +441,7 @@ func TestRestoreIntoNewVolume(t *testing.T) {
 	}
 	defer st.Close()
 	vr, err := integrity.Run(t.Context(), vol, st.DB(), integrity.Options{Hash: true})
-	if err != nil || !vr.Healthy() || vr.Blobs != 3 || vr.PreviewsMissing != 0 || vr.Unreferenced != 0 {
+	if err != nil || !vr.Healthy() || vr.Blobs != 3 || vr.PreviewsMissing != 3 || vr.Unreferenced != 0 {
 		t.Fatalf("verify restored: %v %+v", err, vr)
 	}
 	var action string
@@ -538,7 +544,7 @@ func TestRestoreRefusesDamagedBackup(t *testing.T) {
 		"manifest": func(t *testing.T, target, snap string, l *library) {
 			p := filepath.Join(snap, ManifestName)
 			b, _ := os.ReadFile(p)
-			os.WriteFile(p, bytes.Replace(b, []byte(`"blobs": [`), []byte(`"blobs": [{"sha256":"`+strings.Repeat("0", 64)+`","bytes":1},`), 1), 0600)
+			os.WriteFile(p, bytes.Replace(b, []byte(`"blobs":[`), []byte(`"blobs":[{"sha256":"`+strings.Repeat("0", 64)+`","bytes":1},`), 1), 0600)
 		},
 	}
 	for name, damage := range cases {

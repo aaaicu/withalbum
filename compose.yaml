@@ -35,6 +35,10 @@ x-hardening: &hardening
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   restart: unless-stopped
+  # Without a limit Docker keeps every line the containers ever wrote.
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
 
 services:
   withalbum:

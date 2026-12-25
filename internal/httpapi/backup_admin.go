@@ -58,6 +58,12 @@ const (
 // maxBackupKeep bounds "keep the newest N snapshots".
 const maxBackupKeep = 365
 
+// defaultBackupKeep is what the dashboard offers until it is set (M133;
+// before, a folder typed on this computer kept every snapshot, some 60 MB
+// a day for 35,000 photos). The same as choosing a disk and as
+// scripts/install-backup-macos.sh.
+const defaultBackupKeep = 14
+
 // backupSettings is the stored state.
 type backupSettings struct {
 	Target   string    `json:"target,omitempty"`
@@ -98,6 +104,12 @@ type backupRun struct {
 	Hashed     bool `json:"hashed,omitempty"`
 	SameDevice bool `json:"same_device"`
 	Pruned     int  `json:"pruned"`
+	// Removed originals (backup, M133): photos deleted for good that no
+	// remaining snapshot holds. TidySkipped: they were not looked for, a
+	// snapshot cannot be read (details in the server log).
+	Removed      int   `json:"removed_originals"`
+	RemovedBytes int64 `json:"removed_bytes"`
+	TidySkipped  bool  `json:"tidy_skipped,omitempty"`
 }
 
 // backupJobs runs the dashboard's backups (one at a time).
@@ -265,7 +277,7 @@ func (j *backupJobs) load() {
 		return
 	}
 	j.loaded = true
-	j.settings = backupSettings{Schedule: backupOff}
+	j.settings = backupSettings{Schedule: backupOff, Keep: defaultBackupKeep}
 	if j.file == "" {
 		return
 	}
@@ -283,6 +295,9 @@ func (j *backupJobs) load() {
 	}
 	if st.Schedule == "" {
 		st.Schedule = backupOff
+	}
+	if st.Target == "" && st.SavedAt.IsZero() {
+		st.Keep = defaultBackupKeep // nothing chosen yet (only results are kept here)
 	}
 	j.settings = st
 }
@@ -397,8 +412,18 @@ func (j *backupJobs) start(kind, trigger, snapshot string) (*backupRun, error) {
 				res.Snapshot, res.Originals, res.Bytes = rep.ID, rep.Blobs, rep.BlobBytes
 				res.Copied, res.CopiedBytes, res.SameDevice = rep.Copied, rep.CopiedBytes, rep.SameDevice
 				res.Warnings, res.Pruned = len(rep.SourceWarnings)+len(rep.SourceDamaged), len(rep.Pruned)
+				res.Removed, res.RemovedBytes, res.TidySkipped = rep.Removed, rep.RemovedBytes, rep.TidySkipped != ""
 				if err == nil && rep.PruneError != "" {
 					log.Printf("backup: snapshot %s complete, removing old snapshots failed: %s", rep.ID, rep.PruneError)
+				}
+				if err == nil && rep.TidySkipped != "" {
+					log.Printf("backup: snapshot %s complete, files no snapshot needs were not removed: %s", rep.ID, rep.TidySkipped)
+				}
+				if rep.Removed > 0 {
+					log.Printf("backup: removed %d originals (%d bytes) of photos deleted for good that no snapshot holds any more", rep.Removed, rep.RemovedBytes)
+				}
+				if rep.OtherSnapshots > 0 {
+					log.Printf("backup: %d snapshots of another library are in the backup folder; they are never removed", rep.OtherSnapshots)
 				}
 			}
 		} else {
@@ -824,7 +849,7 @@ func (s *Server) adminBackupSettings(w http.ResponseWriter, r *http.Request) {
 		Schedule string  `json:"schedule"`
 		Hour     int     `json:"hour"`
 		Weekday  int     `json:"weekday"`
-		Keep     int     `json:"keep"`
+		Keep     *int    `json:"keep"` // absent: as it is
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -841,7 +866,7 @@ func (s *Server) adminBackupSettings(w http.ResponseWriter, r *http.Request) {
 		errorReply(w, 400, "invalid_request")
 		return
 	}
-	if req.Hour < 0 || req.Hour > 23 || req.Weekday < 0 || req.Weekday > 6 || req.Keep < 0 || req.Keep > maxBackupKeep {
+	if req.Hour < 0 || req.Hour > 23 || req.Weekday < 0 || req.Weekday > 6 || req.Keep != nil && (*req.Keep < 0 || *req.Keep > maxBackupKeep) {
 		errorReply(w, 400, "invalid_request")
 		return
 	}
@@ -849,7 +874,10 @@ func (s *Server) adminBackupSettings(w http.ResponseWriter, r *http.Request) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.load()
-	target := j.settings.Target
+	target, keep := j.settings.Target, j.settings.Keep
+	if req.Keep != nil {
+		keep = *req.Keep
+	}
 	registered := false
 	if req.Disk != nil {
 		if j.running != nil {
@@ -897,12 +925,12 @@ func (s *Server) adminBackupSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	id, _ := IdentityFrom(r.Context())
 	if err := s.auditBackup(r.Context(), id.UserID, "server.backup_settings", map[string]any{
-		"schedule": req.Schedule, "keep": req.Keep, "target_changed": target != j.settings.Target, "registered": registered}); err != nil {
+		"schedule": req.Schedule, "keep": keep, "target_changed": target != j.settings.Target, "registered": registered}); err != nil {
 		log.Printf("backup settings: audit: %v", err)
 		errorReply(w, 500, "internal_error")
 		return
 	}
-	j.settings.Target, j.settings.Schedule, j.settings.Hour, j.settings.Weekday, j.settings.Keep = target, req.Schedule, req.Hour, req.Weekday, req.Keep
+	j.settings.Target, j.settings.Schedule, j.settings.Hour, j.settings.Weekday, j.settings.Keep = target, req.Schedule, req.Hour, req.Weekday, keep
 	j.settings.SavedAt = j.now().UTC()
 	if err := j.save(); err != nil {
 		log.Printf("backup settings: cannot save: %v", err)

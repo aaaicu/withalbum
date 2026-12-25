@@ -292,6 +292,26 @@ func (s *Store) PendingPreviews(ctx context.Context, limit int) ([]meta.PreviewJ
 	return out, rows.Err()
 }
 
+// ReadyPreviews implements meta.MetadataStore.
+func (s *Store) ReadyPreviews(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT a.original_sha256 FROM assets a JOIN blobs b ON b.sha256 = a.original_sha256
+		WHERE a.preview_ready = 1 AND b.reclaimed_at IS NULL
+		GROUP BY a.original_sha256 ORDER BY MAX(COALESCE(b.captured_utc, a.created_at)) DESC, a.original_sha256`)
+	if err != nil {
+		return nil, classify(err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var sha string
+		if err := rows.Scan(&sha); err != nil {
+			return nil, err
+		}
+		out = append(out, sha)
+	}
+	return out, rows.Err()
+}
+
 // SetPreviewStatus implements meta.MetadataStore.
 func (s *Store) SetPreviewStatus(ctx context.Context, sha, status string) (int, error) {
 	n, err := s.setPreviewStatus(ctx, sha, status)

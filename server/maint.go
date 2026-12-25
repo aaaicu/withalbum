@@ -117,12 +117,12 @@ func runBackup(args []string, stdout, stderr io.Writer) int {
 	to := fs.String("to", "", "Backup target directory, registered once with -init (required)")
 	initTarget := fs.Bool("init", false, "Register the existing -to directory as a backup target and exit")
 	rehash := fs.Bool("rehash", false, "Re-hash originals already in the target; replace damaged copies (kept in damaged/)")
-	keep := fs.Int("keep", 0, "After a complete snapshot, remove the oldest snapshots so that this many remain (0: keep all). Shared originals stay")
+	keep := fs.Int("keep", 0, "After a complete snapshot, remove the oldest snapshots so that this many remain (0: keep all). A photo deleted for good leaves the backup with the last snapshot that holds it")
 	asJSON := fs.Bool("json", false, "Print the report as JSON")
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "usage: withalbum-server backup -to DIR [-init] [-rehash] [-keep N] [-json]")
 		fmt.Fprintln(stderr, "Exit status: 0 complete, 1 failed (or complete but the library has missing/damaged originals), 2 usage.")
-		fmt.Fprintln(stderr, "Writes a consistent snapshot of WITHALBUM_ROOT (database + originals + previews, with a SHA-256 manifest)")
+		fmt.Fprintln(stderr, "Writes a consistent snapshot of WITHALBUM_ROOT (database + originals + grid thumbnails, with a SHA-256 manifest)")
 		fmt.Fprintln(stderr, "to DIR/snapshots/<id>. Incremental: originals already in DIR are not copied again. Safe while the server runs.")
 		fmt.Fprintln(stderr, "The backup holds password and session hashes and every photo: keep DIR private (it is created 0700/0600).")
 		fs.PrintDefaults()
@@ -198,13 +198,19 @@ func runBackup(args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 	}
-	fmt.Fprintf(stdout, "backup: OK snapshot %s\n  originals: %d (%d bytes), copied %d (%d bytes), already in target %d, damaged copies replaced %d\n  previews: %d\n",
-		report.Path, report.Blobs, report.BlobBytes, report.Copied, report.CopiedBytes, report.Reused, report.Replaced, report.Previews)
-	if len(report.PreviewsLost) > 0 {
-		fmt.Fprintf(stdout, "  warning: %d preview(s) marked ready were missing in the source and are not in the backup\n", len(report.PreviewsLost))
-	}
+	fmt.Fprintf(stdout, "backup: OK snapshot %s\n  originals: %d (%d bytes), copied %d (%d bytes), already in target %d, damaged copies replaced %d\n  grid thumbnails: %d, copied %d\n",
+		report.Path, report.Blobs, report.BlobBytes, report.Copied, report.CopiedBytes, report.Reused, report.Replaced, report.Thumbs, report.ThumbsCopied)
 	if len(report.Pruned) > 0 {
 		fmt.Fprintf(stdout, "  removed %d old snapshot(s) to keep %d: %s\n", len(report.Pruned), *keep, strings.Join(report.Pruned, ", "))
+	}
+	if report.Removed > 0 {
+		fmt.Fprintf(stdout, "  removed %d original(s) (%d bytes) of photos deleted for good that no snapshot holds any more\n", report.Removed, report.RemovedBytes)
+	}
+	if report.OtherSnapshots > 0 {
+		fmt.Fprintf(stdout, "  note: %d snapshot(s) of another library are in this target; they are never removed\n", report.OtherSnapshots)
+	}
+	if report.TidySkipped != "" {
+		fmt.Fprintf(stderr, "backup: note: the snapshot is complete, but files no snapshot needs were not removed: %s\n", report.TidySkipped)
 	}
 	fmt.Fprintf(stdout, "  restore with: withalbum-server restore -from %s\n", report.Path)
 	if len(report.SourceWarnings) > 0 {
@@ -281,16 +287,16 @@ func runRestore(args []string, stdout, stderr io.Writer) int {
 	}
 	switch {
 	case report.CheckOnly:
-		fmt.Fprintf(stdout, "restore -check: OK snapshot %s (%s): %d originals (%d bytes) and %d previews verified\n",
-			report.BackupID, report.CreatedAt, report.Blobs, report.BlobBytes, report.Previews)
+		fmt.Fprintf(stdout, "restore -check: OK snapshot %s (%s): %d originals (%d bytes) and %d thumbnails and previews verified\n",
+			report.BackupID, report.CreatedAt, report.Blobs, report.BlobBytes, report.Thumbs+report.Previews)
 		if len(report.PreviewsSkipped) > 0 {
-			fmt.Fprintf(stdout, "  warning: %d preview(s) are damaged and would not be restored\n", len(report.PreviewsSkipped))
+			fmt.Fprintf(stdout, "  warning: %d thumbnail(s) or preview(s) are damaged; the server would make them again\n", len(report.PreviewsSkipped))
 		}
 	case report.Resumed:
 		fmt.Fprintf(stdout, "restore: finished the interrupted restore of snapshot %s. Run restore again only if you want another snapshot.\n", report.BackupID)
 	default:
-		fmt.Fprintf(stdout, "restore: OK snapshot %s (%s) restored into %s\n  originals: %d (%d bytes), previews: %d, sessions revoked: %d (every device must sign in again)\n",
-			report.BackupID, report.CreatedAt, root, report.Blobs, report.BlobBytes, report.Previews, report.SessionsRevoked)
+		fmt.Fprintf(stdout, "restore: OK snapshot %s (%s) restored into %s\n  originals: %d (%d bytes), thumbnails and previews: %d, sessions revoked: %d (every device must sign in again)\n  full-screen previews the backup does not hold are made again in the background after the server starts\n",
+			report.BackupID, report.CreatedAt, root, report.Blobs, report.BlobBytes, report.Thumbs+report.Previews, report.SessionsRevoked)
 	}
 	if report.PreservedPath != "" {
 		fmt.Fprintf(stdout, "  the previous data was kept in %s (delete it yourself once the restored library is confirmed)\n", report.PreservedPath)

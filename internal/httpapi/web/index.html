@@ -768,14 +768,14 @@
             <label class="fl"><span>자동 백업</span><select id="bkSchedule"><option value="off">끔</option><option value="daily">매일</option><option value="weekly">매주</option></select></label>
             <label class="fl" id="bkWeekdayWrap"><span>요일</span><select id="bkWeekday"></select></label>
             <label class="fl" id="bkHourWrap"><span>시각</span><select id="bkHour"></select></label>
-            <label class="fl"><span>남길 백업 수</span><select id="bkKeep"><option value="0">모두 남김</option><option value="7">최근 7개</option><option value="14">최근 14개</option><option value="30">최근 30개</option><option value="90">최근 90개</option></select></label>
+            <label class="fl"><span>남길 백업 수</span><select id="bkKeep"><option value="0">모두 남김(지운 사진도 계속)</option><option value="7">최근 7개</option><option value="14">최근 14개</option><option value="30">최근 30개</option><option value="90">최근 90개</option></select></label>
             <div class="notice" id="bkRegister" hidden><svg class="ico i20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>이 폴더를 백업 폴더로 등록할까요?</strong><span class="caption">처음 쓰는 폴더예요. 등록하면 표시 파일을 하나 만들고, 이 Mac의 이 계정만 읽을 수 있게 권한을 바꿔요(사진과 비밀번호 해시가 들어가요).</span><span class="copy-row"><button type="button" class="btn btn-solid" id="bkRegisterYes">등록하고 저장</button><button type="button" class="btn btn-weak" id="bkRegisterNo">취소</button></span></div></div>
             <div class="copy-row"><button class="btn btn-solid" id="bkSave">저장</button></div>
           </form>
         </section>
         <section class="card" aria-labelledby="bkSnapTitle" id="bkSnapCard" hidden>
           <h2 class="t-h2" id="bkSnapTitle">백업 목록</h2>
-          <p class="note">백업마다 그 시점의 DB와 원본 전체가 들어 있어요. 원본은 백업끼리 나눠 써서, 매번 바뀐 사진만 복사해요. 검증은 모든 원본을 다시 읽어 비교하고 아무것도 바꾸지 않아요.</p>
+          <p class="note">백업마다 그 시점의 DB와 원본 전체가 들어 있어요. 원본은 백업끼리 나눠 써서, 매번 바뀐 사진만 복사해요. 앨범에서 완전히 지운 사진은 그 사진이 든 마지막 백업이 정리될 때 백업에서도 지워져요. 검증은 모든 원본을 다시 읽어 비교하고 아무것도 바꾸지 않아요.</p>
           <p class="note" id="bkCheckState" role="status"></p>
           <div class="scroll"><table class="utable"><thead><tr><th scope="col">백업 시각</th><th scope="col">이름</th><th scope="col"><span class="sr-only">동작</span></th></tr></thead><tbody id="bkSnaps"></tbody></table></div>
         </section>
@@ -3049,6 +3049,8 @@
         if (b.last.warnings) fact('주의', '보관 중인 원본 ' + b.last.warnings + '개가 손상됐거나 없어요. 아래 원본 전체 검사로 확인해 주세요.');
         if (b.last.same_device) fact('주의', '백업 폴더가 사진 보관 디스크와 같은 디스크에 있어요. 디스크 고장에는 소용없으니 다른 디스크를 쓰세요.');
         if (b.last.pruned) fact('정리', '오래된 백업 ' + b.last.pruned + '개를 지웠어요(원본은 남은 백업이 나눠 씀).');
+        if (b.last.removed_originals) fact('정리', '완전히 지운 사진 ' + b.last.removed_originals + '개(' + fmtBytes(b.last.removed_bytes) + ')를 백업에서도 지웠어요. 남은 백업 어디에도 없는 사진이에요.');
+        if (b.last.tidy_skipped) fact('주의', '읽을 수 없는 백업이 있어 지운 사진을 백업에서 정리하지 못했어요. 서버 로그를 확인해 주세요.');
       }
       fact('마지막 백업', b.last ? (b.last.ok ? bkWhen(b.last.finished_at) : '실패 · ' + bkErr(b.last.error)) : '없음');
       fact('자동 백업', b.schedule === 'off' ? '꺼짐' : bkPlan(b) + (b.next_run ? ' · 다음 ' + bkWhen(b.next_run) : ''));
@@ -3076,7 +3078,8 @@
       if (b.disk_choice && document.activeElement && !$('bkForm').contains(document.activeElement)) {
         $('bkTarget').value = b.target || '';
         $('bkSchedule').value = b.schedule; $('bkHour').value = String(b.hour); $('bkWeekday').value = String(b.weekday);
-        $('bkKeep').value = [0, 7, 14, 30, 90].includes(b.keep) ? String(b.keep) : '0';
+        if (![...$('bkKeep').options].some(o => o.value === String(b.keep))) $('bkKeep').append(el('option', {value: String(b.keep), text: '최근 ' + b.keep + '개'}));
+        $('bkKeep').value = String(b.keep);
         bkShowPlanFields();
       }
       // Snapshots (this Mac only: they are paths).
@@ -3139,7 +3142,7 @@
       if (d.same_disk && !confirm('이 디스크는 사진을 보관하는 디스크와 같아요. 디스크가 고장 나면 사진과 백업을 함께 잃어요. 그래도 여기에 백업할까요?')) return;
       const schedule = b.schedule === 'off' ? 'daily' : b.schedule;
       try {
-        const r = await api('/api/v1/admin/backup/settings', json('PUT', {disk: d.path, schedule, hour: b.schedule === 'off' ? 3 : b.hour, weekday: b.weekday, keep: b.keep || 14}));
+        const r = await api('/api/v1/admin/backup/settings', json('PUT', {disk: d.path, schedule, hour: b.schedule === 'off' ? 3 : b.hour, weekday: b.weekday, keep: b.configured ? b.keep : (b.keep || 14)}));
         say('“' + d.name + '”에 백업 폴더를 ' + (r.registered ? '만들고 ' : '') + '자동 백업을 켰어요. 지금 백업을 눌러 첫 백업을 해 두세요.');
         loadBackup();
       } catch (err) { if (err instanceof ApiError) say(err.message, true); else fail(err); }

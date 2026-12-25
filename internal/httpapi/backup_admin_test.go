@@ -66,7 +66,7 @@ func TestDashboardBackup(t *testing.T) {
 
 	// Nothing set yet.
 	m := wantJSON(t, "initial", e.adminFrom(t, "root", thisMac, "GET", "/api/v1/admin/backup", ""), 200)
-	if m["local"] != true || m["configured"] != false || m["target_state"] != "unset" || m["schedule"] != "off" {
+	if m["local"] != true || m["configured"] != false || m["target_state"] != "unset" || m["schedule"] != "off" || m["keep"] != 14.0 {
 		t.Fatalf("initial %v", m)
 	}
 	wantError(t, "run unset", e.adminFrom(t, "root", thisMac, "POST", "/api/v1/admin/backup/run", "{}"), 409, "target_unset")
@@ -96,6 +96,19 @@ func TestDashboardBackup(t *testing.T) {
 	}
 	if fi, err := os.Stat(target); err != nil || fi.Mode().Perm() != 0o700 {
 		t.Fatalf("target mode %v %v", fi.Mode(), err)
+	}
+
+	if m := wantJSON(t, "keep", e.adminFrom(t, "root", thisMac, "GET", "/api/v1/admin/backup", ""), 200); m["keep"] != 7.0 {
+		t.Fatalf("keep %v", m["keep"])
+	}
+	// A request that does not name it leaves it alone; 0 is a choice.
+	wantJSON(t, "no keep", e.adminFrom(t, "root", thisMac, "PUT", "/api/v1/admin/backup/settings", `{"schedule":"daily","hour":3,"weekday":0}`), 200)
+	if m := wantJSON(t, "keep", e.adminFrom(t, "root", thisMac, "GET", "/api/v1/admin/backup", ""), 200); m["keep"] != 7.0 {
+		t.Fatalf("a request without keep changed it to %v", m["keep"])
+	}
+	wantJSON(t, "all", e.adminFrom(t, "root", thisMac, "PUT", "/api/v1/admin/backup/settings", `{"schedule":"daily","hour":3,"weekday":0,"keep":0}`), 200)
+	if m := wantJSON(t, "keep", e.adminFrom(t, "root", thisMac, "GET", "/api/v1/admin/backup", ""), 200); m["keep"] != 0.0 {
+		t.Fatalf("keep %v, chosen 0", m["keep"])
 	}
 
 	// The LAN dashboard sees the schedule and results, never the path.
@@ -167,7 +180,7 @@ func TestDashboardBackup(t *testing.T) {
 
 	// Audit trail.
 	var n int
-	if err := e.Meta.DB().QueryRow("SELECT count(*) FROM audit_log WHERE action IN ('server.backup_settings','server.backup_run','server.backup_check')").Scan(&n); err != nil || n != 4 {
+	if err := e.Meta.DB().QueryRow("SELECT count(*) FROM audit_log WHERE action IN ('server.backup_settings','server.backup_run','server.backup_check')").Scan(&n); err != nil || n != 6 {
 		t.Fatalf("audit rows %d %v", n, err)
 	}
 
