@@ -124,7 +124,8 @@ marks what is not mitigated or not tested.
 |---|---|---|---|
 | D/E | Malformed EXIF/HEIF/QuickTime | Pure Go, ReaderAt budget (1 MiB, 4096 reads), box/IFD/segment count limits | `FuzzExtract`, `FuzzDuration`, `FuzzExtractLocation`, `FuzzISO6709`, `FuzzExtractMediaInfo`, `FuzzStillIdentifier`, `FuzzVideoIdentifier` |
 | D | Decompression bomb in the built-in decoder | `DecodeConfig` first, 40 MP cap (JPEG 120 MP: 1.5–4 bytes a pixel decoded, preview scaled row by row without a full-size copy — 108 MP measured at 187 MiB peak), one decode at a time, panic recovered | `blobstore` tests |
-| D | Decompression bomb through `sips` | Refused above 120 MP before conversion (M41), 256 MiB input, 90 s, one at a time | `TestSipsRefusesHugeCanvas`; **GAP (open, low)**: no total memory limit for the tools |
+| D | Decompression bomb through `sips` | Refused above 120 MP before conversion (M41), 256 MiB input, 90 s, one at a time | `TestSipsRefusesHugeCanvas` |
+| D | A crafted file makes `ffmpeg`, `heif-dec` or `sips` take all memory | The tool is killed above a limit (half of the computer's memory, 60% of the container's, at most 3 GiB; looked at ten times a second), one at a time (M129) | `TestToolMemoryLimit` |
 | E | Argument or protocol injection into `ffmpeg`/`sips` | Absolute tool path, argument array, no shell, minimal env, `-protocol_whitelist file`, `-format_whitelist`, source is a hex pool path | `TestRunToolMinimalEnvironment`, `TestConverterContract` |
 | T | Tool modifies the original | Original 0400, size/mode/mtime compared before and after | `TestConverterContract` (tamper mode) |
 | I | Location leaks | API hides `location` per album/uploader setting on every asset JSON path (snapshot, sync events, social); previews carry no metadata. **Originals are byte for byte, GPS included** (documented) | `TestHideLocation`, `TestHideMyLocation`, `TestLocationWithSocial`, `TestPreviewsCarryNoLocation` |

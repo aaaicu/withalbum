@@ -1009,7 +1009,7 @@ paths:
                 properties:
                   code: {type: string}
                   browser: {type: string, description: 'e.g. "Chrome · Windows"; may be empty'}
-                  ip: {type: string}
+                  ip: {type: string, description: 'The browser''s address; empty when the server cannot know it (Docker: every connection from home arrives from the forwarding container)'}
                   created_at: {type: string, format: date-time}
                   expires_at: {type: string, format: date-time}
         '401': {description: unauthorized}

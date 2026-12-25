@@ -602,11 +602,7 @@ func runPlaybackTool(ctx context.Context, path string, args []string, dir string
 	cmd.Stderr = output
 	cmd.WaitDelay = 5 * time.Second
 	isolateProcess(cmd)
-	if err := cmd.Start(); err != nil {
-		return "", err
-	}
-	lowerPriority(cmd.Process.Pid)
-	err := cmd.Wait()
+	err := runGuarded(cmd, toolMemoryLimit(), lowerPriority)
 	text := output.buf.String()
 	if ctx.Err() != nil {
 		return text, context.Cause(ctx)

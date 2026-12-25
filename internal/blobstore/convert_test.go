@@ -47,6 +47,19 @@ func TestFakeConverter(t *testing.T) {
 		os.Exit(3)
 	case "sleep":
 		time.Sleep(30 * time.Second)
+	case "hog":
+		// Takes more and more memory, as a crafted file could make a
+		// decoder do. Stops by itself at 2 GiB so that a broken test does
+		// not take the computer down.
+		var keep [][]byte
+		for len(keep) < 128 {
+			b := make([]byte, 16<<20)
+			for i := range b {
+				b[i] = byte(i * 7) // touched: really in memory
+			}
+			keep = append(keep, b)
+		}
+		time.Sleep(10 * time.Second)
 	case "tamper":
 		_ = os.Chmod(src, 0600)
 		f, err := os.OpenFile(src, os.O_WRONLY|os.O_APPEND, 0)
