@@ -17,7 +17,7 @@ const MIMEBinaryPlist = "application/x-bplist"
 // 512 are used). It is http.DetectContentType, plus the ISO base media
 // file types that it reports as application/octet-stream or as plain MP4:
 // HEIC/HEIF/AVIF stills and QuickTime/MP4/3GPP movies, told apart by the
-// brands of their "ftyp" box.
+// brands of their "ftyp" box, and TIFF.
 func SniffMIME(head []byte) string {
 	if len(head) > 512 {
 		head = head[:512]
@@ -27,6 +27,9 @@ func SniffMIME(head []byte) string {
 	}
 	if t := ftypMIME(head); t != "" {
 		return t
+	}
+	if isTIFFHead(head) {
+		return mimeTIFF // SniffFile tells a DNG
 	}
 	return http.DetectContentType(head)
 }

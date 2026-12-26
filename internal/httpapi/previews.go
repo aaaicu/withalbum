@@ -40,6 +40,11 @@ func (s *Server) RunPreviews(ctx context.Context) {
 	// 2026-12-08: previews of turned JPEGs (EXIF Orientation) were sideways;
 	// make them again once, in the background.
 	go func() {
+		if n, err := s.RecognizeRAW(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			log.Printf("previews: RAW photos: %v (tried again at the next start)", err)
+		} else if n > 0 {
+			log.Printf("previews: recognised %d originals as RAW photos; their previews follow", n)
+		}
 		s.blobs.RemoveOldLargePreviews() // 2026-12-10: quality 82, made again on request
 		if n, err := s.blobs.FixPreviewOrientation(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			log.Printf("previews: orientation fix: %v", err)
@@ -79,6 +84,47 @@ func (s *Server) RunPreviews(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// RecognizeRAW (M134, 2026-12-26) gives the originals stored without a
+// known type that are RAW photos (DNG and others) their type and queues
+// their previews. It reads the start of each such original at every start
+// of the server: there are few, and a restore of an older backup brings
+// them back. The originals are only read. It returns how many it changed.
+func (s *Server) RecognizeRAW(ctx context.Context) (int, error) {
+	shas, err := s.meta.UnknownOriginals(ctx)
+	if err != nil {
+		return 0, err
+	}
+	changed := 0
+	for _, sha := range shas {
+		if err := ctx.Err(); err != nil {
+			return changed, err
+		}
+		if err := s.vol.Check(); err != nil {
+			return changed, err
+		}
+		mime, err := s.blobs.UnknownType(sha)
+		if err != nil {
+			log.Printf("previews: type of %s: %v", sha[:12], err)
+			continue
+		}
+		if mime == "" {
+			continue
+		}
+		n, err := s.meta.SetPictureType(ctx, sha, mime)
+		if err != nil {
+			return changed, err
+		}
+		if n > 0 {
+			changed++
+		}
+	}
+	if changed > 0 {
+		s.kickPreviews()
+		s.kickCaptures()
+	}
+	return changed, nil
 }
 
 // rebuildLogEvery is how often RebuildPreviews says how far it is.

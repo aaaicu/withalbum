@@ -265,6 +265,8 @@ docker compose --profile ai up -d
 - 같은 이유로 관리 화면을 앱에서 승인할 때 브라우저의 주소는 보이지 않습니다(숫자와 브라우저 종류로 확인하세요).
 - HEIC 미리보기는 Linux용 `heif-dec`(libheif)로, 동영상은 `ffmpeg`로 만듭니다(Mac의 `sips`·`avconvert` 대신).
   Mac에서 바로 실행할 때와 미리보기 화질이 조금 다를 수 있습니다.
+- RAW 사진(DNG 등)의 미리보기는 파일 안에 든 JPEG입니다. 아이폰 ProRAW와 요즘 갤럭시 Expert RAW에는 들어 있습니다.
+  없는 파일은 Docker에서 미리보기 없이 원본만 보관됩니다(Mac에서 바로 실행하면 `sips`가 만듭니다).
 - Mac의 Docker Desktop은 Linux 가상 머신 위에서 돌아서, Mac에서 바로 실행할 때보다 사진 폴더 읽기·쓰기가
   느릴 수 있습니다. 메뉴 막대 앱은 컨테이너 서버를 관리하지 않습니다.
 - 이미지는 비밀값을 갖지 않습니다. TLS 키는 사진 보관 폴더의 `.system/tls/`에 있습니다(백업 대상).
