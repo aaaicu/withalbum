@@ -602,6 +602,7 @@ func main() {
 		go a.api.RunCaptures(ctx)
 		go a.api.RunVisualHashes(ctx)
 		go a.api.RunThumbs(ctx)
+		go a.api.RunPhotoPairs(ctx)
 		go a.api.RunClassify(ctx)
 		// Scheduled and dashboard backups (M89). A backup cancelled at
 		// shutdown leaves no snapshot; the next one cleans its partial files.

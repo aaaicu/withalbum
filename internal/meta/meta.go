@@ -1201,6 +1201,21 @@ type MetadataStore interface {
 	// (made, or none to make) in one transaction. No event: the grid asks
 	// for a thumbnail by the same preview URL.
 	SetThumbsDone(ctx context.Context, shas []string) error
+	// AlbumPhotos returns the photos of an album (no videos) that have a
+	// visual hash, by asset ID, as far as view sees them, and how many are
+	// still waiting for theirs (M138).
+	AlbumPhotos(ctx context.Context, folderID string, view View) (photos []AlbumPhoto, waiting int, err error)
+	// PhotoPairs returns what was measured, by this method, for pairs of
+	// originals of which the first is in the album (M138).
+	PhotoPairs(ctx context.Context, folderID string, method int) (map[PairKey]PairDiff, error)
+	// SetPhotoPairs records measured pairs in one transaction, instead of
+	// what was there. It is no change of an album: no event.
+	SetPhotoPairs(ctx context.Context, method int, pairs map[PairKey]PairDiff) error
+	// PrunePhotoPairs removes the pairs of originals no longer kept.
+	PrunePhotoPairs(ctx context.Context) (int64, error)
+	// FolderSeqs returns the last feed sequence of every album in use, to
+	// see which ones changed.
+	FolderSeqs(ctx context.Context) (map[string]int64, error)
 	// PendingCaptures returns up to limit originals whose capture time,
 	// duration or location has not been read yet, by SHA-256.
 	PendingCaptures(ctx context.Context, limit int) ([]string, error)
@@ -1236,6 +1251,25 @@ type MetadataStore interface {
 	// Close releases resources. The store must not be used afterwards.
 	Close() error
 }
+
+// AlbumPhoto is a photo of an album with what tells copies and shots of
+// one moment apart (M138).
+type AlbumPhoto struct {
+	AssetID, SHA256 string
+	VisualHash      uint64
+	CapturedAt      string // as in Asset, "" when unknown
+	Camera          string // make and model, "" when the file names none
+	Width, Height   int    // 0 when unknown
+	Bytes           int64
+	MimeType        string
+}
+
+// PairKey names two originals by SHA-256, A < B.
+type PairKey struct{ A, B string }
+
+// PairDiff is what internal/lookalike measured for two originals. Copy is
+// negative when they were compared only as shots of one moment.
+type PairDiff struct{ Copy, Layout, Detail, Colour float64 }
 
 // VisualHashResult is the visual hash the worker made for one original
 // (M119): Hash is 16 hex digits, or "" when the preview could not be read.
@@ -1284,6 +1318,10 @@ type AITags interface {
 	// (replacing earlier ones) and ai_state done, or failed (an image it
 	// could not read).
 	SetAnalysis(ctx context.Context, sha, model string, tags []AITag, failed bool) error
+	// UseModel makes every original another model analyzed (or none that is
+	// known) pending again and removes the tags of other models (M139). It
+	// returns how many are to be analyzed again.
+	UseModel(ctx context.Context, model string) (int, error)
 	// DelayAnalysis leaves sha pending but not offered again before until.
 	DelayAnalysis(ctx context.Context, sha string, until time.Time) error
 	// AnalysisPending counts the assets VisibleTags would consider for the

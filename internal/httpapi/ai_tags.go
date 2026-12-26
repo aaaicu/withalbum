@@ -48,9 +48,9 @@ func (s *Server) myTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items := []assetTagsJSON{}
-	// analysis (M122): whether a classifier is configured, and how many
-	// of the caller's visible photos it has not looked at yet.
-	analysis := map[string]any{"available": s.ClassifierEnabled(), "pending": 0}
+	// analysis (M122): whether there is a classifier, and how many of the
+	// caller's visible photos it has not looked at yet.
+	analysis := s.analysis()
 	if on {
 		pending, err := s.aiTags.AnalysisPending(r.Context(), id.UserID)
 		if err != nil {

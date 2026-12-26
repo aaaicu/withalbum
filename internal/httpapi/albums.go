@@ -34,6 +34,9 @@ func (s *Server) albumRoutes(rt *router) {
 	rt.handleAlbum("PATCH /api/v1/folders/{folderID}/assets/{assetID}", s.updateAsset)
 	rt.handleAlbum("GET /api/v1/folders/{folderID}/trash", s.listTrash)
 	rt.handleAlbum("GET /api/v1/folders/{folderID}/trash/{assetID}/preview", s.trashPreview)
+	rt.handleAlbum("GET /api/v1/folders/{folderID}/photo-groups", s.photoGroups)
+	rt.handleAlbum("POST /api/v1/folders/{folderID}/trash", s.removeAssets)
+	rt.handleAlbum("POST /api/v1/folders/{folderID}/trash/restore", s.restoreAssets)
 	rt.handleAlbum("POST /api/v1/folders/{folderID}/trash/{assetID}/restore", s.restoreAsset)
 	rt.handleAlbum("POST /api/v1/folders/{folderID}/trash/empty", s.emptyTrash)
 }
@@ -254,6 +257,56 @@ func (s *Server) restoreAsset(w http.ResponseWriter, r *http.Request, a albumReq
 		return
 	}
 	jsonReply(w, 200, assetView(as, a.locationViewer(), sums[as.ID]))
+}
+
+// assetIDs reads {"asset_ids": [...]} with 1 to meta.MaxMoveItems IDs.
+func (s *Server) assetIDs(w http.ResponseWriter, r *http.Request) ([]string, bool) {
+	var req struct {
+		AssetIDs []string `json:"asset_ids"`
+	}
+	if !decodeJSONMax(w, r, &req, maxMoveBody) {
+		return nil, false
+	}
+	if n := len(req.AssetIDs); n == 0 || n > meta.MaxMoveItems {
+		errorReply(w, 400, "invalid_request")
+		return nil, false
+	}
+	return dedupe(req.AssetIDs), s.storageReady(w)
+}
+
+// removeAssets: POST /folders/{id}/trash {"asset_ids"} (M138), DELETE
+// .../assets/{aid} for up to 500 photos at once, all or none. Photos that
+// are not there any more are skipped.
+func (s *Server) removeAssets(w http.ResponseWriter, r *http.Request, a albumRequest) {
+	ids, ok := s.assetIDs(w, r)
+	if !ok {
+		return
+	}
+	n, err := s.albums.RemoveAssets(r.Context(), s.change(a, authz.DeleteAsset, ""), ids)
+	if err != nil {
+		albumError(w, "remove assets", err)
+		return
+	}
+	s.kickPlayback()
+	jsonReply(w, 200, map[string]any{"assets_to_trash": n})
+}
+
+// restoreAssets: POST /folders/{id}/trash/restore {"asset_ids"} (M138),
+// restoreAsset for up to 500 photos at once, all or none. Photos that are
+// not in the trash any more, or whose original the album holds again, are
+// skipped.
+func (s *Server) restoreAssets(w http.ResponseWriter, r *http.Request, a albumRequest) {
+	ids, ok := s.assetIDs(w, r)
+	if !ok {
+		return
+	}
+	n, err := s.albums.RestoreAssets(r.Context(), s.change(a, authz.DeleteAsset, ""), ids)
+	if err != nil {
+		albumError(w, "restore assets", err)
+		return
+	}
+	s.kickPlayback()
+	jsonReply(w, 200, map[string]any{"assets_restored": n})
 }
 
 // emptyTrash: POST /folders/{id}/trash/empty (OWNER, MANAGER; 2026-12-07).

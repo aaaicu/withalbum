@@ -365,7 +365,7 @@ CAS pool 원본에 대해 해시가 같더라도 멀티파일 Live Photo, 메타
 
 나머지 `/api/v1/me*`, `/api/v1/admin/users*`(관리자의 타인 기기 목록·해지 포함)는 [`docs/API_v2.yaml`](API_v2.yaml) 참조. 소유·멤버가 아닌 폴더(관리자 포함)는 존재하지 않는 폴더와 똑같이 404, 멤버인데 역할이 부족하면 403. 이 표는 실제 `internal/httpapi`(라우트 정책 표 `middleware_authz.go`)를 기준으로 합니다. 초대·멤버·소유권 이전·삭제·보관·휴지통 라우트(`/api/v1/folders/{id}/invitations*`, `/members*`, `/owner`, `DELETE /api/v1/folders/{id}`, `.../archive`, `.../restore`, `/api/v1/folders/deleted`, `.../trash*`, `/api/v1/invitations*`, `.../invite-links*`, 공개 `/i/{token}`)도 같은 규격 파일에 있습니다.
 
-**미디어 목표:** HEIC/HEIF, JPG, PNG, RAW, Live Photo(HEIC+MOV 묶음), MP4/MOV, 4K/HDR, EXIF 및 촬영 날짜 유지. 원본 바이트는 변환하지 않고 보존, 프리뷰만 별도 생성. 현재 JPEG/PNG/GIF는 업로드 중 내장 디코더로 간이 JPEG 미리보기를 만들고(PNG·GIF 4천만 화소, JPEG 1억 2천만 화소까지 — 2026-12-18 M118, 줄 단위 축소로 전체 크기 사본 없음, 마이그레이션 0036이 실패했던 미리보기를 한 번 다시 시도), HEIC/HEIF/AVIF 등 정지 이미지(macOS `sips`)와 영상(`ffmpeg`, 대표 프레임 1장)은 **선택적 외부 도구**가 있을 때 커밋 후 백그라운드 워커가 만듭니다(M22: `preview_status` pending → ready/failed, 폴더 피드에 `asset_updated`). 도구가 없으면 원본만 보존하고 `unsupported`로 표시합니다. RAW(DNG·NEF·CR2·ARW 등 TIFF 계열)는 파일 안에 든 JPEG를 꺼내 쓰므로 도구가 필요 없고, 없거나 긴 변 1024 미만일 때만 `sips`에 맡깁니다(M134, `internal/blobstore/rawphoto.go`; 예전에 모르는 형식으로 저장된 RAW는 시작할 때 다시 분류). 도구는 셸 없이 인자 배열로만, 최소 환경·시간 제한·프로세스 그룹·격리된 작업 디렉터리(`.system/work`)에서 실행하고, 출력은 JPEG로 디코드·재인코드한 뒤에만 저장합니다. Live Photo는 사진+영상 묶음 업로드(M26: `POST /folders/{id}/bundles`, 두 원본 검증 후 한 트랜잭션 커밋, Apple content identifier 짝 확인, 영상은 `components/paired_video`로 다운로드)로 원본 그대로 보관합니다(실기기 iPhone 파일 대조 미검증). 동영상은 재생용 경량본(M50: H.264+AAC MP4, 최대 1080p, fast start, `GET .../assets/{id}/playback`)을 커밋 후 백그라운드에서 따로 만들고 원본은 그대로 둡니다. 촬영 시각은 원본 메타데이터(EXIF·QuickTime)에서 읽고, 원본에 없으면(메신저에서 저장한 사진·스크린샷·내보낸 영상) 앱이 휴대폰 사진 보관함의 날짜를 힌트로 보낸 값(2026-12-15: 업로드 `X-Captured-At` 헤더, 이미 있는 원본은 `POST /folders/{id}/assets/capture-hints`, 마이그레이션 0035 `blobs.captured_hint`)을 씁니다. 원본의 값이 언제나 우선이고, 같은 바이트의 첫 힌트만 남습니다. 사진 정리(M119, 2026-12-19): 미리보기가 생기면 백그라운드 워커(`internal/httpapi/visual_hashes.go`)가 미리보기의 64비트 dHash를 만들어 `blobs.visual_hash`(마이그레이션 0037)에 두고 자산 JSON `visual_hash`로 내보냅니다. 중복·비슷한 사진 묶기와 비교는 앱이 하며, 서버는 이것으로 아무것도 지우지 않습니다. 자동분류 골격(M120, 2026-12-19): 계정 설정 `ai_classify`, 앨범 오너 설정 `analyze_others`, `ai_tags`(원본 바이트 단위 분석 태그)·`ai_tag_edits`(계정별 수정, 마이그레이션 0038), `GET /me/tags`(보여 줄 때 권한·동의 적용: 지금 읽을 수 있고 내가 올렸거나 앨범이 허용한 사진만), `PUT .../tags`, `POST /me/tags/delete`. 분석기(M122, 2026-12-19): 선택형 `classifier/` 컨테이너(compose 프로필 `ai`, internal 네트워크만, SigLIP base int8 제로샷, 빌드 때 고정 버전 모델 SHA-256 확인) + 서버 워커 `internal/httpapi/classify.go`(`WITHALBUM_CLASSIFIER_URL`, 동의된 사진의 미리보기만 보냄 — `PendingAnalysis`, 마이그레이션 0039 `blobs.ai_state`·`ai_next_at`, 오류는 10분 뒤 다시·읽을 수 없는 이미지는 failed). 앱은 규칙 분류에 서버 태그를 더함.
+**미디어 목표:** HEIC/HEIF, JPG, PNG, RAW, Live Photo(HEIC+MOV 묶음), MP4/MOV, 4K/HDR, EXIF 및 촬영 날짜 유지. 원본 바이트는 변환하지 않고 보존, 프리뷰만 별도 생성. 현재 JPEG/PNG/GIF는 업로드 중 내장 디코더로 간이 JPEG 미리보기를 만들고(PNG·GIF 4천만 화소, JPEG 1억 2천만 화소까지 — 2026-12-18 M118, 줄 단위 축소로 전체 크기 사본 없음, 마이그레이션 0036이 실패했던 미리보기를 한 번 다시 시도), HEIC/HEIF/AVIF 등 정지 이미지(macOS `sips`)와 영상(`ffmpeg`, 대표 프레임 1장)은 **선택적 외부 도구**가 있을 때 커밋 후 백그라운드 워커가 만듭니다(M22: `preview_status` pending → ready/failed, 폴더 피드에 `asset_updated`). 도구가 없으면 원본만 보존하고 `unsupported`로 표시합니다. RAW(DNG·NEF·CR2·ARW 등 TIFF 계열)는 파일 안에 든 JPEG를 꺼내 쓰므로 도구가 필요 없고, 없거나 긴 변 1024 미만일 때만 `sips`에 맡깁니다(M134, `internal/blobstore/rawphoto.go`; 예전에 모르는 형식으로 저장된 RAW는 시작할 때 다시 분류). 도구는 셸 없이 인자 배열로만, 최소 환경·시간 제한·프로세스 그룹·격리된 작업 디렉터리(`.system/work`)에서 실행하고, 출력은 JPEG로 디코드·재인코드한 뒤에만 저장합니다. Live Photo는 사진+영상 묶음 업로드(M26: `POST /folders/{id}/bundles`, 두 원본 검증 후 한 트랜잭션 커밋, Apple content identifier 짝 확인, 영상은 `components/paired_video`로 다운로드)로 원본 그대로 보관합니다(실기기 iPhone 파일 대조 미검증). 동영상은 재생용 경량본(M50: H.264+AAC MP4, 최대 1080p, fast start, `GET .../assets/{id}/playback`)을 커밋 후 백그라운드에서 따로 만들고 원본은 그대로 둡니다. 촬영 시각은 원본 메타데이터(EXIF·QuickTime)에서 읽고, 원본에 없으면(메신저에서 저장한 사진·스크린샷·내보낸 영상) 앱이 휴대폰 사진 보관함의 날짜를 힌트로 보낸 값(2026-12-15: 업로드 `X-Captured-At` 헤더, 이미 있는 원본은 `POST /folders/{id}/assets/capture-hints`, 마이그레이션 0035 `blobs.captured_hint`)을 씁니다. 원본의 값이 언제나 우선이고, 같은 바이트의 첫 힌트만 남습니다. 사진 정리(M119, 2026-12-19): 미리보기가 생기면 백그라운드 워커(`internal/httpapi/visual_hashes.go`)가 미리보기의 64비트 dHash를 만들어 `blobs.visual_hash`(마이그레이션 0037)에 두고 자산 JSON `visual_hash`로 내보냅니다. 이 지문만으로는 같은 배경의 다른 포즈를 사본과 구분할 수 없어(M138), 이제 묶기는 서버가 아래 '사진 비교'대로 하고 지문은 비교할 짝을 고르는 데만 씁니다. 서버는 이것으로 아무것도 지우지 않습니다. 자동분류 골격(M120, 2026-12-19): 계정 설정 `ai_classify`, 앨범 오너 설정 `analyze_others`, `ai_tags`(원본 바이트 단위 분석 태그)·`ai_tag_edits`(계정별 수정, 마이그레이션 0038), `GET /me/tags`(보여 줄 때 권한·동의 적용: 지금 읽을 수 있고 내가 올렸거나 앨범이 허용한 사진만), `PUT .../tags`, `POST /me/tags/delete`. 분석기(M122, 2026-12-19): 선택형 `classifier/` 컨테이너(compose 프로필 `ai`, internal 네트워크만, SigLIP 2 base, 이름마다 정한 기준을 넘을 때만 붙임(M139 — 예전에는 44개 중 가장 가까운 것을 늘 골라 열에 넷이 틀림), 빌드 때 고정 버전 모델 SHA-256 확인, 모델 이름이 바뀌면 `blobs.ai_model`(마이그레이션 0042)로 알아보고 모두 다시 분석) + 서버 워커 `internal/httpapi/classify.go`(`WITHALBUM_CLASSIFIER_URL`, 동의된 사진의 미리보기만 보냄 — `PendingAnalysis`, 마이그레이션 0039 `blobs.ai_state`·`ai_next_at`, 오류는 10분 뒤 다시·읽을 수 없는 이미지는 failed). 앱은 규칙 분류에 서버 태그를 더함.
 
 <!-- API 개발 지시:
 internal/httpapi는 512MiB 단일 요청 업로드 + 재개 가능한 업로드 세션(M22, uploads.go: 세션은 계정·기기·폴더 소유, 청크 fsync 후 오프셋 기록, 완료 시 전체 SHA-256 재계산 후 단일 업로드와 같은 commitOriginal). idempotency receipt·폴더 범위 hash preflight는 M16에서 구현.
@@ -374,6 +374,25 @@ internal/httpapi는 512MiB 단일 요청 업로드 + 재개 가능한 업로드 
 공식 규격은 docs/API_v2.yaml 하나(M16). 라우트를 바꾸면 이 파일도 바꾼다(openapi_test.go가 강제).
 LAN은 TLS(자체 서명 + SPKI 핀닝) + 관리자 + -allow-lan일 때만(M15). 인터넷 공개·리버스 프록시 모드는 미지원.
 -->
+
+### 사진 비교 (M138, `internal/lookalike`, `internal/httpapi/photo_groups.go`)
+
+앱의 "사진 정리"가 쓰는 묶음 두 가지를 서버가 만듭니다(`GET /folders/{id}/photo-groups`, 기능 `photo_groups`). 재료는 칸 썸네일(짧은 변 512)이고, 잰 숫자는 `photo_pairs`(마이그레이션 0041)에 남깁니다. 판정이 아니라 숫자를 남기므로 기준만 바꿀 때는 다시 재지 않습니다. 재는 방법을 바꾸면 `lookalike.Method`를 올립니다.
+
+- **같은 사진(`same`)** — 한 컷을 다시 저장한 것. 짧은 변 256으로 맞추고 밝기 곡선을 맞춘 뒤, 8칸 크기의 부분마다 차이를 재서 **가장 많이 다른 부분**이 5(밝기 256단계) 이하여야 합니다. 묶음 안의 모든 짝이 서로 사본이어야 합니다. 두 파일 모두 카메라 정보가 있고 찍은 시각이 다르면 화소가 같아도 사본이 아닙니다. 크기·형식·카메라 정보 유무가 모두 같은 두 파일은 기준이 3이고 한쪽이 15% 이상 더 압축되어 있어야 합니다(같은 초의 연사).
+- **비슷한 사진(`similar`)** — 30초 안에 이어 찍은 같은 장면. 화면의 1/8까지 밀어 가며 맞춘 세부 무늬의 상관이 0.5 이상, 겹치는 색이 0.6 이상. 묶음의 최근 8장 중 절반 이상과 비슷해야 들어갑니다(이어 붙이기 방지).
+
+기준은 공개 자료로 정했습니다(2026-12-27, 자료는 저장소에 없음).
+
+| 자료 | 결과 |
+|---|---|
+| 사본 8종(메신저 크기, 압축 30·50, HEIC, 640~2048px) 각 414장 | 차이 0.2~3, 모두 찾음. 밝기 +8%·색공간이 바뀐 사본은 55~60%만 |
+| 영상에서 1초·2초 떨어진 장면 737쌍 | 사본으로 봄 1쌍(움직임이 없는 장면) |
+| 배치가 같고 글자만 다른 캡처 화면 75쌍 | 사본으로 봄 0 |
+| 실제 카메라 앨범 20개(YFCC100M, 15,500장)에 섞은 사본 600장 | 582장 찾음, 다른 사진에 붙은 것 0 |
+| 같은 앨범에서 30초 안에 찍은 176쌍을 눈으로 나눈 것 | 비슷하다고 고른 것의 96%가 맞음, 비슷한 것의 63%를 찾음 |
+
+한계: 잘라낸 사본, 스티커·글자를 넣은 사본, 옆으로 누운 사본, 흑백으로 바꾼 사본은 같은 사진으로 보지 않습니다. 같은 자리에서 사람만 바꿔 찍은 단체 사진은 비슷한 사진으로 묶일 수 있습니다. 영상은 비교하지 않습니다.
 
 ## 7. macOS 최우선 설치 · Linux/Pi 배포 · 오픈소스 공개
 

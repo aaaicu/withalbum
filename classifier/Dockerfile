@@ -1,4 +1,4 @@
-# WithAlbum photo classifier (M122, optional): docker compose --profile ai.
+# WithAlbum photo classifier (M122, M139, optional): docker compose --profile ai.
 #
 # The model is downloaded once while building, from a pinned revision, and
 # checked by SHA-256. The running container is on the "internal" network
@@ -8,30 +8,24 @@
 # images; 11.1.0 had many known holes, M129).
 ARG PYTHON_IMAGE=python:3.13.18-slim-trixie
 
-# Build stage: download the model and embed the label prompts.
+# Build stage: download the model. Not the int8 file of the same
+# repository: quantizing moves this model's embeddings far away (median
+# cosine 0.79), and the minimums in labels.json no longer fit.
 FROM ${PYTHON_IMAGE} AS build
-RUN pip install --no-cache-dir onnxruntime==1.32.0 numpy==2.5.5 tokenizers==0.23.3 \
- && apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
-ARG MODEL_REPO=Xenova/siglip-base-patch16-224
-ARG MODEL_REV=4649052661e53c7000355844105f8a1792088239
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
+ARG MODEL_REPO=onnx-community/siglip2-base-patch16-224-ONNX
+ARG MODEL_REV=dedd1e35000301332db9d8d769b3c0f9d5af72ad
 WORKDIR /model
-RUN set -eu; base="https://huggingface.co/${MODEL_REPO}/resolve/${MODEL_REV}"; \
-    curl -fsSL -o vision_model_quantized.onnx "$base/onnx/vision_model_quantized.onnx"; \
-    curl -fsSL -o text_model_quantized.onnx "$base/onnx/text_model_quantized.onnx"; \
-    curl -fsSL -o tokenizer.json "$base/tokenizer.json"; \
-    printf '%s  %s\n' \
-      ef14a954f3d57e1806666432bd9785004c1dc27100aa260eee0cb0f10a5de058 vision_model_quantized.onnx \
-      ad0329b1f35acc66d8953ff2559ce358da8eb0a7011794cf951523d63a4dbce2 text_model_quantized.onnx \
-      4a17c975210be5ab4c36b47d8dae4eefb866dbfb1e676e394aad85dc30a3ae08 tokenizer.json \
-      | sha256sum -c -
-COPY labels.json embed_labels.py /build/
-RUN python /build/embed_labels.py /model /model /build/labels.json
+RUN set -eu; \
+    curl -fsSL --retry 3 -o vision_model.onnx "https://huggingface.co/${MODEL_REPO}/resolve/${MODEL_REV}/onnx/vision_model.onnx"; \
+    echo "c0573e3f4140c3a7c4e9cc5912bd6b26a033b46a6a8e8af26cbea262b163bcad  vision_model.onnx" | sha256sum -c -
 
-# Run stage: the vision model and the label embeddings only.
+# Run stage: the vision model and the embedded sentences of the labels.
 FROM ${PYTHON_IMAGE}
 RUN pip install --no-cache-dir onnxruntime==1.32.0 numpy==2.5.5 pillow==13.0.0 \
  && useradd --system --uid 10001 classifier
-COPY --from=build /model/vision_model_quantized.onnx /model/labels.npy /model/tags.json /model/
+COPY --from=build /model/vision_model.onnx /model/
+COPY labels.json labels.npy /model/
 COPY classifier.py /app/
 USER 10001
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1

@@ -240,10 +240,10 @@ Funnel 경로에서는 지금처럼 앱 기능만 열리고 관리 화면·설�
 
 ### AI 자동분류 (선택)
 
-앱의 "자동분류"에 사진 종류(음식·바다·강아지·꽃 등)를 붙이려면 분류기 컨테이너를 함께 띄웁니다:
+앱의 "분류별로 보기"에 사진 종류(음식·바다·강아지·꽃 등 35가지)를 붙이려면 분류기 컨테이너를 함께 띄웁니다:
 
 ```sh
-docker compose --profile ai build classifier   # 처음 한 번: 모델(약 100MB)을 받아 이미지에 넣음
+docker compose --profile ai build classifier   # 처음과 서버를 업데이트할 때: 모델(약 370MB)을 받아 이미지에 넣음
 docker compose --profile ai up -d
 ```
 
@@ -252,8 +252,12 @@ docker compose --profile ai up -d
 - 서버는 **자동분류를 켠 계정이 올린 사진**과, **오너가 "다른 멤버 사진도 보이기"를 켠 앨범에서 그 앨범을 볼 수
   있는 누군가가 켠 경우**의 사진만 보냅니다. 보내는 것은 미리보기(긴 변 2048 JPEG)뿐이고, 원본·계정·앨범은
   보내지 않습니다. 분류기는 아무것도 저장하지 않습니다.
-- 한 장씩 천천히 처리합니다(Apple Silicon에서 장당 0.1초 안팎, Docker 가상 머신에서는 더 걸릴 수 있음). 메모리
-  한도는 `WITHALBUM_CLASSIFIER_MEMORY`(기본 1g), CPU는 `WITHALBUM_CLASSIFIER_CPUS`(기본 2).
+- **확실한 것만 붙입니다.** 어느 종류에도 뚜렷하게 맞지 않는 사진에는 아무것도 붙지 않습니다(M139. 공개 앨범에서 잰
+  정확도와 한계는 [`classifier/README.md`](../classifier/README.md)).
+- 분류기 이미지를 새로 만들면 이미 분석한 사진도 새 모델로 **저절로 다시 분석**합니다. v0.1.0-alpha.41까지의 분류기
+  이미지는 더 쓰지 않으므로 다시 만들어야 합니다(앱에도 안내가 나옵니다).
+- 한 장씩 천천히 처리합니다(Apple Silicon에서 장당 0.5초 안팎이라 1만 장에 한두 시간, Docker 가상 머신에서는 더 걸릴
+  수 있음). 메모리 한도는 `WITHALBUM_CLASSIFIER_MEMORY`(기본 1g), CPU는 `WITHALBUM_CLASSIFIER_CPUS`(기본 2).
 - 끄려면 `docker compose --profile ai stop classifier`. 이미 붙은 분류는 남고(앱에서 끌 때 지울 수 있음), 새 사진은 분류되지 않습니다.
 
 ## 7. 알아 둘 점

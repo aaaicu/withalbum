@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Fixed (another pose is no copy; M138)
+- **The server compares the photos themselves to find copies and similar shots** (`GET /folders/{id}/photo-groups`, feature `photo_groups`). The apps grouped by the 64-bit visual hash alone and called two poses in front of the same background "copies that differ only in size or compression": of 130 photos they proposed to delete in 20 public camera rolls, 81 were other photos. Now a copy has to match in every part of the picture, and two files in which the camera wrote different times are never copies of each other. In the same camera rolls 582 of 600 messenger-like copies are found and none is taken for a copy of another photo.
+- Similar photos are shots taken within 30 seconds that show the same scene. A photo joins a group only when it looks like at least half of it, so there are no more chains of photos of which the first and the last have nothing in common.
+- Videos take no part (they were compared by their first picture).
+- After the update the server compares the photos of every album once, in the background: about 20 ms for each photo with a neighbour in time (a few minutes for tens of thousands of photos).
+
+### Changed (automatic classification; M139)
+- **The classifier only gives a name it is sure of.** It always gave the closest of 44 names, so every photo ended up somewhere; in public camera rolls four of ten names were wrong (guitars and walls under "cat"). The new one (SigLIP 2, Apache-2.0, `classifier/README.md`) scores each of 35 names on its own and gives none to most photos. In the same camera rolls 2% of the names it gives are clearly wrong and 9% doubtful.
+- **Rebuild the classifier image when you update** (`docker compose --profile ai build --pull classifier`, some 370 MB to download): the tags of the old image are removed and not used any more, and every photo is analyzed again in the background. From now on the server notices a new model by itself. Your own corrections stay.
+- `GET /me/tags`: `analysis.available` is false when the classifier does not answer (apps said "analyzing" for ever when the container was not running); `analysis.outdated` tells of an old image.
+
+### Added
+- `POST /folders/{id}/trash` and `.../trash/restore`: up to 500 photos to the trash and back in one request (feature `batch_trash`).
+
 ## [0.1.0-alpha.41] — 2026-12-26 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.41.md](docs/releases/v0.1.0-alpha.41.md)
