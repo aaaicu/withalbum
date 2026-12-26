@@ -64,7 +64,7 @@ type Converter struct {
 // Preview modes (PreviewMode).
 const (
 	PreviewBuiltin     = "builtin"     // decoded in-process (JPEG, PNG, GIF)
-	PreviewExternal    = "external"    // a Converter handles it
+	PreviewExternal    = "external"    // a Converter handles it, or the JPEG in a RAW file
 	PreviewUnsupported = "unsupported" // no preview for this type
 )
 
@@ -120,6 +120,9 @@ func (s *Store) PreviewMode(mime string) string {
 	if typeMatches(builtinTypes, mime) {
 		return PreviewBuiltin
 	}
+	if typeMatches(tiffTypes, mime) {
+		return PreviewExternal // the embedded JPEG, else a Converter
+	}
 	for _, c := range s.converters {
 		if typeMatches(c.Types, mime) {
 			return PreviewExternal
@@ -129,7 +132,7 @@ func (s *Store) PreviewMode(mime string) string {
 }
 
 // sipsTypes are the still image types sips (ImageIO) reads.
-var sipsTypes = []string{"image/heic", "image/heif", "image/avif", "image/webp", "image/tiff", "image/bmp"}
+var sipsTypes = append([]string{"image/heic", "image/heif", "image/avif", "image/webp", "image/bmp"}, tiffTypes...)
 
 // heifTypes are the still image types libheif's heif-dec reads (Linux,
 // where there is no sips).
@@ -394,7 +397,8 @@ func (s *Store) convertImage(ctx context.Context, sha, mime string) (img image.I
 			break
 		}
 	}
-	if conv == nil {
+	raw := typeMatches(tiffTypes, mime)
+	if conv == nil && !raw {
 		return nil, ErrNoConverter
 	}
 	if err := s.vol.Check(); err != nil {
@@ -407,6 +411,27 @@ func (s *Store) convertImage(ctx context.Context, sha, mime string) (img image.I
 	}
 	if !before.Mode().IsRegular() {
 		return nil, fmt.Errorf("%w: original is not a regular file", ErrConvert)
+	}
+	if raw {
+		embedded, embErr := embeddedPreview(src, maxSideFrom(ctx))
+		logEmbedded(sha, embErr)
+		if embErr == nil {
+			if conv == nil || longSide(embedded) >= goodEmbeddedSide {
+				return embedded, nil
+			}
+			// A small picture only: a tool may make a better one of the
+			// sensor data; if it does not, this one it is.
+			defer func() {
+				if ctx.Err() == nil && (err != nil || longSide(img) < longSide(embedded)) {
+					img, err = embedded, nil
+				}
+			}()
+		} else if conv == nil {
+			if err := s.vol.Check(); err != nil {
+				return nil, err
+			}
+			return nil, ErrNoConverter
+		}
 	}
 	if conv.MaxInput > 0 && before.Size() > conv.MaxInput {
 		return nil, fmt.Errorf("%w: original has %d bytes, %s limit %d", ErrConvert, before.Size(), conv.Name, conv.MaxInput)
@@ -444,6 +469,9 @@ func (s *Store) convertImage(ctx context.Context, sha, mime string) (img image.I
 	img, err = decodeToolJPEG(out)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s output: %w", ErrConvert, conv.Name, err)
+	}
+	if raw {
+		img = uprightTool(img, out)
 	}
 	// 2026-12-14: some iPhone HEIC previews were one 512x512 grid tile (a
 	// corner of the photo) instead of the whole picture. A HEIF output must

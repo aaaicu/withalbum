@@ -312,6 +312,64 @@ func (s *Store) ReadyPreviews(ctx context.Context) ([]string, error) {
 	return out, rows.Err()
 }
 
+// unknownType is what an original was stored as when its type was not
+// recognised (http.DetectContentType).
+const unknownType = "application/octet-stream"
+
+// UnknownOriginals implements meta.MetadataStore.
+func (s *Store) UnknownOriginals(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT a.original_sha256 FROM assets a JOIN blobs b ON b.sha256 = a.original_sha256
+		WHERE a.media_kind = ? AND b.mime_type = ? AND b.reclaimed_at IS NULL ORDER BY a.original_sha256`, meta.MediaOther, unknownType)
+	if err != nil {
+		return nil, classify(err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var sha string
+		if err := rows.Scan(&sha); err != nil {
+			return nil, err
+		}
+		out = append(out, sha)
+	}
+	return out, classify(rows.Err())
+}
+
+// SetPictureType implements meta.MetadataStore.
+func (s *Store) SetPictureType(ctx context.Context, sha, mime string) (int, error) {
+	n, err := s.setPictureType(ctx, sha, mime)
+	return n, classify(err)
+}
+
+func (s *Store) setPictureType(ctx context.Context, sha, mime string) (int, error) {
+	if MediaKind(mime) != meta.MediaImage {
+		return 0, fmt.Errorf("sqlitestore: %q is not a picture type", mime)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE blobs SET mime_type = ?, media_state = 'pending', camera_make = NULL, camera_model = NULL,
+		camera_lens = NULL, camera_focal_35mm = NULL, pixel_width = NULL, pixel_height = NULL WHERE sha256 = ? AND mime_type = ?`, mime, sha, unknownType)
+	if err != nil {
+		return 0, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return 0, err
+	}
+	res, err = tx.ExecContext(ctx, "UPDATE assets SET media_kind = ?, preview_ready = 0, preview_state = 'pending' WHERE original_sha256 = ? AND media_kind = ?",
+		meta.MediaImage, sha, meta.MediaOther)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	return int(n), tx.Commit()
+}
+
 // SetPreviewStatus implements meta.MetadataStore.
 func (s *Store) SetPreviewStatus(ctx context.Context, sha, status string) (int, error) {
 	n, err := s.setPreviewStatus(ctx, sha, status)

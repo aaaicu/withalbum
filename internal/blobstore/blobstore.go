@@ -132,7 +132,7 @@ type StagedFile struct {
 	Path     string
 	SHA256   string // lowercase hex
 	Size     int64
-	MimeType string // SniffMIME of the first 512 bytes
+	MimeType string // SniffFile
 }
 
 // Remove deletes the temp file. It is a no-op after a successful Promote.
@@ -202,7 +202,7 @@ func (s *Store) Stage(r io.Reader, limit int64) (*StagedFile, error) {
 	}
 	staged.SHA256 = hex.EncodeToString(h.Sum(nil))
 	staged.Size = count
-	staged.MimeType = SniffMIME(sniff.buf)
+	staged.MimeType = SniffFile(staged.Path, sniff.buf)
 	return staged, nil
 }
 

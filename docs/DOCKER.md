@@ -264,6 +264,7 @@ docker compose --profile ai up -d
   이미 로그인된 휴대폰에는 영향이 없습니다. Funnel 경로는 실제 주소별로 나뉩니다(PROXY 헤더).
 - 같은 이유로 관리 화면을 앱에서 승인할 때 브라우저의 주소는 보이지 않습니다(숫자와 브라우저 종류로 확인하세요).
 - HEIC 미리보기는 Linux용 `heif-dec`(libheif)로, 동영상은 `ffmpeg`로 만듭니다(Mac의 `sips`·`avconvert` 대신).
+- RAW 사진(DNG 등)의 미리보기는 파일 안에 든 JPEG입니다. 아이폰 ProRAW와 요즘 갤럭시 Expert RAW에는 들어 있습니다. 없는 파일은 Docker에서 미리보기 없이 원본만 보관됩니다(Mac에서 바로 실행하면 `sips`가 만듭니다).
   Mac에서 바로 실행할 때와 미리보기 화질이 조금 다를 수 있습니다.
 - Mac의 Docker Desktop은 Linux 가상 머신 위에서 돌아서, Mac에서 바로 실행할 때보다 사진 폴더 읽기·쓰기가
   느릴 수 있습니다. 메뉴 막대 앱은 컨테이너 서버를 관리하지 않습니다.
