@@ -160,6 +160,8 @@ type Server struct {
 	visualKick       chan struct{} // wakes the visual-hash worker (capacity 1, M119)
 	thumbKick        chan struct{} // wakes the thumbnail worker (capacity 1, M123)
 	classifyKick     chan struct{} // wakes the classification worker (capacity 1, M122)
+	pairKick         chan string   // an album whose photos are to be compared now (capacity 1, M138)
+	groupSlot        chan struct{} // one album is grouped at a time (M138)
 	classifierURL    string
 	classifierClient *http.Client
 	playbackKick     chan struct{} // wakes the playback worker (capacity 1)
@@ -179,7 +181,7 @@ func New(cfg Config) *Server {
 	s := &Server{vol: cfg.Volume, meta: cfg.Meta, blobs: cfg.Blobs, version: cfg.Version,
 		minFree: max(cfg.MinFreeBytes, 0), freeBytes: cfg.FreeBytes, integrityWarning: cfg.IntegrityWarning, faults: cfg.Faults, auth: cfg.Auth,
 		members: cfg.Members, tls: cfg.TLS, startup: cfg.StartupCheck, previewKick: make(chan struct{}, 1),
-		captureKick: make(chan struct{}, 1), visualKick: make(chan struct{}, 1), thumbKick: make(chan struct{}, 1), classifyKick: make(chan struct{}, 1), playbackKick: make(chan struct{}, 1), social: cfg.Social, albums: cfg.Albums, socialLimit: newSocialLimiter(),
+		captureKick: make(chan struct{}, 1), visualKick: make(chan struct{}, 1), thumbKick: make(chan struct{}, 1), pairKick: make(chan string, 1), groupSlot: make(chan struct{}, 1), classifyKick: make(chan struct{}, 1), playbackKick: make(chan struct{}, 1), social: cfg.Social, albums: cfg.Albums, socialLimit: newSocialLimiter(),
 		invites: cfg.Invites, linkLimit: newLinkLimiter()}
 	s.playbackDefaults()
 	var authDB *sql.DB

@@ -144,29 +144,52 @@ func nextSeq(ctx context.Context, tx *sql.Tx, folderID string) (int64, error) {
 // see hidden assets cannot remove one (ErrAssetNotFound).
 func (s *Store) RemoveAsset(ctx context.Context, c meta.AlbumChange) error {
 	return s.changeTxView(ctx, c, c.FolderID, func(tx *sql.Tx, fa meta.FolderAccess, view meta.View) error {
-		ts := now()
-		// #nosec G202 -- visibleIn is constant SQL
-		res, err := tx.ExecContext(ctx, `UPDATE folder_assets AS fa SET removed_at = ?, removed_by_user_id = ?
-			WHERE fa.folder_id = ? AND fa.asset_id = ? AND fa.removed_at IS NULL AND `+visibleIn(view), ts, c.ActorID, c.FolderID, c.TargetID)
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil {
-			return err
-		} else if n != 1 {
-			return meta.ErrAssetNotFound
-		}
-		seq, err := nextSeq(ctx, tx, c.FolderID)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO folder_changes (folder_id, seq, event_type, asset_id, occurred_at, uploader_device_label)
-			VALUES (?, ?, ?, ?, ?, NULL)`, c.FolderID, seq, meta.EventAssetRemoved, c.TargetID, ts); err != nil {
-			return err
-		}
-		return recordAlbum(ctx, tx, c.ActorID, "asset.remove", "asset", c.TargetID,
-			map[string]any{"folder_id": c.FolderID, "seq": seq, "to_trash": true})
+		return removeAssetTx(ctx, tx, c, view, c.TargetID)
 	})
+}
+
+// RemoveAssets implements meta.AlbumManagement (M138): RemoveAsset for
+// many assets in one transaction. Assets that are not there any more are
+// skipped; the count is of those moved to the trash now.
+func (s *Store) RemoveAssets(ctx context.Context, c meta.AlbumChange, assetIDs []string) (int, error) {
+	n := 0
+	err := s.changeTxView(ctx, c, c.FolderID, func(tx *sql.Tx, fa meta.FolderAccess, view meta.View) error {
+		for _, id := range assetIDs {
+			switch err := removeAssetTx(ctx, tx, c, view, id); {
+			case err == nil:
+				n++
+			case !errors.Is(err, meta.ErrAssetNotFound):
+				return err
+			}
+		}
+		return nil
+	})
+	return n, err
+}
+
+func removeAssetTx(ctx context.Context, tx *sql.Tx, c meta.AlbumChange, view meta.View, assetID string) error {
+	ts := now()
+	// #nosec G202 -- visibleIn is constant SQL
+	res, err := tx.ExecContext(ctx, `UPDATE folder_assets AS fa SET removed_at = ?, removed_by_user_id = ?
+		WHERE fa.folder_id = ? AND fa.asset_id = ? AND fa.removed_at IS NULL AND `+visibleIn(view), ts, c.ActorID, c.FolderID, assetID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return meta.ErrAssetNotFound
+	}
+	seq, err := nextSeq(ctx, tx, c.FolderID)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO folder_changes (folder_id, seq, event_type, asset_id, occurred_at, uploader_device_label)
+		VALUES (?, ?, ?, ?, ?, NULL)`, c.FolderID, seq, meta.EventAssetRemoved, assetID, ts); err != nil {
+		return err
+	}
+	return recordAlbum(ctx, tx, c.ActorID, "asset.remove", "asset", assetID,
+		map[string]any{"folder_id": c.FolderID, "seq": seq, "to_trash": true})
 }
 
 // AckSyncCursor implements meta.MetadataStore.

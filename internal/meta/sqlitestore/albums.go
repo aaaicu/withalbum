@@ -464,50 +464,75 @@ func (s *Store) GetTrashedAsset(ctx context.Context, folderID, assetID string, t
 func (s *Store) RestoreAsset(ctx context.Context, c meta.AlbumChange) (meta.Asset, error) {
 	var a meta.Asset
 	err := s.changeTxView(ctx, c, c.FolderID, func(tx *sql.Tx, fa meta.FolderAccess, view meta.View) error {
-		var sha, removedAt string
-		var label sql.NullString
-		var hidden bool
-		err := tx.QueryRowContext(ctx, `SELECT a.original_sha256, fa.removed_at, fa.uploader_device_label, fa.hidden_at IS NOT NULL
-			FROM folder_assets fa JOIN assets a ON a.asset_id = fa.asset_id
-			WHERE fa.folder_id = ? AND fa.asset_id = ? AND `+inTrash, c.FolderID, c.TargetID, cutoff(time.Now())).Scan(&sha, &removedAt, &label, &hidden)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && hidden && view != meta.ViewAll {
-			return meta.ErrAssetNotFound
-		}
-		if err != nil {
+		if err := restoreAssetTx(ctx, tx, c, view, c.TargetID); err != nil {
 			return err
 		}
-		var conflict bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM folder_assets fa JOIN assets a ON a.asset_id = fa.asset_id
-			WHERE fa.folder_id = ? AND fa.removed_at IS NULL AND a.original_sha256 = ?)`, c.FolderID, sha).Scan(&conflict); err != nil {
-			return err
-		}
-		if conflict {
-			return meta.ErrAssetConflict
-		}
-		// Its subfolder may have been removed meanwhile (M95): then at the top.
-		if _, err := tx.ExecContext(ctx, `UPDATE folder_assets SET removed_at = NULL, removed_by_user_id = NULL,
-			subfolder_id = CASE WHEN EXISTS(SELECT 1 FROM album_subfolders sf WHERE sf.subfolder_id = folder_assets.subfolder_id AND sf.removed_at IS NULL)
-				THEN subfolder_id ELSE NULL END
-			WHERE folder_id = ? AND asset_id = ?`, c.FolderID, c.TargetID); err != nil {
-			return err
-		}
-		seq, err := nextSeq(ctx, tx, c.FolderID)
-		if err != nil {
-			return err
-		}
-		ts := now()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO folder_changes (folder_id, seq, event_type, asset_id, occurred_at, uploader_device_label)
-			VALUES (?, ?, ?, ?, ?, ?)`, c.FolderID, seq, meta.EventAssetAdded, c.TargetID, ts, label); err != nil {
-			return err
-		}
-		if err := recordAlbum(ctx, tx, c.ActorID, "asset.restore", "asset", c.TargetID,
-			map[string]any{"folder_id": c.FolderID, "seq": seq, "removed_at": removedAt}); err != nil {
-			return err
-		}
+		var err error
 		a, err = getFolderAsset(ctx, tx, c.FolderID, c.TargetID, meta.ViewAll)
 		return err
 	})
 	return a, err
+}
+
+// RestoreAssets implements meta.AlbumManagement (M138): RestoreAsset for
+// many assets in one transaction. Assets that are not in the trash any
+// more, or whose original the album holds again, are skipped; the count is
+// of those restored now.
+func (s *Store) RestoreAssets(ctx context.Context, c meta.AlbumChange, assetIDs []string) (int, error) {
+	n := 0
+	err := s.changeTxView(ctx, c, c.FolderID, func(tx *sql.Tx, fa meta.FolderAccess, view meta.View) error {
+		for _, id := range assetIDs {
+			switch err := restoreAssetTx(ctx, tx, c, view, id); {
+			case err == nil:
+				n++
+			case !errors.Is(err, meta.ErrAssetNotFound) && !errors.Is(err, meta.ErrAssetConflict):
+				return err
+			}
+		}
+		return nil
+	})
+	return n, err
+}
+
+func restoreAssetTx(ctx context.Context, tx *sql.Tx, c meta.AlbumChange, view meta.View, assetID string) error {
+	var sha, removedAt string
+	var label sql.NullString
+	var hidden bool
+	err := tx.QueryRowContext(ctx, `SELECT a.original_sha256, fa.removed_at, fa.uploader_device_label, fa.hidden_at IS NOT NULL
+		FROM folder_assets fa JOIN assets a ON a.asset_id = fa.asset_id
+		WHERE fa.folder_id = ? AND fa.asset_id = ? AND `+inTrash, c.FolderID, assetID, cutoff(time.Now())).Scan(&sha, &removedAt, &label, &hidden)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && hidden && view != meta.ViewAll {
+		return meta.ErrAssetNotFound
+	}
+	if err != nil {
+		return err
+	}
+	var conflict bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM folder_assets fa JOIN assets a ON a.asset_id = fa.asset_id
+		WHERE fa.folder_id = ? AND fa.removed_at IS NULL AND a.original_sha256 = ?)`, c.FolderID, sha).Scan(&conflict); err != nil {
+		return err
+	}
+	if conflict {
+		return meta.ErrAssetConflict
+	}
+	// Its subfolder may have been removed meanwhile (M95): then at the top.
+	if _, err := tx.ExecContext(ctx, `UPDATE folder_assets SET removed_at = NULL, removed_by_user_id = NULL,
+		subfolder_id = CASE WHEN EXISTS(SELECT 1 FROM album_subfolders sf WHERE sf.subfolder_id = folder_assets.subfolder_id AND sf.removed_at IS NULL)
+			THEN subfolder_id ELSE NULL END
+		WHERE folder_id = ? AND asset_id = ?`, c.FolderID, assetID); err != nil {
+		return err
+	}
+	seq, err := nextSeq(ctx, tx, c.FolderID)
+	if err != nil {
+		return err
+	}
+	ts := now()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO folder_changes (folder_id, seq, event_type, asset_id, occurred_at, uploader_device_label)
+		VALUES (?, ?, ?, ?, ?, ?)`, c.FolderID, seq, meta.EventAssetAdded, assetID, ts, label); err != nil {
+		return err
+	}
+	return recordAlbum(ctx, tx, c.ActorID, "asset.restore", "asset", assetID,
+		map[string]any{"folder_id": c.FolderID, "seq": seq, "removed_at": removedAt})
 }
 
 // purgeBatch bounds the removals PurgeTrash makes final in one transaction.

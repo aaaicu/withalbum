@@ -749,6 +749,9 @@ paths:
                       like_count/liked_by_me/comment_count on assets.
                       "asset_camera": assets carry camera, width and height.
                       "visual_hash": assets carry visual_hash.
+                      "photo_groups": GET /folders/{id}/photo-groups.
+                      "batch_trash": POST /folders/{id}/trash and
+                      .../trash/restore for up to 500 photos.
                       "ai_tags": automatic classification — GET
                       /me/tags, PUT .../assets/{asset_id}/tags, POST
                       /me/tags/delete, settings ai_classify and folders
@@ -4109,6 +4112,40 @@ paths:
         '401': {description: unauthorized}
         '403': {description: forbidden (VIEWER, UPLOADER)}
         '404': {description: folder_not_found}
+    post:
+      tags: [Assets]
+      summary: Move up to 500 photos to the album's trash (OWNER, MANAGER, CONTRIBUTOR; server_features batch_trash)
+      description: >-
+        DELETE .../assets/{asset_id} for many photos in one transaction, all
+        or none; each one gets its own audit row (asset.remove) and
+        asset_removed event. Photos that are not in the album any more are
+        skipped. Cookie sessions need X-CSRF-Token.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset_ids]
+              properties:
+                asset_ids: {type: array, minItems: 1, maxItems: 500, items: {type: string}}
+      responses:
+        '200':
+          description: How many went to the trash
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assets_to_trash]
+                properties:
+                  assets_to_trash: {type: integer}
+        '400': {description: invalid_request (none or more than 500)}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (VIEWER, UPLOADER) or csrf_failed'}
+        '404': {description: folder_not_found}
+        '503': {description: 'storage_unavailable, storage_io_error, busy'}
   /api/v1/folders/{folder_id}/trash/{asset_id}/preview:
     get:
       tags: [Assets]
@@ -4150,6 +4187,80 @@ paths:
         '404': {description: 'folder_not_found, asset_not_found (not in the trash: unknown, not removed, purged or removed more than 30 days ago)'}
         '409': {description: 'asset_conflict (the album holds the same original again, uploaded since the removal)'}
         '503': {description: 'storage_unavailable, storage_io_error, busy'}
+  /api/v1/folders/{folder_id}/trash/restore:
+    post:
+      tags: [Assets]
+      summary: Restore up to 500 photos from the album's trash (OWNER, MANAGER, CONTRIBUTOR; server_features batch_trash)
+      description: >-
+        .../trash/{asset_id}/restore for many photos in one transaction, all
+        or none; each one gets its own audit row and feed event. Photos that
+        are not in the trash any more, and those whose original the album
+        holds again, are skipped. Cookie sessions need X-CSRF-Token.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset_ids]
+              properties:
+                asset_ids: {type: array, minItems: 1, maxItems: 500, items: {type: string}}
+      responses:
+        '200':
+          description: How many are back
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assets_restored]
+                properties:
+                  assets_restored: {type: integer}
+        '400': {description: invalid_request (none or more than 500)}
+        '401': {description: unauthorized}
+        '403': {description: 'forbidden (VIEWER, UPLOADER) or csrf_failed'}
+        '404': {description: folder_not_found}
+        '503': {description: 'storage_unavailable, storage_io_error, busy'}
+  /api/v1/folders/{folder_id}/photo-groups:
+    get:
+      tags: [Assets]
+      summary: Photos of the album that are copies of each other, and shots of one moment (server_features photo_groups)
+      description: >-
+        For tidying up. The server compares the pictures themselves in the
+        background (docs/DEVELOPMENT.md, "사진 비교"); it removes nothing by
+        them. "same": one shot saved more than once, smaller, more
+        compressed or in another format; every two photos of the group are
+        copies of each other, and two files in which the camera wrote
+        different times are never in one group. "similar": shots taken
+        within seconds that show the same scene, earliest first; poses
+        differ. Of a "same" group only the best file (most pixels, then most
+        bytes) can also be in a "similar" one. Videos, and photos the caller
+        may not see, take no part. pending counts the photos and pairs not
+        looked at yet: ask again after a while.
+      parameters:
+        - $ref: '#/components/parameters/FolderID'
+      responses:
+        '200':
+          description: The groups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups, pending]
+                properties:
+                  groups:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, asset_ids]
+                      properties:
+                        kind: {type: string, enum: [same, similar]}
+                        asset_ids: {type: array, minItems: 2, items: {type: string}}
+                  pending: {type: integer}
+        '401': {description: unauthorized}
+        '403': {description: forbidden (UPLOADER)}
+        '404': {description: folder_not_found}
   /api/v1/folders/{folder_id}/trash/empty:
     post:
       tags: [Assets]
