@@ -107,7 +107,7 @@ func (s *Store) remakePreview(ctx context.Context, sha string) error {
 	return fmt.Errorf("%w: %s", ErrNoConverter, mime)
 }
 
-// sniffPool is the media type of the original sha (SniffMIME).
+// sniffPool is the media type of the original sha (SniffFile).
 func (s *Store) sniffPool(sha string) (string, error) {
 	f, err := os.Open(s.PoolPath(sha))
 	if err != nil {
@@ -119,7 +119,7 @@ func (s *Store) sniffPool(sha string) (string, error) {
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return "", err
 	}
-	return SniffMIME(head[:n]), nil
+	return SniffFile(s.PoolPath(sha), head[:n]), nil
 }
 
 func (s *Store) rebuildMarkerPath() string {

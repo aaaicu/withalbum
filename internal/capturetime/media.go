@@ -58,6 +58,9 @@ const (
 	tagPixelY      = 0xA003
 	tagFocal35     = 0xA405
 	tagLensModel   = 0xA434
+	tagSubfileType = 0x00FE
+	tagSubIFDs     = 0x014A
+	tagCropSize    = 0xC620 // DNG DefaultCropSize
 	typeShort      = 3
 	qtMakeKey      = "com.apple.quicktime.make"
 	qtModelKey     = "com.apple.quicktime.model"
@@ -77,6 +80,8 @@ const (
 //   - HEIF/HEIC/AVIF: the ispe property of the primary item (pitm, ipma),
 //     turned by its irot; else EXIF PixelX/YDimension.
 //   - TIFF: ImageWidth/ImageLength of IFD0, else EXIF PixelX/YDimension.
+//     In a DNG or another RAW file IFD0 may be a thumbnail: then the size
+//     of the image itself (a SubIFD), less the border a DNG crops.
 //   - QuickTime/MP4: tkhd width and height of the first track that has
 //     them (the video track), turned when its matrix rotates by 90°.
 //
@@ -197,8 +202,10 @@ func exifMedia(b []byte, tiffFile bool) exifFacts {
 	}
 	ifd0, ok := t.ifdTags(t.bo.Uint32(b[4:8]), func(tag uint16) bool {
 		switch tag {
-		case tagMake, tagModel, tagOrientation, tagExifIFD, tagImageWidth, tagImageLength:
+		case tagMake, tagModel, tagOrientation, tagExifIFD:
 			return true
+		case tagImageWidth, tagImageLength, tagSubfileType, tagSubIFDs, tagCropSize:
+			return tiffFile
 		}
 		return false
 	})
@@ -212,8 +219,7 @@ func exifMedia(b []byte, tiffFile bool) exifFacts {
 		e.orientation = v
 	}
 	if tiffFile {
-		e.pixelW, _ = t.dim(ifd0[tagImageWidth])
-		e.pixelH, _ = t.dim(ifd0[tagImageLength])
+		e.pixelW, e.pixelH = t.mainSize(ifd0)
 	}
 	if x, ok := ifd0[tagExifIFD]; ok && x.count == 1 && (x.typ == typeLong || x.typ == 13) {
 		exif, ok := t.ifdTags(t.bo.Uint32(x.value), func(tag uint16) bool {
@@ -238,6 +244,107 @@ func exifMedia(b []byte, tiffFile bool) exifFacts {
 		}
 	}
 	return e
+}
+
+// maxSubIFDs bounds the SubIFDs of a TIFF file looked at.
+const maxSubIFDs = 16
+
+// mainSize is the size of the image a TIFF file is about: IFD0, or, when
+// IFD0 says it is a reduced one (NewSubfileType 1), the SubIFD that is
+// not. 0, 0 when it cannot be told.
+func (t tiff) mainSize(ifd0 map[uint16]ifdEntry) (int, int) {
+	if t.long(ifd0[tagSubfileType], 0)&1 == 0 {
+		return t.croppedSize(ifd0)
+	}
+	subs, ok := ifd0[tagSubIFDs]
+	if !ok {
+		return t.croppedSize(ifd0)
+	}
+	if subs.typ != typeLong && subs.typ != 13 {
+		return 0, 0
+	}
+	n := min(subs.count, maxSubIFDs)
+	list := subs.value
+	if subs.count > 1 {
+		o := int64(t.bo.Uint32(subs.value))
+		if o+int64(n)*4 > int64(len(t.b)) {
+			return 0, 0
+		}
+		list = t.b[o : o+int64(n)*4]
+	}
+	for i := range int(n) {
+		d, ok := t.ifdTags(t.bo.Uint32(list[i*4:]), func(tag uint16) bool {
+			return tag == tagSubfileType || tag == tagImageWidth || tag == tagImageLength || tag == tagCropSize
+		})
+		if !ok {
+			continue
+		}
+		if _, ok := d[tagSubfileType]; !ok || t.long(d[tagSubfileType], 1) != 0 {
+			continue
+		}
+		if w, h := t.croppedSize(d); w > 0 && h > 0 {
+			return w, h
+		}
+	}
+	return 0, 0
+}
+
+// long is a LONG value, or def.
+func (t tiff) long(e ifdEntry, def uint32) uint32 {
+	if e.typ != typeLong || e.count != 1 {
+		return def
+	}
+	return t.bo.Uint32(e.value)
+}
+
+// croppedSize is the size of the image of directory d: DefaultCropSize
+// when it is there and fits, else ImageWidth and ImageLength.
+func (t tiff) croppedSize(d map[uint16]ifdEntry) (int, int) {
+	w, okW := t.dim(d[tagImageWidth])
+	h, okH := t.dim(d[tagImageLength])
+	if !okW || !okH {
+		return 0, 0
+	}
+	if cw, ch, ok := t.pair(d[tagCropSize]); ok && cw > 0 && ch > 0 && cw <= w && ch <= h {
+		return cw, ch
+	}
+	return w, h
+}
+
+// pair reads two SHORT, LONG or RATIONAL values as whole numbers.
+func (t tiff) pair(e ifdEntry) (int, int, bool) {
+	if e.count != 2 {
+		return 0, 0, false
+	}
+	size := map[uint16]int{typeShort: 2, typeLong: 4, 5: 8}[e.typ]
+	if size == 0 {
+		return 0, 0, false
+	}
+	b := e.value
+	if size > 2 {
+		o := int64(t.bo.Uint32(e.value))
+		if o+int64(size)*2 > int64(len(t.b)) {
+			return 0, 0, false
+		}
+		b = t.b[o : o+int64(size)*2]
+	}
+	var v [2]int
+	for i := range v {
+		p := b[i*size:]
+		switch size {
+		case 2:
+			v[i] = int(t.bo.Uint16(p))
+		case 4:
+			v[i] = int(min(t.bo.Uint32(p), MaxDimension+1))
+		case 8:
+			num, den := t.bo.Uint32(p), t.bo.Uint32(p[4:])
+			if den == 0 {
+				return 0, 0, false
+			}
+			v[i] = int(min(num/den, MaxDimension+1))
+		}
+	}
+	return v[0], v[1], true
 }
 
 // short reads one SHORT value.

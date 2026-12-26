@@ -196,7 +196,7 @@ func (s *Store) FinishPart(id, sha string, size int64) (*StagedFile, error) {
 		if got != sha {
 			return nil, ErrPartMismatch
 		}
-		return &StagedFile{Path: path, SHA256: sha, Size: size, MimeType: SniffMIME(head)}, nil
+		return &StagedFile{Path: path, SHA256: sha, Size: size, MimeType: SniffFile(p, head)}, nil
 	}
 	f, err := check(path)
 	if !errors.Is(err, os.ErrNotExist) {

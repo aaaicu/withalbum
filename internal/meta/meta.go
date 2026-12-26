@@ -1176,6 +1176,15 @@ type MetadataStore interface {
 	// EventAssetUpdated to each folder that holds one of them, in one
 	// transaction. It returns the number of assets changed.
 	SetPreviewStatus(ctx context.Context, sha, status string) (int, error)
+	// UnknownOriginals returns every original, by SHA-256, stored with the
+	// media type application/octet-stream and shown in some asset (M134).
+	UnknownOriginals(ctx context.Context) ([]string, error)
+	// SetPictureType gives an original of UnknownOriginals its media type
+	// (image/...): its assets become pictures, with their preview pending,
+	// and its camera and size are read again. Each folder hears about it
+	// when the preview is settled (SetPreviewStatus). It returns the number
+	// of assets changed: 0 when the type was known already.
+	SetPictureType(ctx context.Context, sha, mime string) (int, error)
 	// PendingVisualHashes returns up to limit originals, by SHA-256, whose
 	// visual hash (M119) has not been made yet and whose preview is ready.
 	PendingVisualHashes(ctx context.Context, limit int) ([]string, error)
