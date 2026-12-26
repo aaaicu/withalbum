@@ -22,19 +22,27 @@ the analysis of other members' photos while one of its readers uses it.
 
 Measured on 2026-12-27 with 15,500 photos of 20 public camera rolls
 (camroll-yfcc20, from YFCC100M; not part of this repository): for each
-label the photos were looked at in the order of their score, the minimum
-set where wrong ones begin, and then up to 40 photos drawn at random from
-all that got the label were counted by eye.
+label the photos were looked at in the order of their score and the
+minimum set where wrong ones begin. Then up to 30 photos of each label,
+985 in all, were drawn at random from those that got it, and judged one
+by one from thumbnails:
 
-| | classifier until alpha.41 | this one |
-|---|---|---|
-| given labels that are right | some 60% (311 of 520) | 94% (1,156 of 1,224) |
-| photos with at least one label | 90% | 18% |
+| | labels |
+|---|---|
+| right | 883 (90%) |
+| doubtful (people around a table under "food", a big wheel in a city under "amusement") | 84 |
+| clearly wrong | 18 (2%) |
 
-Weakest: boat, bicycle, cat, swimming (85 to 90%; the minimums of the
-first three were raised after the count). Labels that could not be told
-apart well enough were left out: playground, selfie, drinks, books,
-screens, fish. Not measured on photos from Korea or on children's ages.
+17% of the photos got a label. The classifier until alpha.41 gave one to
+90% of them, and about 60% of its labels were right (520 judged).
+
+Read these numbers with care: Claude (the AI that wrote this code) did
+the judging, nobody checked it, and the minimums were chosen on the same
+camera rolls, so other albums will do somewhat worse. Most doubtful or
+wrong: amusement, food, building, then waterfall, snow, mountain and
+bicycle. Labels that could not be told apart well enough were left out:
+playground, selfie, drinks, books, screens, fish. Not measured: photos
+from Korea.
 
 Changing a label or a sentence: run `embed_labels.py`, measure its minimum
 again, and change `MODEL_NAME` in `classifier.py`; the server then
