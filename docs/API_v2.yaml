@@ -4987,9 +4987,10 @@ paths:
                   enabled: {type: boolean}
                   analysis:
                     type: object
-                    description: 'M122: available = the server has a classifier configured (WITHALBUM_CLASSIFIER_URL); pending = how many of the photos above (ai_classify on) the classifier has not looked at yet. Servers before alpha.36 omit it.'
+                    description: 'M122: available = the server has a classifier (WITHALBUM_CLASSIFIER_URL) and it answered when last asked; outdated (M139) = it is an image from before M139, whose tags are not used: the image has to be built again; pending = how many of the photos above (ai_classify on) the classifier has not looked at yet. Servers before alpha.36 omit it.'
                     properties:
                       available: {type: boolean}
+                      outdated: {type: boolean}
                       pending: {type: integer, minimum: 0}
                   items:
                     type: array

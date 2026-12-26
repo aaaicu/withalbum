@@ -1318,6 +1318,10 @@ type AITags interface {
 	// (replacing earlier ones) and ai_state done, or failed (an image it
 	// could not read).
 	SetAnalysis(ctx context.Context, sha, model string, tags []AITag, failed bool) error
+	// UseModel makes every original another model analyzed (or none that is
+	// known) pending again and removes the tags of other models (M139). It
+	// returns how many are to be analyzed again.
+	UseModel(ctx context.Context, model string) (int, error)
 	// DelayAnalysis leaves sha pending but not offered again before until.
 	DelayAnalysis(ctx context.Context, sha string, until time.Time) error
 	// AnalysisPending counts the assets VisibleTags would consider for the

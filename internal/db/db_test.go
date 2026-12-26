@@ -38,8 +38,8 @@ func TestEmbeddedMigrationsAreContiguous(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ms) != 41 || LatestVersion() != 41 {
-		t.Fatalf("got %d migrations, LatestVersion %d; want 41", len(ms), LatestVersion())
+	if len(ms) != 42 || LatestVersion() != 42 {
+		t.Fatalf("got %d migrations, LatestVersion %d; want 42", len(ms), LatestVersion())
 	}
 }
 

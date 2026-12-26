@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/aaaicu/withalbum/internal/auth/ratelimit"
@@ -159,11 +160,13 @@ type Server struct {
 	captureKick      chan struct{} // wakes the capture-time worker (capacity 1)
 	visualKick       chan struct{} // wakes the visual-hash worker (capacity 1, M119)
 	thumbKick        chan struct{} // wakes the thumbnail worker (capacity 1, M123)
-	classifyKick     chan struct{} // wakes the classification worker (capacity 1, M122)
 	pairKick         chan string   // an album whose photos are to be compared now (capacity 1, M138)
 	groupSlot        chan struct{} // one album is grouped at a time (M138)
+	classifyKick     chan struct{} // wakes the classification worker (capacity 1, M122)
 	classifierURL    string
 	classifierClient *http.Client
+	classifierModel  string        // the model in use; only the classification worker touches it
+	classifierState  atomic.Int32  // what the worker found last (classify.go)
 	playbackKick     chan struct{} // wakes the playback worker (capacity 1)
 	playback         meta.PlaybackStore
 	playbackNow      func() time.Time
