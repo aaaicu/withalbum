@@ -4,6 +4,7 @@
 
 | 버전 | 주요 내용 | 상태 |
 |---|---|---|
+| [v0.1.0-alpha.41 릴리스 노트](v0.1.0-alpha.41.md) | RAW 사진(아이폰 ProRAW·갤럭시 Expert RAW의 DNG) 미리보기, 전에 올린 것도 | prerelease |
 | [v0.1.0-alpha.40 릴리스 노트](v0.1.0-alpha.40.md) | 백업이 빠르고 작아짐, **완전히 지운 사진은 백업에서도 지워짐**, 사진 목록 압축 | prerelease |
 | [v0.1.0-alpha.39 릴리스 노트](v0.1.0-alpha.39.md) | 출시 전 점검: 네트워크를 바꿔도 올리기가 바로 이어짐, Docker 백업 디스크 하나만 연결(**`.env`에 한 줄 필요**), Go 1.27.5, 미리보기 도구 메모리 한도 | prerelease |
 | [v0.1.0-alpha.36 릴리스 노트](v0.1.0-alpha.36.md) | AI 자동분류 분류기(선택, compose 프로필 `ai`) | prerelease |
