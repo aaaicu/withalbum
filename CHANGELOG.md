@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.41] — 2026-12-26 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.41.md](docs/releases/v0.1.0-alpha.41.md)
+
 ### Fixed (RAW photos had no preview; M134)
 - **A DNG (iPhone ProRAW, Galaxy Expert RAW) is a photo with a preview now.** The server did not know the format: it kept the original, but the app showed an empty tile. The preview is the JPEG the phone puts into the file, so it needs no extra tool; NEF, CR2, ARW and other TIFF-based files get theirs the same way. A RAW without a JPEG inside (some camera apps, Galaxy phones before 2020) gets one where the server has `sips` (a Mac without Docker); in Docker it stays without a preview. The originals are never changed.
 - **DNG files uploaded before get their preview at the first start**, in the background; nothing has to be uploaded again. Their size is shown right too (it was the thumbnail's for some).
