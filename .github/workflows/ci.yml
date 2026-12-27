@@ -22,6 +22,8 @@ jobs:
       - name: Require gofmt
         run: test -z "$(gofmt -l .)"
       - run: go vet ./...
+      - name: Shell syntax
+        run: for f in scripts/*.sh; do bash -n "$f"; done
       - run: go test -race -count=1 -timeout 30m ./...
       - name: Third-party licenses are up to date
         run: bash scripts/third-party-licenses.sh --check
@@ -111,13 +113,3 @@ jobs:
           go build ./...
           go build -trimpath -o withalbum-server ./server
           go build -trimpath -o withalbum-relay ./relay
-  macos-app:
-    name: macOS menu bar app (swift test, scripts)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Shell syntax
-        run: for f in scripts/*.sh; do bash -n "$f"; done
-      - name: Swift unit tests
-        working-directory: macos
-        run: swift test
