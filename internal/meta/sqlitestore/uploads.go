@@ -430,6 +430,10 @@ func (s *Store) setPreviewStatus(ctx context.Context, sha, status string) (int, 
 		if _, err := tx.ExecContext(ctx, "UPDATE blobs SET visual_state = 'pending', visual_hash = NULL, thumb_state = 'pending' WHERE sha256 = ?", sha); err != nil {
 			return 0, err
 		}
+		// What was measured on the old preview (M138) as well.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM photo_pairs WHERE a = unhex(?1) OR b = unhex(?1)", sha); err != nil {
+			return 0, err
+		}
 	}
 	ts := now()
 	for _, l := range links {

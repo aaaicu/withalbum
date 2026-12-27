@@ -1,32 +1,32 @@
-"""Build step: turn labels.json into normalized SigLIP text embeddings.
+"""Development step: turn the sentences of labels.json into labels.npy.
 
-Run once while building the image (the text model is not shipped in the
-final image). Writes labels.npy (float32, one row per tag) and tags.json
-(the tag order).
+Run it after changing a sentence; the result (some 230 KB) is part of the
+repository, so building the image does not need the text model (565 MB):
+
+  python embed_labels.py DIR      # with text_model_fp16.onnx and
+                                  # tokenizer.json of MODEL_REPO (Dockerfile)
+
+A label's minimum belongs to its sentences: measure it again on photos
+(README.md, "Choosing the minimums"), and change MODEL_NAME in
+classifier.py.
 """
 import json
+import os
 import sys
 
 import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
-MODEL_DIR, OUT_DIR, LABELS = sys.argv[1], sys.argv[2], sys.argv[3]
-labels = json.load(open(LABELS, encoding="utf-8"))
-tags = list(labels)
+HERE = os.path.dirname(os.path.abspath(__file__))
+MODEL_DIR = sys.argv[1]
+with open(f"{HERE}/labels.json", encoding="utf-8") as f:
+    labels = json.load(f)
+sentences = [f"this is a photo of {p}." for label in labels.values() for p in label["prompts"]]
 tok = Tokenizer.from_file(f"{MODEL_DIR}/tokenizer.json")
-pad = tok.token_to_id("</s>")
-
-
-def encode(text: str) -> list[int]:
-    ids = tok.encode(text).ids[:64]  # SigLIP: padded to 64 tokens
-    return ids + [pad] * (64 - len(ids))
-
-
-ids = np.array([encode(f"a photo of {labels[t]}.") for t in tags], dtype=np.int64)
-text = ort.InferenceSession(f"{MODEL_DIR}/text_model_quantized.onnx", providers=["CPUExecutionProvider"])
-emb = text.run(["pooler_output"], {"input_ids": ids})[0]
+ids = np.array([(tok.encode(s.lower()).ids[:64] + [0] * 64)[:64] for s in sentences], dtype=np.int64)  # padded to 64
+text = ort.InferenceSession(f"{MODEL_DIR}/text_model_fp16.onnx", providers=["CPUExecutionProvider"])
+emb = text.run(["pooler_output"], {"input_ids": ids})[0].astype(np.float32)
 emb /= np.linalg.norm(emb, axis=1, keepdims=True)
-np.save(f"{OUT_DIR}/labels.npy", emb.astype(np.float32))
-json.dump(tags, open(f"{OUT_DIR}/tags.json", "w"))
-print(f"embedded {len(tags)} labels")
+np.save(f"{HERE}/labels.npy", emb)
+print(f"embedded {len(sentences)} sentences of {len(labels)} labels")

@@ -215,6 +215,14 @@ type AlbumManagement interface {
 	// (with its likes, comments and hidden state) and appends
 	// EventAssetAdded. ErrAssetNotFound (not in the trash), ErrAssetConflict.
 	RestoreAsset(ctx context.Context, c AlbumChange) (Asset, error)
+	// RemoveAssets is MetadataStore.RemoveAsset for many assets of
+	// c.FolderID in one transaction (M138). Assets not there (any more)
+	// are skipped; it returns how many it moved to the trash.
+	RemoveAssets(ctx context.Context, c AlbumChange, assetIDs []string) (int, error)
+	// RestoreAssets is RestoreAsset for many assets in one transaction
+	// (M138). Assets not in the trash, and those whose original the album
+	// holds again, are skipped; it returns how many it restored.
+	RestoreAssets(ctx context.Context, c AlbumChange, assetIDs []string) (int, error)
 	// PurgeTrash makes the removals made before t final: it deletes the
 	// likes and comments of those assets in their folders and marks them
 	// purged, in batches. It returns how many it purged.
@@ -237,7 +245,7 @@ type Subfolder struct {
 const (
 	MaxSubfolders     = 1000 // live subfolders per album
 	MaxSubfolderDepth = 8    // levels below the top
-	MaxMoveItems      = 500  // assets plus subfolders in one move
+	MaxMoveItems      = 500  // assets plus subfolders in one move (and assets in one removal or restore)
 )
 
 // Subfolder errors.

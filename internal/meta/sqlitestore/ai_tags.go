@@ -239,7 +239,7 @@ func (s *Store) SetAnalysis(ctx context.Context, sha, model string, tags []meta.
 	if failed {
 		state = "failed"
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE blobs SET ai_state = ?, ai_next_at = NULL WHERE sha256 = ?", state, sha); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE blobs SET ai_state = ?, ai_model = ?, ai_next_at = NULL WHERE sha256 = ?", state, nullable(model), sha); err != nil {
 		return classify(err)
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM ai_tags WHERE sha256 = ?", sha); err != nil {
@@ -253,6 +253,27 @@ func (s *Store) SetAnalysis(ctx context.Context, sha, model string, tags []meta.
 		}
 	}
 	return classify(tx.Commit())
+}
+
+// UseModel implements meta.AITags.
+func (s *Store) UseModel(ctx context.Context, model string) (int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, classify(err)
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, "UPDATE blobs SET ai_state = 'pending', ai_next_at = NULL WHERE ai_state <> 'pending' AND COALESCE(ai_model, '') <> ?", model)
+	if err != nil {
+		return 0, classify(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM ai_tags WHERE model <> ?", model); err != nil {
+		return 0, classify(err)
+	}
+	return int(n), classify(tx.Commit())
 }
 
 // DelayAnalysis implements meta.AITags.
