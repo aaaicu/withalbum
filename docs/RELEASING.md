@@ -17,7 +17,7 @@ README의 다운로드 링크 → GitHub Releases → macOS ZIP / Linux tar.gz /
 
 | 파일 | 역할 |
 |---|---|
-| `.github/workflows/ci.yml` | PR·main: gofmt, vet, `go test -race`, 서드파티 라이선스 최신 여부, 5개 플랫폼 크로스빌드, macOS 러너에서 셸 문법·`swift test`(메뉴 막대 앱) |
+| `.github/workflows/ci.yml` | PR·main: gofmt, vet, `go test -race`, 셸 문법, 서드파티 라이선스 최신 여부, 5개 플랫폼 크로스빌드. 메뉴 막대 앱의 `swift test`는 여기 없으므로 릴리스 전에 Mac에서 돌림(`cd macos && swift test`) |
 | `.github/workflows/release.yml` | **pre-release 태그(`vX.Y.Z-접미사`)만** 받음(`v*.*.*-*` 필터 + 형식 검사 단계). `docs/releases/<태그>.md`가 없으면 실패. 검사 후 GoReleaser가 초안 prerelease 생성. 테스트는 같은 커밋의 main CI가 맡음(중복 실행 안 함) |
 | `.goreleaser.yaml` | 진입점 `./server`, 5개 대상, `CGO_ENABLED=0`, `-trimpath`, `-X main.version`, 압축 파일·포함 파일, `checksums.txt`, `release.prerelease: "true"`·`draft: true` |
 | `scripts/third-party-licenses.sh` | 바이너리에 링크되는 Go 모듈(5개 대상 합집합)과 Go 표준 라이브러리의 라이선스 파일을 `third_party/go-modules/`에 모음. `--check`는 최신이 아니면 실패(GoReleaser `before` 훅·CI) |
@@ -46,6 +46,7 @@ README의 다운로드 링크 → GitHub Releases → macOS ZIP / Linux tar.gz /
 
 ```bash
 test -z "$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./...
+(cd macos && swift test)                          # 메뉴 막대 앱(CI에는 없음)
 bash scripts/third-party-licenses.sh --check
 bash scripts/release-dryrun.sh v0.1.0-alpha.1      # 산출물은 저장소 밖 임시 디렉터리
 # GoReleaser가 있으면 같은 설정으로도 확인(dist/ 생성, 발행 없음):
@@ -64,7 +65,7 @@ goreleaser check && goreleaser release --snapshot --clean
    git push origin v0.1.0-alpha.1
    ```
 4. Actions의 "GitHub Release"가 검사(govulncheck·gofmt·vet·라이선스) → 초안 prerelease(압축 파일 5개 + `checksums.txt` + 릴리스 노트)를 만듭니다.
-5. **같은 커밋의 main CI(`go test -race` 포함)가 통과했는지 먼저 확인합니다.** 릴리스 워크플로는 시간을 줄이려고 테스트를 다시 돌리지 않습니다. 그다음 GitHub Releases 화면에서 초안을 검토: "Set as a pre-release" 체크 상태, 파일 5개+체크섬, 노트의 알려진 제약·미검증 항목. 받은 zip 하나를 `shasum -a 256 -c checksums.txt --ignore-missing`로 확인한 뒤 **Publish release**.
+5. **`go test -race`는 릴리스 워크플로에 없습니다.** 위 로컬 점검에서 같은 코드로 통과했는지 확인합니다. main CI는 같은 시험을 한 번 더 돌리는 것이라 끝나기를 기다리지 않아도 되지만, 나중에 실패로 나오면 원인을 확인합니다. 그다음 GitHub Releases 화면에서 초안을 검토: "Set as a pre-release" 체크 상태, 파일 5개+체크섬, 노트의 알려진 제약·미검증 항목. 받은 zip 하나를 `shasum -a 256 -c checksums.txt --ignore-missing`로 확인한 뒤 **Publish release**.
 6. `docs/releases/README.md` 표에 한 줄 추가, 루트 README의 "5분 시작" 예시 버전(`V=`)과 `docs/INSTALL_LINUX.md` 예시 버전을 새 버전으로. 서명·공증 DMG를 올렸다면 README 지원 플랫폼 표·`INSTALL_MACOS.md` 머리말도 바꾼다.
 
 정식 태그(`v1.0.0`처럼 접미사 없는 태그)는 워크플로를 시작하지 않습니다. 정식판으로 가려면 아래 조건과 함께 워크플로·설정을 의도적으로 바꿔야 합니다.
