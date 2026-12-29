@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.43] — 2026-12-29 (prerelease)
+
+Release notes: [docs/releases/v0.1.0-alpha.43.md](docs/releases/v0.1.0-alpha.43.md)
+
 ### Added (M144)
 - **Copy photos and folders into another folder of the same album** (`POST /folders/{id}/transfer` with `mode: copy` and this album as the target, feature `folder_copy`). The original is still stored once. The copy keeps who added the photo and when, and stays hidden or blurred. Tidying up (`photo-groups`) does not propose to delete copies in other folders.
 
