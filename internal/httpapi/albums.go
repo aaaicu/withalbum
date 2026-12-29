@@ -240,8 +240,8 @@ func (s *Server) trashPreview(w http.ResponseWriter, r *http.Request, a albumReq
 
 // restoreAsset: POST /folders/{id}/trash/{aid}/restore (OWNER,
 // CONTRIBUTOR). The asset comes back with its likes, comments and hidden
-// state (asset_added in the feed). 409 asset_conflict when the album holds
-// the same original again (uploaded since).
+// state (asset_added in the feed). 409 asset_conflict when the place it
+// returns to (its folder, or the top) holds the same original again.
 func (s *Server) restoreAsset(w http.ResponseWriter, r *http.Request, a albumRequest) {
 	if !s.storageReady(w) {
 		return

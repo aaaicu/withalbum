@@ -213,7 +213,8 @@ func dedupe(in []string) []string {
 
 // transferItems (M96): {"asset_ids", "subfolder_ids", "to_folder_id",
 // "to_subfolder_id": null|id, "mode": "copy"|"move"}. Copy needs to read
-// this album, move to organize it; the target takes photos from those who
+// this album, move to organize it, as does a copy into another folder of
+// this album (M144, feature "folder_copy"); the target takes photos from those who
 // may upload there (never a move into an album where the caller only
 // uploads). An upload-only caller gets 202 without counts: it must not
 // learn what the target holds.
@@ -235,7 +236,7 @@ func (s *Server) transferItems(w http.ResponseWriter, r *http.Request, a albumRe
 	}
 	move := req.Mode == "move"
 	action := authz.ListAlbumAssets
-	if move {
+	if move || req.ToFolderID == a.Folder.Folder.ID {
 		action = authz.OrganizeAlbum
 		if !a.allowed(action) {
 			errorReply(w, 403, "forbidden")

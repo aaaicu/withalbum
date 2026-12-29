@@ -1262,6 +1262,7 @@ type AlbumPhoto struct {
 	Width, Height   int    // 0 when unknown
 	Bytes           int64
 	MimeType        string
+	SubfolderID     string // "" = the album's top
 }
 
 // PairKey names two originals by SHA-256, A < B.
