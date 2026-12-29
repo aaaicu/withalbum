@@ -10,17 +10,19 @@ import (
 	"github.com/aaaicu/withalbum/internal/meta"
 )
 
-// Copying and moving between albums (M96).
+// Copying and moving between albums (M96), and copying into another folder
+// of the same album (M144).
 
 var _ meta.Transfers = (*Store)(nil)
 
 // TransferItems implements meta.Transfers.
 func (s *Store) TransferItems(ctx context.Context, t meta.Transfer) (meta.TransferResult, error) {
 	var res meta.TransferResult
-	if t.TargetFolderID == t.Source.FolderID {
+	c := t.Source
+	same := t.TargetFolderID == c.FolderID
+	if same && t.Move { // MoveItems does that
 		return res, meta.ErrSameAlbum
 	}
-	c := t.Source
 	err := s.changeTxView(ctx, c, c.FolderID, func(tx *sql.Tx, src meta.FolderAccess, view meta.View) error {
 		p, err := principalTx(ctx, tx, c.ActorID, c.SessionID)
 		if err != nil {
@@ -49,7 +51,7 @@ func (s *Store) TransferItems(ctx context.Context, t meta.Transfer) (meta.Transf
 				return err
 			}
 		}
-		tr := transferTx{ctx: ctx, tx: tx, src: c.FolderID, dst: t.TargetFolderID, actor: c.ActorID, ts: now(), view: view, organize: organize, res: &res}
+		tr := transferTx{ctx: ctx, tx: tx, src: c.FolderID, dst: t.TargetFolderID, actor: c.ActorID, ts: now(), view: view, organize: organize, same: same, res: &res}
 		// Photos picked one by one go to the target folder.
 		for _, aid := range t.AssetIDs {
 			if err := tr.asset(aid, t.TargetSubfolder); err != nil {
@@ -61,6 +63,14 @@ func (s *Store) TransferItems(ctx context.Context, t meta.Transfer) (meta.Transf
 			f, err := liveSubfolder(ctx, tx, c.FolderID, sid)
 			if err != nil {
 				return err
+			}
+			if same {
+				// Into itself it would copy its own copies.
+				if under, err := isUnder(ctx, tx, c.FolderID, t.TargetSubfolder, sid); err != nil {
+					return err
+				} else if under {
+					return meta.ErrSubfolderCycle
+				}
 			}
 			place := ""
 			if organize {
@@ -97,6 +107,9 @@ func (s *Store) TransferItems(ctx context.Context, t meta.Transfer) (meta.Transf
 		}
 		details := map[string]any{"from_folder_id": c.FolderID, "to_folder_id": t.TargetFolderID, "to_subfolder": t.TargetSubfolder,
 			"move": t.Move, "assets_copied": res.AssetsCopied, "assets_present": res.AssetsPresent, "subfolders_copied": res.SubfoldersCopied}
+		if same {
+			return recordAlbum(ctx, tx, c.ActorID, "subfolder.copy_items", "folder", c.FolderID, details)
+		}
 		if err := recordAlbum(ctx, tx, c.ActorID, "asset.transfer", "folder", c.FolderID, details); err != nil {
 			return err
 		}
@@ -113,7 +126,12 @@ type transferTx struct {
 	ts       string
 	view     meta.View
 	organize bool
-	res      *meta.TransferResult
+	// same: src and dst are one album. A photo is then present only when
+	// its original is in that very folder, and its copy keeps who added it
+	// and when, and stays hidden or blurred (else a copy would show a
+	// hidden photo to viewers).
+	same bool
+	res  *meta.TransferResult
 	// copied: source photos picked one by one that were copied or present
 	// (Move sends them to the source's trash; folders go with trashSubtree).
 	copied []string
@@ -142,7 +160,8 @@ func (t *transferTx) asset(aid, place string) error {
 	t.copied = append(t.copied, aid)
 	var present bool
 	if err := t.tx.QueryRowContext(t.ctx, `SELECT EXISTS(SELECT 1 FROM folder_assets fa JOIN assets a ON a.asset_id = fa.asset_id
-		WHERE fa.folder_id = ? AND fa.removed_at IS NULL AND a.original_sha256 = ?)`, t.dst, sha).Scan(&present); err != nil {
+		WHERE fa.folder_id = ?1 AND fa.removed_at IS NULL AND a.original_sha256 = ?2 AND (NOT ?3 OR COALESCE(fa.subfolder_id, '') = ?4))`,
+		t.dst, sha, t.same, place).Scan(&present); err != nil {
 		return err
 	}
 	if present {
@@ -162,7 +181,18 @@ func (t *transferTx) asset(aid, place string) error {
 		SELECT ?, role, sha256, filename, pairing_id, ? FROM asset_components WHERE asset_id = ?`, id, t.ts, aid); err != nil {
 		return fmt.Errorf("copy components: %w", err)
 	}
-	if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO folder_assets (folder_id, asset_id, added_by_user_id, added_at, subfolder_id)
+	if t.same {
+		if _, err := t.tx.ExecContext(t.ctx, `UPDATE assets SET (uploaded_by_user_id, created_at) =
+			(SELECT o.uploaded_by_user_id, o.created_at FROM assets o WHERE o.asset_id = ?) WHERE asset_id = ?`, aid, id); err != nil {
+			return fmt.Errorf("copy uploader: %w", err)
+		}
+		if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO folder_assets (folder_id, asset_id, added_by_user_id, added_at, uploader_device_label,
+				hidden_at, hidden_by_user_id, blurred_at, blurred_by_user_id, subfolder_id)
+			SELECT folder_id, ?, added_by_user_id, added_at, uploader_device_label, hidden_at, hidden_by_user_id, blurred_at, blurred_by_user_id, ?
+			FROM folder_assets WHERE folder_id = ? AND asset_id = ?`, id, nullable(place), t.src, aid); err != nil {
+			return fmt.Errorf("link copy: %w", err)
+		}
+	} else if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO folder_assets (folder_id, asset_id, added_by_user_id, added_at, subfolder_id)
 		VALUES (?, ?, ?, ?, ?)`, t.dst, id, t.actor, t.ts, nullable(place)); err != nil {
 		return fmt.Errorf("link copy: %w", err)
 	}

@@ -287,7 +287,8 @@ type Subfolders interface {
 }
 
 // Transfer copies or moves photos and folders of one album into another
-// (M96). Source decides the caller on the source album (ListAlbumAssets to
+// (M96), or copies them into another folder of the same album (M144; the
+// caller organizes it). Source decides the caller on the source album (ListAlbumAssets to
 // copy, OrganizeAlbum to move); TargetAuthorize decides on the target
 // (UploadAsset, and never an UPLOADER for a move); TargetOrganize tells
 // whether the caller may recreate folders and place photos in a target
@@ -306,7 +307,7 @@ type Transfer struct {
 // TransferResult counts what a Transfer did in the target.
 type TransferResult struct {
 	AssetsCopied     int // new photos in the target
-	AssetsPresent    int // the target already had the same original
+	AssetsPresent    int // the target (within one album: that folder) already had the same original
 	SubfoldersCopied int // folders made in the target
 	AssetsMoved      int // photos sent to the source's trash (Move)
 	// TargetUploadOnly: the caller is an UPLOADER of the target, who must
@@ -324,8 +325,9 @@ var (
 	// in it; ErrTargetDenied: the caller may not put photos there.
 	ErrTargetNotFound = errors.New("target album not found")
 	ErrTargetDenied   = errors.New("target album does not take this")
-	ErrSameAlbum      = errors.New("source and target are the same album")
-	ErrTooManyItems   = errors.New("too many photos in one transfer")
+	// ErrSameAlbum: a move within one album (MoveItems does that).
+	ErrSameAlbum    = errors.New("source and target are the same album")
+	ErrTooManyItems = errors.New("too many photos in one transfer")
 )
 
 // Transfers copies and moves between albums.
@@ -337,5 +339,7 @@ type Transfers interface {
 	// asset_added there; the target's existing same original is kept and
 	// counted present. Folders are recreated (an existing folder of the
 	// same name in the same place is reused) when TargetOrganize allows.
+	// Within one album a copy keeps who added the photo and when, and stays
+	// hidden or blurred; a folder into itself or below: ErrSubfolderCycle.
 	TransferItems(ctx context.Context, t Transfer) (TransferResult, error)
 }

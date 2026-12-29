@@ -772,6 +772,8 @@ paths:
                       "album_folders": folders inside an album
                       (subfolders, asset subfolder_id, POST .../move).
                       "album_transfer": POST /folders/{id}/transfer.
+                      "folder_copy": the same into another folder of
+                      the album.
                       "album_nicknames": per-album nicknames (PUT
                       /folders/{id}/nickname, my_nickname on albums,
                       nickname on accepting an invitation).
@@ -2851,7 +2853,7 @@ paths:
   /api/v1/folders/{folder_id}/transfer:
     post:
       tags: [Albums]
-      summary: Copy or move photos and folders into another album ("album_transfer")
+      summary: Copy or move photos and folders into another album ("album_transfer"), or copy them into another folder of this one ("folder_copy")
       description: >-
         One transaction over both albums (M96). "copy" needs to read this
         album; "move" to organize it (OWNER, MANAGER, CONTRIBUTOR), and then
@@ -2866,6 +2868,14 @@ paths:
         else their photos go to the target's top. Likes and comments stay
         with the source. Audited asset.transfer and asset.transfer_in. An
         upload-only caller in the target gets 202 without counts.
+        "folder_copy" (M144): a copy with to_folder_id = this album puts
+        the photos and folders into to_subfolder_id as well. It needs to
+        organize the album; a photo that folder already holds is counted
+        present, one elsewhere in the album is copied; the copy keeps
+        uploader and uploaded_at and stays hidden or blurred; a folder into
+        itself or below is 409 subfolder_cycle. Audited
+        subfolder.copy_items. A move within one album is POST .../move
+        (here 400 same_album).
       parameters:
         - $ref: '#/components/parameters/FolderID'
       requestBody:
@@ -2899,7 +2909,7 @@ paths:
         '401': {description: unauthorized}
         '403': {description: 'forbidden (UPLOADER here, or a move without organizing), target_forbidden, csrf_failed'}
         '404': {description: 'folder_not_found, target_not_found, asset_not_found, subfolder_not_found'}
-        '409': {description: 'too_many_items (over 5000 photos), subfolder_too_deep'}
+        '409': {description: 'too_many_items (over 5000 photos), subfolder_too_deep, subfolder_cycle'}
         '415': {description: json_required}
   /api/v1/folders/{folder_id}/invite-proposals:
     post:
@@ -4185,7 +4195,7 @@ paths:
         '401': {description: unauthorized}
         '403': {description: 'forbidden (VIEWER, UPLOADER) or csrf_failed'}
         '404': {description: 'folder_not_found, asset_not_found (not in the trash: unknown, not removed, purged or removed more than 30 days ago)'}
-        '409': {description: 'asset_conflict (the album holds the same original again, uploaded since the removal)'}
+        '409': {description: 'asset_conflict (the place it returns to, its folder or the top, holds the same original again)'}
         '503': {description: 'storage_unavailable, storage_io_error, busy'}
   /api/v1/folders/{folder_id}/trash/restore:
     post:
