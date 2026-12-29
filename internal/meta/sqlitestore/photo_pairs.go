@@ -16,7 +16,8 @@ import (
 func (s *Store) AlbumPhotos(ctx context.Context, folderID string, view meta.View) ([]meta.AlbumPhoto, int, error) {
 	// #nosec G202 -- visibleIn is constant SQL
 	rows, err := s.db.QueryContext(ctx, `SELECT a.asset_id, a.original_sha256, b.visual_state, COALESCE(b.visual_hash, ''), COALESCE(b.captured_at, ''),
-			COALESCE(b.camera_make, '') || COALESCE(b.camera_model, ''), COALESCE(b.pixel_width, 0), COALESCE(b.pixel_height, 0), b.bytes, b.mime_type
+			COALESCE(b.camera_make, '') || COALESCE(b.camera_model, ''), COALESCE(b.pixel_width, 0), COALESCE(b.pixel_height, 0), b.bytes, b.mime_type,
+			COALESCE(fa.subfolder_id, '')
 		FROM folder_assets fa JOIN assets a ON a.asset_id = fa.asset_id JOIN blobs b ON b.sha256 = a.original_sha256
 		WHERE fa.folder_id = ? AND fa.removed_at IS NULL AND a.preview_ready = 1 AND a.media_kind <> 'video' AND `+visibleIn(view)+`
 		ORDER BY a.asset_id`, folderID)
@@ -29,7 +30,7 @@ func (s *Store) AlbumPhotos(ctx context.Context, folderID string, view meta.View
 	for rows.Next() {
 		var p meta.AlbumPhoto
 		var state, hash string
-		if err := rows.Scan(&p.AssetID, &p.SHA256, &state, &hash, &p.CapturedAt, &p.Camera, &p.Width, &p.Height, &p.Bytes, &p.MimeType); err != nil {
+		if err := rows.Scan(&p.AssetID, &p.SHA256, &state, &hash, &p.CapturedAt, &p.Camera, &p.Width, &p.Height, &p.Bytes, &p.MimeType, &p.SubfolderID); err != nil {
 			return nil, 0, err
 		}
 		if state == "pending" {

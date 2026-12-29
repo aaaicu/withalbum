@@ -507,9 +507,13 @@ func restoreAssetTx(ctx context.Context, tx *sql.Tx, c meta.AlbumChange, view me
 	if err != nil {
 		return err
 	}
+	// A copy in another folder of the album (M144) is no conflict, only the
+	// same original in the place this one returns to.
 	var conflict bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM folder_assets fa JOIN assets a ON a.asset_id = fa.asset_id
-		WHERE fa.folder_id = ? AND fa.removed_at IS NULL AND a.original_sha256 = ?)`, c.FolderID, sha).Scan(&conflict); err != nil {
+		WHERE fa.folder_id = ?1 AND fa.removed_at IS NULL AND a.original_sha256 = ?2 AND COALESCE(fa.subfolder_id, '') =
+			COALESCE((SELECT sf.subfolder_id FROM folder_assets r JOIN album_subfolders sf ON sf.subfolder_id = r.subfolder_id AND sf.removed_at IS NULL
+				WHERE r.folder_id = ?1 AND r.asset_id = ?3), ''))`, c.FolderID, sha, assetID).Scan(&conflict); err != nil {
 		return err
 	}
 	if conflict {

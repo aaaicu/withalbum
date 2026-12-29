@@ -91,6 +91,7 @@ func (s *Server) albumPairs(ctx context.Context, folderID string, view meta.View
 	if al.photos, al.waiting, err = s.meta.AlbumPhotos(ctx, folderID, view); err != nil {
 		return nil, err
 	}
+	al.photos = withoutFolderCopies(al.photos)
 	al.shots = make([]lookalike.Shot, len(al.photos))
 	for i, p := range al.photos {
 		al.shots[i] = shotOf(p)
@@ -101,6 +102,22 @@ func (s *Server) albumPairs(ctx context.Context, folderID string, view meta.View
 	}
 	al.known, err = s.meta.PhotoPairs(ctx, folderID, lookalike.Method)
 	return al, err
+}
+
+// withoutFolderCopies leaves out the copies somebody made of a photo in
+// other folders of the album (M144): they are meant to be there, so tidying
+// up must not propose to delete them. Photos of one original in one folder
+// all stay.
+func withoutFolderCopies(photos []meta.AlbumPhoto) []meta.AlbumPhoto {
+	place := make(map[string]string, len(photos))
+	return slices.DeleteFunc(photos, func(p meta.AlbumPhoto) bool {
+		first, ok := place[p.SHA256]
+		if !ok {
+			place[p.SHA256] = p.SubfolderID
+			return false
+		}
+		return first != p.SubfolderID
+	})
 }
 
 func shotOf(p meta.AlbumPhoto) lookalike.Shot {
