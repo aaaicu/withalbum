@@ -217,3 +217,56 @@ func TestAdminDeletesAdmin(t *testing.T) {
 	wantStatus(t, "other admin", e.call(t, "POST", "/api/v1/admin/users/"+e.admin.ID+"/delete", map[string]any{"current_password": userPassword}, bearer(m)), 204, "")
 	wantStatus(t, "deleted admin's session", e.call(t, "GET", "/api/v1/me", nil, bearer(admin)), 401, "unauthorized")
 }
+
+// M145: an account without a password sets its first one with a fresh ID
+// token of its own linked identity, and nothing else.
+func TestFirstPassword(t *testing.T) {
+	e, ti := newSignInEnv(t, true, ratelimit.Config{IPBurst: 1000, PairFailures: 100, AccountFailures: 100})
+	_, link := e.inviteLink(t)
+	n := e.nonce(t)
+	access := e.signUpMember(t, "g-a", link, n, namedToken(ti, "g-a", "a@gmail.example", "가", n))
+	n = e.nonce(t)
+	other := e.signIn(t, "google", googleToken(ti, "g-a", n), n).body["access_token"].(string)
+	me := e.call(t, "GET", "/api/v1/me", nil, bearer(access))
+	login := me.body["user"].(map[string]any)["login_name"].(string)
+	const first = "first password-1"
+	set := func(tok string, body map[string]any) resp {
+		t.Helper()
+		return e.call(t, "POST", "/api/v1/me/password", body, bearer(tok))
+	}
+	proof := func(sub, pw string) map[string]any {
+		n := e.nonce(t)
+		return map[string]any{"new_password": pw, "provider": "google", "id_token": googleToken(ti, sub, n), "nonce": n}
+	}
+
+	wantStatus(t, "session only", set(access, map[string]any{"new_password": first}), 403, "invalid_credentials")
+	wantStatus(t, "weak", set(access, proof("g-a", "short")), 400, "invalid_password")
+	wantStatus(t, "bad token", set(access, map[string]any{"new_password": first, "provider": "google", "id_token": "x.y.z", "nonce": e.nonce(t)}), 400, "invalid_identity_token")
+	wantStatus(t, "another person's Google", set(access, proof("g-b", first)), 403, "identity_not_linked")
+	both := proof("g-a", first)
+	both["current_password"] = "x"
+	wantStatus(t, "both proofs", set(access, both), 400, "invalid_request")
+	if r := e.login(t, login, first, "ios"); r.status == 200 {
+		t.Fatal("a refused request set the password")
+	}
+
+	ok := proof("g-a", first)
+	wantStatus(t, "set", set(access, ok), 204, "")
+	if me := e.call(t, "GET", "/api/v1/me", nil, bearer(access)); me.body["has_password"] != true {
+		t.Fatalf("me %s", me.raw)
+	}
+	wantStatus(t, "the other device stays signed in", e.call(t, "GET", "/api/v1/me", nil, bearer(other)), 200, "")
+	e.mustLogin(t, login, first)
+	n = e.nonce(t)
+	wantStatus(t, "Google still signs in", e.signIn(t, "google", googleToken(ti, "g-a", n), n), 200, "")
+	if e.auditRows(t, "account.password_set", "allowed") != 1 {
+		t.Fatal("not audited")
+	}
+
+	// Once there is a password, only the current one changes it.
+	wantStatus(t, "again", set(access, proof("g-a", "second password-2")), 409, "password_exists")
+	m, _ := e.mustLogin(t, "member", userPassword)
+	wantStatus(t, "an account with a password", set(m, proof("g-a", "second password-2")), 409, "password_exists")
+	e.mustLogin(t, login, first)
+	wantStatus(t, "change", set(access, map[string]any{"current_password": first, "new_password": "second password-2"}), 204, "")
+}

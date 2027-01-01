@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (M145)
+- **An account made by signing up with Google or Apple can set a password** (`POST /me/password` with a fresh ID token of its linked identity, feature `first_password`). Without one it could not confirm what the dashboard asks the password for: the mail account, the administrator's e-mail, two-step sign-in, deleting a user. The dashboard says so and points to the app. Nothing else changes: devices stay signed in and the Google/Apple sign-in keeps working.
+
 ## [0.1.0-alpha.43] — 2026-12-29 (prerelease)
 
 Release notes: [docs/releases/v0.1.0-alpha.43.md](docs/releases/v0.1.0-alpha.43.md)
