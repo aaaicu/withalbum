@@ -403,12 +403,23 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		CurrentPassword string `json:"current_password"`
 		NewPassword     string `json:"new_password"`
+		Provider        string `json:"provider"`
+		IDToken         string `json:"id_token"`
+		Nonce           string `json:"nonce"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
 	if err := password.CheckPolicy(req.NewPassword); err != nil {
 		invalidPassword(w, err)
+		return
+	}
+	if req.IDToken != "" {
+		if req.CurrentPassword != "" || id.MustChangePassword {
+			errorReply(w, 400, "invalid_request")
+			return
+		}
+		s.setFirstPassword(w, r, id, req.NewPassword, req.Provider, req.IDToken, req.Nonce)
 		return
 	}
 	c, sc := client(r), rateScope(r)
@@ -462,6 +473,40 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.auth.Users.ChangeOwnPassword(r.Context(), id.UserID, h, id.SessionID, users.Actor{UserID: id.UserID, Via: "http"}); err != nil {
 		s.usersError(w, "change password", err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+// setFirstPassword gives an account without a password (made by signing up
+// with Google or Apple, M66) its first one (M145), so that it can also sign
+// in with its login name and confirm what asks for the password. A session
+// alone is not enough: a fresh ID token of a linked identity proves the
+// person. An account that has a password changes it with the current one.
+func (s *Server) setFirstPassword(w http.ResponseWriter, r *http.Request, id session.Identity, pw, provider, token, nonce string) {
+	// Refuse what cannot work before a one-time token is spent on it.
+	u, err := s.auth.Users.Get(r.Context(), id.UserID)
+	if err == nil && u.HasPassword {
+		err = users.ErrHasPassword
+	}
+	if err != nil {
+		s.usersError(w, "set first password", err)
+		return
+	}
+	if !s.reauthenticate(w, r, id, "", provider, token, nonce) {
+		return
+	}
+	h, err := s.auth.Passwords.Hash(r.Context(), pw)
+	if errors.Is(err, password.ErrBusy) {
+		busy(w)
+		return
+	}
+	if err != nil {
+		internalError(w, "hash password", err)
+		return
+	}
+	if err := s.auth.Users.SetFirstPassword(r.Context(), id.UserID, h, users.Actor{UserID: id.UserID, Via: "http"}); err != nil {
+		s.usersError(w, "set first password", err)
 		return
 	}
 	w.WriteHeader(204)
@@ -584,6 +629,8 @@ func (s *Server) usersError(w http.ResponseWriter, what string, err error) {
 		errorReply(w, 404, "user_not_found")
 	case errors.Is(err, users.ErrLoginTaken):
 		errorReply(w, 409, "login_taken")
+	case errors.Is(err, users.ErrHasPassword):
+		errorReply(w, 409, "password_exists")
 	case errors.Is(err, users.ErrLastAdmin):
 		errorReply(w, 409, "last_admin")
 	case errors.Is(err, users.ErrOwnsAlbums):
