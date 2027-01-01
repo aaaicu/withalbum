@@ -99,6 +99,7 @@ var (
 	ErrInvalidHash        = errors.New("password hash is not a valid Argon2id hash")
 	ErrInvalidRole        = errors.New("invalid server role")
 	ErrInvalidStatus      = errors.New("invalid account status")
+	ErrHasPassword        = errors.New("the account already has a password")
 	ErrLastAdmin          = errors.New("refusing to disable or demote the last active server administrator")
 	ErrOwnsAlbums         = errors.New("account owns albums; transfer them before disabling it")
 	// ErrNoBootstrap: the database has no bootstrap administrator; the
@@ -467,6 +468,25 @@ func (s *Store) ChangeOwnPassword(ctx context.Context, id, hash, keepSessionID s
 		return errors.New("users: ChangeOwnPassword needs the current session")
 	}
 	return s.setPassword(ctx, id, hash, keepSessionID, "account.password_change", session.ReasonPasswordChange, actor)
+}
+
+// SetFirstPassword gives an account made by signing up with Google or Apple
+// (HasPassword false) its first password; ErrHasPassword when it has one. The
+// caller has verified a linked identity. Nothing is replaced, so the
+// account's sessions stay and its Google/Apple sign-in keeps working.
+func (s *Store) SetFirstPassword(ctx context.Context, id, hash string, actor Actor) error {
+	if !password.Valid(hash) {
+		return ErrInvalidHash
+	}
+	return s.change(ctx, id, func(tx *sql.Tx, u User) error {
+		if u.HasPassword {
+			return ErrHasPassword
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE users SET password_hash = ?, has_password = 1 WHERE user_id = ?", hash, id); err != nil {
+			return err
+		}
+		return record(ctx, tx, actor, "account.password_set", id, map[string]any{"login": u.LoginName})
+	})
 }
 
 func (s *Store) setPassword(ctx context.Context, id, hash, keepSessionID, action, reason string, actor Actor) error {

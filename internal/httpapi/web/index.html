@@ -64,6 +64,10 @@
     .t-h2 { font-size: 18px; line-height: 24px; font-weight: 700; }
     .t-h3 { font-size: 16px; line-height: 22px; font-weight: 700; margin: var(--x2) 0 0; }
     .t-value { font-size: 20px; line-height: 27px; font-weight: 700; }
+    /* M145: an account without a password (Google, Apple) */
+    .pwless { display: none; }
+    body.no-pw .pwless { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+    body.no-pw #pwForm, body.no-pw #otpStartForm, body.no-pw #mailAcctForm, body.no-pw #mailClearForm, body.no-pw #emailForm { display: none; }
     .note { font-size: 14px; line-height: 19px; color: var(--fg-neutral-muted); }
     .caption { font-size: 13px; line-height: 18px; color: var(--fg-neutral-muted); }
     .error { color: var(--fg-critical-contrast); }
@@ -924,6 +928,7 @@
         <section class="card" id="otpCard">
           <div class="card-head"><h2 class="t-h2">2단계 인증</h2><span class="tag" id="otpTag" hidden></span></div>
           <p class="note" id="otpState">확인 중</p>
+          <div class="pwless"><p class="note"><strong>이 계정은 아직 비밀번호가 없어요.</strong> 2단계 인증을 켜려면 비밀번호가 필요해요. 위드앨범 앱의 <strong>설정 › 로그인 방법 › 비밀번호 만들기</strong>에서 정한 뒤 아래를 눌러 주세요.</p><button type="button" class="btn btn-weak" data-pw-recheck>비밀번호를 만들었어요</button></div>
           <form id="otpStartForm" class="pw-form" novalidate hidden>
             <p class="note">Google OTP(Google Authenticator) 같은 앱을 휴대폰에 설치해 두세요. 켜면 비밀번호로 로그인할 때마다 앱의 6자리 번호도 넣어야 해요(관리 화면과 앱 모두). 메일로 받은 임시 비밀번호로 로그인할 때도 필요해요.</p>
             <label class="fl"><span>현재 비밀번호</span><input id="otpStartPw" type="password" autocomplete="current-password"></label>
@@ -952,6 +957,7 @@
         <section class="card">
           <details class="fold" id="pwFold">
             <summary><span class="row-text"><span class="row-title">비밀번호 변경</span><span class="row-meta">바꾸면 이 브라우저 외의 모든 기기가 로그아웃돼요</span></span><svg class="ico i18 chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="pwless"><p class="note"><strong>이 계정은 아직 비밀번호가 없어요.</strong> Google·Apple로 가입했기 때문이에요. 위드앨범 앱의 <strong>설정 › 로그인 방법 › 비밀번호 만들기</strong>에서 정한 뒤 아래를 눌러 주세요.</p><button type="button" class="btn btn-weak" data-pw-recheck>비밀번호를 만들었어요</button></div>
           <form id="pwForm" class="pw-form" novalidate>
             <input id="pwUser" type="text" autocomplete="username" tabindex="-1" aria-hidden="true" hidden>
             <label class="fl"><span>현재 비밀번호</span><input id="pwCurrent" type="password" autocomplete="current-password" aria-describedby="pwFeedback"></label>
@@ -983,6 +989,7 @@
             <button type="button" class="btn btn-weak" id="mailChange">계정 바꾸기</button>
             <button type="button" class="btn btn-weak" id="mailClearOpen">연결 끊기</button>
           </div>
+          <div class="pwless"><p class="note"><strong>이 계정은 아직 비밀번호가 없어요.</strong> 메일 계정을 연결하거나 바꾸려면 비밀번호로 확인해야 해요. 위드앨범 앱의 <strong>설정 › 로그인 방법 › 비밀번호 만들기</strong>에서 정한 뒤 아래를 눌러 주세요.</p><button type="button" class="btn btn-weak" data-pw-recheck>비밀번호를 만들었어요</button></div>
           <form id="mailAcctForm" class="pw-form" novalidate hidden>
             <label class="fl"><span>메일 서비스</span><select id="mailProvider">
               <option value="gmail">Gmail</option><option value="naver">네이버 메일</option><option value="daum">다음·카카오 메일</option><option value="icloud">iCloud 메일</option>
@@ -1012,6 +1019,7 @@
         <section class="card" id="emailCard" data-admin="1" hidden>
           <h2 class="t-h2">2. 내 메일 확인</h2>
           <p class="note" id="emailState"></p>
+          <div class="pwless"><p class="note"><strong>이 계정은 아직 비밀번호가 없어요.</strong> 이메일을 확인하려면 비밀번호가 필요해요. 위드앨범 앱의 <strong>설정 › 로그인 방법 › 비밀번호 만들기</strong>에서 정한 뒤 아래를 눌러 주세요.</p><button type="button" class="btn btn-weak" data-pw-recheck>비밀번호를 만들었어요</button></div>
           <form id="emailForm" class="pw-form" novalidate>
             <label class="fl"><span>이메일</span><input id="emailNew" type="email" autocomplete="email" autocapitalize="none" spellcheck="false"></label>
             <label class="fl"><span>현재 비밀번호</span><input id="emailPw" type="password" autocomplete="current-password"></label>
@@ -1415,6 +1423,7 @@
         $('who').textContent = me.user.display_name || me.user.login_name;
         $('myID').textContent = me.user.user_id;
         $('pwUser').value = me.user.login_name;
+        showPwless();
         showEmailState();
         $('whoRole').textContent = SERVER_ROLE[me.user.server_role] || me.user.server_role;
         $('avatar').textContent = (me.user.display_name || me.user.login_name || '?').slice(0, 1);
@@ -2149,6 +2158,19 @@
     $('upload').addEventListener('click', sendFile);
 
     // ---- own account ----
+    // M145: an account made by signing up with Google or Apple has no
+    // password; what asks for it points to the app, where it is set.
+    const noPw = () => !!me && me.has_password === false;
+    function showPwless() { document.body.classList.toggle('no-pw', noPw()); }
+    document.querySelectorAll('[data-pw-recheck]').forEach(b => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        me.has_password = (await api('/api/v1/me')).has_password;
+        showPwless();
+        toast(noPw() ? '아직 비밀번호가 없어요. 앱에서 먼저 만들어 주세요.' : '확인했어요. 이제 그 비밀번호를 쓰면 돼요.');
+      } catch (err) { fail(err); }
+      finally { b.disabled = false; }
+    }));
     // The rules of a new password (internal/auth/password). The server checks
     // them again; a refusal names the rule in "reason".
     const PW_MIN = 10, PW_MAX_BYTES = 1024;
@@ -2472,6 +2494,8 @@
       const delArea = el('div', {className: 'pane'});
       if (holdings.self) {
         delArea.append(el('p', {className: 'caption', text: '내 계정은 여기서 삭제할 수 없어요. 앱의 설정 → 계정 삭제를 쓰세요.'}));
+      } else if (noPw()) {
+        delArea.append(el('p', {className: 'caption', text: '계정을 삭제하려면 내 비밀번호가 필요해요. 위드앨범 앱의 설정 › 로그인 방법 › 비밀번호 만들기에서 먼저 정해 주세요.'}));
       } else if (holdings.last_admin) {
         delArea.append(el('p', {className: 'caption', text: '로그인할 수 있는 마지막 관리자는 삭제할 수 없어요.'}));
       } else {
@@ -2718,7 +2742,7 @@
       loginPane('login');
       // A sign-out is good news (green); anything else is a problem (red).
       loginSay(message || '', !!message && !/로그아웃/.test(message));
-      me = null; users = []; activity = {}; activitySeq++;
+      me = null; showPwless(); users = []; activity = {}; activitySeq++;
     }
     function loginPane(id) {
       ['login', 'forgotForm', 'mustForm', 'appLogin'].forEach(x => { $(x).hidden = x !== id; });

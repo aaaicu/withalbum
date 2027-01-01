@@ -774,6 +774,8 @@ paths:
                       "album_transfer": POST /folders/{id}/transfer.
                       "folder_copy": the same into another folder of
                       the album.
+                      "first_password": POST /me/password takes a Google or
+                      Apple ID token from an account without a password.
                       "album_nicknames": per-album nicknames (PUT
                       /folders/{id}/nickname, my_nickname on albums,
                       nickname on accepting an invitation).
@@ -848,8 +850,16 @@ paths:
   /api/v1/me/password:
     post:
       tags: [Me]
-      summary: Change own password; signs out every other device
-      description: Rate-limited like login. The current session stays valid.
+      summary: Change own password, or set the first one
+      description: >-
+        Rate-limited like login. With current_password: changes the password
+        and signs out every other device; the current session stays valid.
+        An account made by signing up with Google or Apple (has_password
+        false) has none: with "first_password" in server_features it sets its
+        first password with provider, id_token and nonce (from POST
+        /auth/sign-in/nonce) of an identity linked to this account. Every
+        session and the Google/Apple sign-in stay. Audited as
+        "account.password_set".
       requestBody:
         required: true
         content:
@@ -858,15 +868,19 @@ paths:
               type: object
               required: [new_password]
               properties:
-                current_password: {type: string, format: password, description: 'Required except after signing in with a temporary password'}
+                current_password: {type: string, format: password, description: 'Required except after signing in with a temporary password, or with id_token'}
+                provider: {type: string, enum: [google, apple], description: 'With id_token'}
+                id_token: {type: string, description: 'First password only; not together with current_password'}
+                nonce: {type: string, description: 'With id_token'}
                 new_password: {type: string, format: password, description: '10+ characters with a special character (not a letter, digit or white space), at most 1024 bytes, no NUL or line breaks'}
       responses:
         '204': {description: Changed}
-        '400': {description: 'invalid_password (policy; body has "reason" too_short, no_special, too_long, invalid_text or same_as_temporary, "min_length", "max_bytes" and "message")'}
+        '400': {description: 'invalid_request (both proofs), provider_disabled, invalid_identity_token, or invalid_password (policy; body has "reason" too_short, no_special, too_long, invalid_text or same_as_temporary, "min_length", "max_bytes" and "message")'}
         '401': {description: unauthorized}
-        '403': {description: 'invalid_credentials (wrong current password) or csrf_failed'}
+        '403': {description: 'invalid_credentials (wrong current password), identity_not_linked (the token is of another account) or csrf_failed'}
+        '409': {description: 'password_exists (id_token, but the account has a password)'}
         '429': {description: rate_limited}
-        '503': {description: busy}
+        '503': {description: 'busy, provider_unavailable'}
   /api/v1/me/devices:
     get:
       tags: [Me]

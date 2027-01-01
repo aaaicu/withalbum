@@ -171,6 +171,14 @@ An account made by signing up has no password (`has_password: false` in
 itself (`409 last_sign_in`). An administrator can set a password for it
 (`admin reset-password`), or remove a taken-over identity.
 
+The account can also set its first password itself (M145, `first_password` in
+`server_features`): `POST /api/v1/me/password` with the new password and a fresh
+ID token of an identity linked to this account; a session alone is refused
+(`403 invalid_credentials`), and an account that has a password changes it with
+the current one only (`409 password_exists`). In the app: Settings → sign-in
+methods. An administrator needs a password for what the dashboard confirms with
+it: the mail account, its e-mail address, two-step sign-in and deleting a user.
+
 Every account can delete itself: `POST /api/v1/me/delete`, proven with the
 password or with a fresh ID token of a linked identity. What goes and what
 stays is described in `docs/API_v2.yaml`. Photos moved to an album's trash
