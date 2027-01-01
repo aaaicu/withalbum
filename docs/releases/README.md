@@ -4,6 +4,7 @@
 
 | 버전 | 주요 내용 | 상태 |
 |---|---|---|
+| [v0.1.0-alpha.44 릴리스 노트](v0.1.0-alpha.44.md) | Google·Apple로 가입한 계정도 비밀번호를 만들 수 있음(`first_password`) | prerelease |
 | [v0.1.0-alpha.43 릴리스 노트](v0.1.0-alpha.43.md) | 같은 앨범의 다른 폴더로 복제(`folder_copy`) | prerelease |
 | [v0.1.0-alpha.42 릴리스 노트](v0.1.0-alpha.42.md) | 사진 정리가 거의 같은 사진과 비슷한 사진을 구분, 자동분류는 확실할 때만(**분류기 이미지를 다시 만들어야 함**) | prerelease |
 | [v0.1.0-alpha.41 릴리스 노트](v0.1.0-alpha.41.md) | RAW 사진(아이폰 ProRAW·갤럭시 Expert RAW의 DNG) 미리보기, 전에 올린 것도 | prerelease |
